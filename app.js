@@ -341,7 +341,24 @@ const I18N = {
     settingsResetToast: "Display & playback settings reset to defaults",
     textSizeUpdatedToast: "Text size updated",
     settingSavedToast: "Preference saved",
-    miniPlayerClosedToast: "Mini player closed"
+    miniPlayerClosedToast: "Mini player closed",
+    playlistDetailEyebrow: "PLAYLIST COLLECTION",
+    playlistPlayAllBtn: "▶ Play All",
+    playlistVideosHeading: "Videos in This Playlist",
+    playlistSearchPlaceholder: "Filter videos in this playlist...",
+    playlistLoadingVideos: "Loading playlist videos...",
+    playlistVideosCount: "{n} Videos",
+    playlistVideoCountOne: "1 Video",
+    playlistNoPlayableVideos: "No playable videos are currently available in this playlist.",
+    playlistNoFilterMatches: "No videos in this playlist match your search.",
+    playlistPlayVideoBtn: "▶ Play",
+    playlistNowPlayingBtn: "Playing",
+    playlistSaveBtn: "♡ Save Playlist",
+    playlistSavedBtn: "♥ Saved",
+    playlistQueuePosition: "Video {current} of {total}",
+    playlistPrevBtn: "‹ Prev",
+    playlistNextBtn: "Next ›",
+    playlistViewAllBtn: "All Videos"
   },
   te: {
     pageTitle: "షాలోమ్ టబర్నికల్ | విశాఖపట్నం",
@@ -567,7 +584,24 @@ const I18N = {
     settingsResetToast: "సెట్టింగ్స్ డిఫాల్ట్ స్థితికి మార్చబడ్డాయి",
     textSizeUpdatedToast: "టెక్స్ట్ పరిమాణం మార్చబడింది",
     settingSavedToast: "సెట్టింగ్ సేవ్ చేయబడింది",
-    miniPlayerClosedToast: "మినీ ప్లేయర్ మూసివేయబడింది"
+    miniPlayerClosedToast: "మినీ ప్లేయర్ మూసివేయబడింది",
+    playlistDetailEyebrow: "ప్లేలిస్ట్ సేకరణ",
+    playlistPlayAllBtn: "▶ అన్నీ ప్లే చేయండి",
+    playlistVideosHeading: "ఈ ప్లేలిస్ట్‌లోని వీడియోలు",
+    playlistSearchPlaceholder: "ఈ ప్లేలిస్ట్‌లో వీడియోలను వెతకండి...",
+    playlistLoadingVideos: "ప్లేలిస్ట్ వీడియోలు లోడ్ అవుతున్నాయి...",
+    playlistVideosCount: "{n} వీడియోలు",
+    playlistVideoCountOne: "1 వీడియో",
+    playlistNoPlayableVideos: "ఈ ప్లేలిస్ట్‌లో ప్రస్తుతం ప్లే చేయదగిన వీడియోలు అందుబాటులో లేవు.",
+    playlistNoFilterMatches: "మీ శోధనకు సరిపోయే వీడియోలు ఈ ప్లేలిస్ట్‌లో లేవు.",
+    playlistPlayVideoBtn: "▶ ప్లే చేయండి",
+    playlistNowPlayingBtn: "ప్లే అవుతోంది",
+    playlistSaveBtn: "♡ సేవ్ చేయండి",
+    playlistSavedBtn: "♥ సేవ్ చేయబడింది",
+    playlistQueuePosition: "వీడియో {current} / {total}",
+    playlistPrevBtn: "‹ మునుపటిది",
+    playlistNextBtn: "తదుపరి ›",
+    playlistViewAllBtn: "అన్ని వీడియోలు"
   }
 };
 
@@ -652,6 +686,9 @@ function applyLanguage(lang, { rerenderDynamic = true } = {}) {
   if (rerenderDynamic) {
     if (typeof renderHistory === "function") renderHistory();
     renderContinueWatching();
+    if (typeof syncPlaylistDetailFavButton === "function") syncPlaylistDetailFavButton();
+    if (typeof renderPlaylistDetailTracks === "function") renderPlaylistDetailTracks();
+    if (typeof renderWatchPlaylistQueue === "function") renderWatchPlaylistQueue();
     if (libraryData) {
       renderLibrary(libraryData);
     } else {
@@ -2880,6 +2917,12 @@ let activeEmbedUrl = "";
 let activePlayerMeta = null;
 let isAudioMode = false;
 
+const clientPlaylistVideosCache = new Map();
+let activePlaylistDetailState = null;
+let activePlaylistContext = null;
+let lastBrowseViewBeforeDetail = "playlists";
+let lastMainViewBeforeWatch = "videos";
+
 function updateMediaSessionPosition() {
   if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setPositionState !== "function") return;
   const audio = document.getElementById("sermonAudioElement");
@@ -3038,6 +3081,13 @@ function updateMiniPlayerUI(title, subtitle, thumbSrc) {
 
 window.onViewChanged = function(viewName) {
   const mini = document.getElementById("floatingMiniPlayer");
+  if (viewName !== "watch" && viewName !== "playlistDetail") {
+    lastBrowseViewBeforeDetail = viewName;
+  }
+  if (viewName !== "watch") {
+    lastMainViewBeforeWatch = viewName;
+  }
+
   if (viewName !== "watch" && activePlayerKey && !getBoolSetting(BG_PLAY_KEY, true)) {
     closeVideoPlayer();
   } else if (mini) {
@@ -3086,24 +3136,452 @@ function buildYouTubeEmbedURL(rawUrl, itemType = "video", fallbackId = "") {
   return "";
 }
 
+function formatPlaylistCountLabel(count) {
+  if (count === 1) return t("playlistVideoCountOne");
+  return t("playlistVideosCount").replace("{n}", String(count));
+}
+
+function syncPlaylistDetailFavButton() {
+  const favBtn = document.getElementById("playlistDetailFavBtn");
+  if (!favBtn || !activePlaylistDetailState?.record?.key) return;
+  const saved = isFavorite(activePlaylistDetailState.record.key);
+  favBtn.classList.toggle("active", saved);
+  favBtn.setAttribute("aria-pressed", saved ? "true" : "false");
+  favBtn.textContent = saved ? t("playlistSavedBtn") : t("playlistSaveBtn");
+}
+
+function renderPlaylistTrackRowsHTML(videos, { activeVideoId = "", query = "" } = {}) {
+  const normalizedQuery = String(query || "").trim().toLowerCase();
+  const showBadges = getBoolSetting(SHOW_BADGES_KEY, true);
+  const watchedSet = getWatchedSet();
+
+  const indexed = videos.map((video, idx) => ({ video, idx }));
+  const filtered = normalizedQuery
+    ? indexed.filter(({ video }) => {
+        const hay = `${video.title || ""} ${video.preacher || ""} ${video.channel || ""}`.toLowerCase();
+        return hay.includes(normalizedQuery);
+      })
+    : indexed;
+
+  if (!filtered.length) {
+    return `<p class="empty">${escapeHTML(
+      normalizedQuery ? t("playlistNoFilterMatches") : t("playlistNoPlayableVideos")
+    )}</p>`;
+  }
+
+  return `
+    <div class="playlist-track-list">
+      ${filtered
+        .map(({ video, idx }) => {
+          const isCurrent = Boolean(activeVideoId && video.videoId === activeVideoId);
+          const isItemWatched = showBadges && watchedSet.has(`video:${video.videoId}`);
+          const subParts = [
+            video.preacher || video.channel || t("orgName"),
+            video.audioUrl ? t("audioBadge") : "",
+            isItemWatched ? `✓ ${t("watchedBadge")}` : ""
+          ].filter(Boolean);
+          const durationHTML = video.duration
+            ? `<span class="playlist-track-duration">${escapeHTML(video.duration)}</span>`
+            : "";
+
+          return `
+            <button
+              type="button"
+              class="playlist-track-row${isCurrent ? " active" : ""}"
+              data-playlist-track-index="${idx}"
+            >
+              <span class="playlist-track-num">${String(idx + 1).padStart(2, "0")}</span>
+              <span class="playlist-track-thumb-wrap">
+                <img
+                  class="playlist-track-thumb"
+                  src="${escapeHTML(video.thumbnail || `https://i.ytimg.com/vi/${video.videoId}/hqdefault.jpg`)}"
+                  alt="${escapeHTML(video.title || "")}"
+                  loading="lazy"
+                  decoding="async"
+                >
+                ${durationHTML}
+              </span>
+              <span class="playlist-track-info">
+                <span class="playlist-track-title">${escapeHTML(video.title || "Shalom Tabernacle Video")}</span>
+                <span class="playlist-track-sub">${escapeHTML(subParts.join(" · "))}</span>
+              </span>
+              <span class="playlist-track-play">${escapeHTML(
+                isCurrent ? t("playlistNowPlayingBtn") : t("playlistPlayVideoBtn")
+              )}</span>
+            </button>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
+function renderPlaylistDetailTracks() {
+  const container = document.getElementById("playlistVideosContainer");
+  const filterInput = document.getElementById("playlistVideoFilterInput");
+  if (!container || !activePlaylistDetailState) return;
+
+  const videos = activePlaylistDetailState.videos || [];
+  if (!videos.length) {
+    container.innerHTML = `<p class="empty">${escapeHTML(t("playlistNoPlayableVideos"))}</p>`;
+    return;
+  }
+
+  const activeVid =
+    activePlaylistContext?.playlistId === activePlaylistDetailState.playlistId
+      ? activePlaylistContext.videos?.[activePlaylistContext.currentIndex]?.videoId || ""
+      : "";
+
+  container.innerHTML = renderPlaylistTrackRowsHTML(videos, {
+    activeVideoId: activeVid,
+    query: filterInput?.value || ""
+  });
+}
+
+function renderWatchPlaylistQueue() {
+  const section = document.getElementById("watchPlaylistQueueSection");
+  const titleEl = document.getElementById("watchQueueTitle");
+  const subEl = document.getElementById("watchQueueSub");
+  const listEl = document.getElementById("watchPlaylistQueueList");
+  const prevBtn = document.getElementById("watchPlaylistPrevBtn");
+  const nextBtn = document.getElementById("watchPlaylistNextBtn");
+
+  if (!section || !listEl) return;
+
+  if (!activePlaylistContext || !Array.isArray(activePlaylistContext.videos) || !activePlaylistContext.videos.length) {
+    section.hidden = true;
+    listEl.innerHTML = "";
+    return;
+  }
+
+  const total = activePlaylistContext.videos.length;
+  const currentIdx = Math.min(Math.max(0, activePlaylistContext.currentIndex || 0), total - 1);
+  const currentVideo = activePlaylistContext.videos[currentIdx];
+
+  section.hidden = false;
+  if (titleEl) titleEl.textContent = activePlaylistContext.title || t("playlistTag");
+  if (subEl) {
+    subEl.textContent = t("playlistQueuePosition")
+      .replace("{current}", String(currentIdx + 1))
+      .replace("{total}", String(total));
+  }
+  if (prevBtn) prevBtn.disabled = currentIdx <= 0;
+  if (nextBtn) nextBtn.disabled = currentIdx >= total - 1;
+
+  listEl.innerHTML = renderPlaylistTrackRowsHTML(activePlaylistContext.videos, {
+    activeVideoId: currentVideo?.videoId || ""
+  });
+
+  const activeRow = listEl.querySelector(".playlist-track-row.active");
+  if (activeRow) {
+    activeRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+}
+
+function playPlaylistVideoAt(playlistState, index) {
+  if (!playlistState || !Array.isArray(playlistState.videos) || !playlistState.videos.length) {
+    return false;
+  }
+  const safeIndex = Math.min(Math.max(0, Number(index) || 0), playlistState.videos.length - 1);
+  const chosen = playlistState.videos[safeIndex];
+  if (!chosen || !chosen.videoId) return false;
+
+  activePlaylistContext = {
+    playlistId: playlistState.playlistId,
+    record: playlistState.record,
+    title: playlistState.record?.title || playlistState.title || t("playlistTag"),
+    videos: playlistState.videos,
+    currentIndex: safeIndex
+  };
+
+  const watchKey = `video:${chosen.videoId}`;
+  const subtitleParts = [
+    playlistState.record?.title || "",
+    chosen.preacher || chosen.channel || t("orgName"),
+    chosen.duration || ""
+  ].filter(Boolean);
+
+  const opened = openVideoPlayer({
+    key: watchKey,
+    title: chosen.title,
+    subtitle: subtitleParts.join(" · "),
+    url: chosen.url,
+    type: "video",
+    videoId: chosen.videoId,
+    thumbnail: chosen.thumbnail,
+    audioUrl: chosen.audioUrl || "",
+    keepPlaylistContext: true
+  });
+
+  if (opened) {
+    if (
+      getBoolSetting(TRACK_HISTORY_KEY, true) &&
+      typeof addToHistory === "function" &&
+      chosen.url
+    ) {
+      addToHistory({
+        title: chosen.title,
+        thumbnail: chosen.thumbnail || "./logo.png",
+        url: chosen.url
+      });
+    }
+    if (typeof updateSettingsStorageSummary === "function") {
+      updateSettingsStorageSummary();
+    }
+    renderWatchPlaylistQueue();
+    renderPlaylistDetailTracks();
+  }
+  return opened;
+}
+
+async function openPlaylistView(record) {
+  if (!record || !record.url) return false;
+  const listId = extractYouTubeListIdFromUrl(record.url) || record.id || "";
+  if (!listId) {
+    return openVideoPlayer({
+      key: record.key,
+      title: record.title,
+      subtitle: record.subtitle,
+      url: record.url,
+      type: "playlist",
+      videoId: record.firstVideoId || "",
+      thumbnail: record.thumbnail || ""
+    });
+  }
+
+  const coverEl = document.getElementById("playlistDetailCover");
+  const titleEl = document.getElementById("playlistDetailTitle");
+  const metaEl = document.getElementById("playlistDetailMeta");
+  const descEl = document.getElementById("playlistDetailDesc");
+  const ytLink = document.getElementById("playlistDetailYoutubeLink");
+  const playAllBtn = document.getElementById("playlistPlayAllBtn");
+  const filterWrap = document.getElementById("playlistVideoFilterWrap");
+  const filterInput = document.getElementById("playlistVideoFilterInput");
+  const noticeEl = document.getElementById("playlistDetailNotice");
+  const container = document.getElementById("playlistVideosContainer");
+
+  const initialState = {
+    playlistId: listId,
+    record,
+    title: record.title || t("playlistTag"),
+    videos: []
+  };
+  activePlaylistDetailState = initialState;
+
+  if (coverEl) {
+    coverEl.src = record.thumbnail || "./logo.png";
+    coverEl.alt = record.title || "Playlist cover";
+  }
+  if (titleEl) titleEl.textContent = record.title || t("playlistTag");
+  if (metaEl) metaEl.textContent = record.subtitle || t("playlistCollectionSub");
+  if (descEl) {
+    if (record.description) {
+      descEl.textContent = record.description;
+      descEl.hidden = false;
+    } else {
+      descEl.textContent = "";
+      descEl.hidden = true;
+    }
+  }
+  if (ytLink) ytLink.href = record.url;
+  if (filterInput) filterInput.value = "";
+  if (filterWrap) filterWrap.hidden = true;
+  if (noticeEl) {
+    noticeEl.textContent = "";
+    noticeEl.hidden = true;
+  }
+  if (playAllBtn) playAllBtn.disabled = false;
+  syncPlaylistDetailFavButton();
+
+  if (container) {
+    container.innerHTML = `<p class="empty">${escapeHTML(t("playlistLoadingVideos"))}</p>`;
+  }
+
+  if (typeof showView === "function") {
+    showView("playlistDetail");
+  }
+
+  let data = clientPlaylistVideosCache.get(listId);
+  if (!data) {
+    try {
+      const res = await fetch(`./api/playlist-videos?list=${encodeURIComponent(listId)}`);
+      const json = await res.json().catch(() => null);
+      if (res.ok && json && json.success) {
+        data = {
+          playlistId: listId,
+          title: json.title || record.title,
+          notice: json.notice || "",
+          videos: Array.isArray(json.videos) ? json.videos : []
+        };
+        clientPlaylistVideosCache.set(listId, data);
+      }
+    } catch {}
+  }
+
+  // Guard against stale async completion if user switched to another playlist
+  if (!activePlaylistDetailState || activePlaylistDetailState.playlistId !== listId) {
+    return true;
+  }
+
+  const videos = data?.videos || [];
+  activePlaylistDetailState.videos = videos;
+
+  if (coverEl && (!record.thumbnail || record.thumbnail === "./logo.png") && videos[0]?.thumbnail) {
+    coverEl.src = videos[0].thumbnail;
+  }
+
+  if (metaEl) {
+    const metaParts = [
+      formatPlaylistCountLabel(videos.length),
+      record.preacher ? `${t("orgName")} · ${record.preacher}` : (record.subtitle || t("playlistCollectionSub")),
+      record.dateLabel || ""
+    ].filter(Boolean);
+    metaEl.textContent = metaParts.join(" · ");
+  }
+
+  if (noticeEl) {
+    if (data?.notice) {
+      noticeEl.textContent = data.notice;
+      noticeEl.hidden = false;
+    } else {
+      noticeEl.hidden = true;
+    }
+  }
+
+  if (filterWrap) {
+    filterWrap.hidden = videos.length <= 5;
+  }
+
+  if (playAllBtn) {
+    playAllBtn.disabled = !videos.length && !record.firstVideoId;
+  }
+
+  renderPlaylistDetailTracks();
+  return true;
+}
+
 function initWatchPageNavigation() {
   const backBtn = document.getElementById("watchPageBackBtn");
   if (backBtn) {
     backBtn.addEventListener("click", () => {
       if (typeof showView === "function") {
-        showView("videos");
+        if (activePlaylistContext && activePlaylistDetailState?.playlistId === activePlaylistContext.playlistId) {
+          showView("playlistDetail");
+        } else {
+          showView(lastMainViewBeforeWatch || "videos");
+        }
+      }
+    });
+  }
+
+  const plBackBtn = document.getElementById("playlistDetailBackBtn");
+  if (plBackBtn) {
+    plBackBtn.addEventListener("click", () => {
+      if (typeof showView === "function") {
+        showView(lastBrowseViewBeforeDetail || "playlists");
+      }
+    });
+  }
+
+  const playAllBtn = document.getElementById("playlistPlayAllBtn");
+  if (playAllBtn) {
+    playAllBtn.addEventListener("click", () => {
+      if (!activePlaylistDetailState) return;
+      if (activePlaylistDetailState.videos?.length) {
+        playPlaylistVideoAt(activePlaylistDetailState, 0);
+      } else if (activePlaylistDetailState.record) {
+        openVideoPlayer({
+          key: activePlaylistDetailState.record.key,
+          title: activePlaylistDetailState.record.title,
+          subtitle: activePlaylistDetailState.record.subtitle,
+          url: activePlaylistDetailState.record.url,
+          type: "playlist",
+          videoId: activePlaylistDetailState.record.firstVideoId || "",
+          thumbnail: activePlaylistDetailState.record.thumbnail || ""
+        });
+      }
+    });
+  }
+
+  const plFavBtn = document.getElementById("playlistDetailFavBtn");
+  if (plFavBtn) {
+    plFavBtn.addEventListener("click", () => {
+      if (!activePlaylistDetailState?.record?.key) return;
+      toggleFavoriteByKey(activePlaylistDetailState.record.key);
+      syncPlaylistDetailFavButton();
+    });
+  }
+
+  const plFilterInput = document.getElementById("playlistVideoFilterInput");
+  if (plFilterInput) {
+    plFilterInput.addEventListener("input", () => {
+      renderPlaylistDetailTracks();
+    });
+  }
+
+  const plVideosContainer = document.getElementById("playlistVideosContainer");
+  if (plVideosContainer) {
+    plVideosContainer.addEventListener("click", (event) => {
+      const row = event.target.closest(".playlist-track-row[data-playlist-track-index]");
+      if (!row || !activePlaylistDetailState) return;
+      const idx = Number(row.dataset.playlistTrackIndex);
+      playPlaylistVideoAt(activePlaylistDetailState, idx);
+    });
+  }
+
+  const queueList = document.getElementById("watchPlaylistQueueList");
+  if (queueList) {
+    queueList.addEventListener("click", (event) => {
+      const row = event.target.closest(".playlist-track-row[data-playlist-track-index]");
+      if (!row || !activePlaylistContext) return;
+      const idx = Number(row.dataset.playlistTrackIndex);
+      playPlaylistVideoAt(activePlaylistContext, idx);
+    });
+  }
+
+  const queuePrevBtn = document.getElementById("watchPlaylistPrevBtn");
+  if (queuePrevBtn) {
+    queuePrevBtn.addEventListener("click", () => {
+      if (!activePlaylistContext) return;
+      if (activePlaylistContext.currentIndex > 0) {
+        playPlaylistVideoAt(activePlaylistContext, activePlaylistContext.currentIndex - 1);
+      }
+    });
+  }
+
+  const queueNextBtn = document.getElementById("watchPlaylistNextBtn");
+  if (queueNextBtn) {
+    queueNextBtn.addEventListener("click", () => {
+      if (!activePlaylistContext) return;
+      if (activePlaylistContext.currentIndex < activePlaylistContext.videos.length - 1) {
+        playPlaylistVideoAt(activePlaylistContext, activePlaylistContext.currentIndex + 1);
+      }
+    });
+  }
+
+  const queueAllBtn = document.getElementById("watchPlaylistOpenDetailBtn");
+  if (queueAllBtn) {
+    queueAllBtn.addEventListener("click", () => {
+      if (activePlaylistContext?.record) {
+        openPlaylistView(activePlaylistContext.record);
+      } else if (typeof showView === "function") {
+        showView("playlistDetail");
       }
     });
   }
 }
 
-function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type = "video", videoId = "", thumbnail = "", audioUrl = "" } = {}) {
+function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type = "video", videoId = "", thumbnail = "", audioUrl = "", keepPlaylistContext = false } = {}) {
   const frame = document.getElementById("watchPageFrame");
   const titleEl = document.getElementById("watchPageTitle");
   const subEl = document.getElementById("watchPageSub");
 
   const embedUrl = buildYouTubeEmbedURL(url, type, videoId);
   if (!frame || !embedUrl) return false;
+
+  if (!keepPlaylistContext) {
+    activePlaylistContext = null;
+  }
 
   const safeExternal = safeYouTubeURL(url) || (videoId ? `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}` : "");
   activePlayerKey = deriveWatchedKey({ key, url: safeExternal, type, videoId });
@@ -3134,6 +3612,7 @@ function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type =
   const preferAudio = Boolean(activeAudioUrl) && getBoolSetting(AUDIO_FIRST_KEY, false);
   switchWatchMode(preferAudio ? "audio" : "video");
 
+  renderWatchPlaylistQueue();
   renderRelatedVideos(activePlayerKey, record?.category || "", record?.preacher || "");
 
   if (activePlayerKey) {
@@ -3171,7 +3650,9 @@ function closeVideoPlayer() {
   activeAudioUrl = "";
   activeEmbedUrl = "";
   activePlayerMeta = null;
+  activePlaylistContext = null;
   isAudioMode = false;
+  renderWatchPlaylistQueue();
 
   if ("mediaSession" in navigator) {
     try {
@@ -3381,6 +3862,23 @@ function initCardAndHistoryInteractions() {
 
     if (allowNativeTab) {
       recordWatchActivity();
+      return;
+    }
+
+    if (itemType === "playlist") {
+      event.preventDefault();
+      const playlistRecord = record || {
+        key: watchedKey,
+        type: "playlist",
+        id: extractYouTubeListIdFromUrl(url) || "",
+        title,
+        subtitle,
+        description: "",
+        url,
+        thumbnail: image?.src || "./logo.png",
+        firstVideoId: videoId
+      };
+      openPlaylistView(playlistRecord);
       return;
     }
 

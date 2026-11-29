@@ -1723,6 +1723,359 @@ header {
   padding-top:35px;
 }
 
+/* PLAYLIST DETAIL VIEW & WATCH QUEUE */
+
+.playlist-detail-hero {
+  display:grid;
+  grid-template-columns:minmax(220px,340px) minmax(0,1fr);
+  gap:24px;
+  align-items:center;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:18px;
+  padding:20px;
+  margin-bottom:28px;
+}
+
+.playlist-detail-cover-wrap {
+  position:relative;
+  width:100%;
+  aspect-ratio:16/9;
+  border-radius:12px;
+  overflow:hidden;
+  background:#000;
+  border:1px solid var(--border);
+}
+
+.playlist-detail-cover {
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+
+.playlist-detail-info {
+  min-width:0;
+}
+
+.playlist-detail-title {
+  font-family:var(--heading);
+  font-size:calc(clamp(24px,3.2vw,34px) * var(--text-scale));
+  color:var(--gold-light);
+  line-height:1.2;
+  margin-top:6px;
+  text-wrap:balance;
+}
+
+.playlist-detail-meta {
+  font-size:calc(12.5px * var(--text-scale));
+  color:var(--muted);
+  margin-top:8px;
+  font-variant-numeric:tabular-nums;
+  line-height:1.5;
+}
+
+.playlist-detail-desc {
+  font-size:calc(13px * var(--text-scale));
+  color:var(--text-soft);
+  margin-top:10px;
+  line-height:1.6;
+}
+
+.playlist-detail-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px;
+  margin-top:16px;
+}
+
+.playlist-detail-actions .gold-button,
+.playlist-detail-actions .outline-button {
+  min-height:44px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+}
+
+.playlist-videos-header {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  margin-bottom:16px;
+}
+
+.playlist-videos-heading {
+  font-family:var(--heading);
+  font-size:calc(clamp(22px,2.5vw,28px) * var(--text-scale));
+  color:var(--gold-light);
+}
+
+.playlist-filter-wrap {
+  flex:1 1 240px;
+  max-width:340px;
+}
+
+.playlist-filter-input {
+  width:100%;
+  min-height:44px;
+  padding:10px 14px;
+  border-radius:10px;
+  border:1px solid var(--input-border);
+  background:var(--input-bg);
+  color:var(--white);
+  font-family:var(--body);
+  font-size:calc(13px * var(--text-scale));
+  outline:none;
+}
+
+.playlist-filter-input:focus {
+  border-color:var(--gold);
+}
+
+.playlist-notice-banner {
+  background:var(--surface-alt);
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:12px 16px;
+  margin-bottom:16px;
+  font-size:calc(12.5px * var(--text-scale));
+  color:var(--text-soft);
+  line-height:1.5;
+}
+
+.playlist-track-list {
+  display:flex;
+  flex-direction:column;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:16px;
+  overflow:hidden;
+}
+
+.playlist-track-row {
+  display:grid;
+  grid-template-columns:36px 144px minmax(0,1fr) auto;
+  gap:14px;
+  align-items:center;
+  width:100%;
+  min-height:72px;
+  padding:12px 16px;
+  border:0;
+  border-bottom:1px solid var(--border);
+  background:transparent;
+  color:inherit;
+  text-align:left;
+  cursor:pointer;
+  transition:background .15s ease;
+}
+
+.playlist-track-row:last-child {
+  border-bottom:0;
+}
+
+.playlist-track-row:hover {
+  background:var(--surface-alt);
+}
+
+.playlist-track-row.active {
+  background:rgba(214,181,109,.12);
+}
+
+.playlist-track-num {
+  font-size:calc(13px * var(--text-scale));
+  font-weight:700;
+  color:var(--muted);
+  text-align:center;
+  font-variant-numeric:tabular-nums;
+}
+
+.playlist-track-row.active .playlist-track-num {
+  color:var(--gold-light);
+}
+
+.playlist-track-thumb-wrap {
+  position:relative;
+  width:144px;
+  aspect-ratio:16/9;
+  border-radius:8px;
+  overflow:hidden;
+  background:#000;
+  flex-shrink:0;
+}
+
+.playlist-track-thumb {
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+
+.playlist-track-duration {
+  position:absolute;
+  right:5px;
+  bottom:5px;
+  background:rgba(0,0,0,.82);
+  color:#fff;
+  font-size:10.5px;
+  font-weight:700;
+  padding:2px 6px;
+  border-radius:5px;
+  font-variant-numeric:tabular-nums;
+}
+
+.playlist-track-info {
+  min-width:0;
+}
+
+.playlist-track-title {
+  font-family:var(--body);
+  font-size:calc(14px * var(--text-scale));
+  font-weight:700;
+  color:var(--white);
+  line-height:1.35;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+
+.playlist-track-row.active .playlist-track-title {
+  color:var(--gold-light);
+}
+
+.playlist-track-sub {
+  font-size:calc(12px * var(--text-scale));
+  color:var(--muted);
+  margin-top:4px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+.playlist-track-play {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:40px;
+  padding:8px 14px;
+  border-radius:10px;
+  background:var(--surface-alt);
+  border:1px solid var(--border);
+  color:var(--gold-light);
+  font-size:calc(11.5px * var(--text-scale));
+  font-weight:700;
+  white-space:nowrap;
+  flex-shrink:0;
+}
+
+.playlist-track-row:hover .playlist-track-play,
+.playlist-track-row.active .playlist-track-play {
+  background:var(--btn-grad);
+  border-color:transparent;
+  color:var(--button-text);
+}
+
+.watch-playlist-queue {
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:18px;
+  padding:18px 20px;
+  margin-bottom:36px;
+}
+
+.watch-playlist-queue[hidden] {
+  display:none;
+}
+
+.watch-queue-header {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:14px;
+}
+
+.watch-queue-title {
+  font-family:var(--heading);
+  font-size:calc(20px * var(--text-scale));
+  color:var(--gold-light);
+}
+
+.watch-queue-sub {
+  font-size:calc(12px * var(--text-scale));
+  color:var(--muted);
+  margin-top:3px;
+  font-variant-numeric:tabular-nums;
+}
+
+.watch-queue-controls {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+}
+
+.watch-queue-controls .outline-button {
+  min-height:40px;
+  padding:8px 14px;
+  font-size:calc(11.5px * var(--text-scale));
+}
+
+.watch-queue-scroll {
+  max-height:360px;
+  overflow-y:auto;
+  border:1px solid var(--border);
+  border-radius:12px;
+  background:var(--bg);
+}
+
+.watch-queue-scroll .playlist-track-row {
+  grid-template-columns:30px 104px minmax(0,1fr) auto;
+  min-height:64px;
+  padding:10px 12px;
+  gap:12px;
+}
+
+.watch-queue-scroll .playlist-track-thumb-wrap {
+  width:104px;
+}
+
+@media (max-width:760px) {
+  .playlist-detail-hero {
+    grid-template-columns:1fr;
+    gap:16px;
+    padding:16px;
+  }
+
+  .playlist-track-row {
+    grid-template-columns:24px 104px minmax(0,1fr);
+    gap:10px;
+    padding:10px 12px;
+  }
+
+  .playlist-track-thumb-wrap {
+    width:104px;
+  }
+
+  .playlist-track-play {
+    display:none;
+  }
+
+  .watch-queue-scroll .playlist-track-row {
+    grid-template-columns:24px 88px minmax(0,1fr);
+    gap:10px;
+  }
+
+  .watch-queue-scroll .playlist-track-thumb-wrap {
+    width:88px;
+  }
+}
+
 /* FLOATING MINI-PLAYER (BACKGROUND PLAY BAR) */
 
 .floating-mini-player {
@@ -3817,6 +4170,61 @@ footer strong {
 
 </section>
 
+<!-- PLAYLIST DETAIL (ALL VIDEOS IN PLAYLIST) -->
+
+<section class="view" id="playlistDetail">
+
+  <div class="page-content">
+
+    <button type="button" class="watch-back-btn" id="playlistDetailBackBtn" aria-label="Go Back">
+      <span data-i18n="watchBack">← Back</span>
+    </button>
+
+    <div class="playlist-detail-hero">
+      <div class="playlist-detail-cover-wrap">
+        <img id="playlistDetailCover" class="playlist-detail-cover" src="./logo.png" alt="Playlist cover">
+      </div>
+      <div class="playlist-detail-info">
+        <div class="eyebrow" data-i18n="playlistDetailEyebrow">PLAYLIST COLLECTION</div>
+        <h1 class="playlist-detail-title" id="playlistDetailTitle"></h1>
+        <p class="playlist-detail-meta" id="playlistDetailMeta"></p>
+        <p class="playlist-detail-desc" id="playlistDetailDesc" hidden></p>
+        <div class="playlist-detail-actions">
+          <button type="button" class="gold-button" id="playlistPlayAllBtn" data-i18n="playlistPlayAllBtn">
+            ▶ Play All
+          </button>
+          <button type="button" class="outline-button" id="playlistDetailFavBtn">
+            ♡ Save Playlist
+          </button>
+          <a class="outline-button" id="playlistDetailYoutubeLink" href="https://www.youtube.com" target="_blank" rel="noopener" data-i18n="playerOpenYoutubeBtn">
+            Open on YouTube ↗
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="playlist-videos-header">
+      <h2 class="playlist-videos-heading" data-i18n="playlistVideosHeading">Videos in This Playlist</h2>
+      <div class="playlist-filter-wrap" id="playlistVideoFilterWrap" hidden>
+        <input
+          type="search"
+          id="playlistVideoFilterInput"
+          class="playlist-filter-input"
+          placeholder="Filter videos in this playlist..."
+          data-i18n-placeholder="playlistSearchPlaceholder"
+          aria-label="Filter videos in this playlist"
+        >
+      </div>
+    </div>
+
+    <div class="playlist-notice-banner" id="playlistDetailNotice" hidden></div>
+
+    <div id="playlistVideosContainer"></div>
+
+  </div>
+
+</section>
+
 <!-- FAVORITES -->
 
 <section class="view" id="favorites">
@@ -3935,6 +4343,21 @@ footer strong {
           </button>
         </div>
       </div>
+    </div>
+
+    <div class="watch-playlist-queue" id="watchPlaylistQueueSection" hidden>
+      <div class="watch-queue-header">
+        <div>
+          <h2 class="watch-queue-title" id="watchQueueTitle">Playlist Queue</h2>
+          <p class="watch-queue-sub" id="watchQueueSub"></p>
+        </div>
+        <div class="watch-queue-controls">
+          <button type="button" class="outline-button" id="watchPlaylistPrevBtn" data-i18n="playlistPrevBtn">‹ Prev</button>
+          <button type="button" class="outline-button" id="watchPlaylistNextBtn" data-i18n="playlistNextBtn">Next ›</button>
+          <button type="button" class="outline-button" id="watchPlaylistOpenDetailBtn" data-i18n="playlistViewAllBtn">All Videos</button>
+        </div>
+      </div>
+      <div class="watch-queue-scroll" id="watchPlaylistQueueList"></div>
     </div>
 
     <div class="watch-related-section">
@@ -4752,7 +5175,7 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- PUBLIC LIBRARY CONNECTION -->
-<script src="./app.js?v=27"></script>
+<script src="./app.js?v=28"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 
@@ -4765,6 +5188,7 @@ function showView(viewName) {
     "home",
     "videos",
     "playlists",
+    "playlistDetail",
     "watch",
     "favorites",
     "history",
@@ -4785,6 +5209,8 @@ function showView(viewName) {
     window.onViewChanged(viewName);
   }
 
+  const navHighlightView = viewName === "playlistDetail" ? "playlists" : viewName;
+
   document.querySelectorAll("[data-view]").forEach(button => {
 
     const isNavigation =
@@ -4794,7 +5220,7 @@ function showView(viewName) {
 
     button.classList.toggle(
       "active",
-      Boolean(isNavigation) && button.dataset.view === viewName
+      Boolean(isNavigation) && button.dataset.view === navHighlightView
     );
 
   });
