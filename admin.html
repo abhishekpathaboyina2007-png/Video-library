@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Shalom Tabernacle | Admin</title>
+  <title>Shalom Tabernacle | Pastor Admin</title>
 
   <style>
     * { box-sizing: border-box; }
@@ -12,80 +12,140 @@
       margin: 0;
       padding: 25px;
       background: #090909;
-      color: white;
-      font-family: Arial, sans-serif;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
     .container {
-      max-width: 1100px;
+      max-width: 1080px;
       margin: auto;
     }
 
-    h1 { margin-bottom: 5px; }
+    h1 { margin-bottom: 5px; color: #F0D69E; letter-spacing: 1px; }
 
     .subtitle {
       color: #999;
-      margin-bottom: 30px;
+      margin-bottom: 24px;
     }
 
     .panel {
-      background: #171717;
+      background: #141414;
       padding: 24px;
-      border: 1px solid #333;
+      border: 1px solid #292929;
       border-radius: 14px;
       margin: 20px 0;
     }
 
-    .management-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 20px;
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
     }
 
-    .management-card {
-      background: #202020;
-      padding: 25px;
-      border: 1px solid #383838;
-      border-radius: 12px;
-    }
-
-    input, textarea {
+    input, textarea, select {
       width: 100%;
-      padding: 13px;
-      margin: 8px 0 15px;
-      background: #242424;
-      border: 1px solid #444;
-      color: white;
-      border-radius: 7px;
+      padding: 12px;
+      margin: 6px 0 14px;
+      background: #1d1d1d;
+      border: 1px solid #333;
+      color: #fff;
+      border-radius: 8px;
+      font-size: 14px;
     }
 
-    button {
-      padding: 12px 18px;
+    button, .link-btn {
+      padding: 10px 16px;
       border: 0;
-      border-radius: 7px;
-      background: #e50914;
-      color: white;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #F0D69E, #C39B4D);
+      color: #17120A;
       cursor: pointer;
-      font-weight: bold;
-      margin: 4px;
+      font-weight: 700;
+      font-size: 13px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
-
-    button:hover { background: #b80710; }
 
     .secondary {
-      background: #333;
+      background: #242424;
+      color: #fff;
+      border: 1px solid #383838;
     }
 
-    .hidden { display: none; }
+    .danger {
+      background: #9b2c2c;
+      color: #fff;
+    }
+
+    .hidden { display: none !important; }
+
+    .item-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border: 1px solid #292929;
+      border-radius: 10px;
+      background: #1a1a1a;
+      margin-bottom: 10px;
+    }
+
+    .item-meta {
+      flex: 1 1 280px;
+      min-width: 0;
+    }
+
+    .item-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .item-sub {
+      font-size: 12px;
+      color: #aaa;
+    }
+
+    .item-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .checks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin: 6px 0 14px;
+    }
+
+    .checks label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .checks input[type="checkbox"] {
+      width: auto;
+      margin: 0;
+    }
 
     #status {
-      margin: 15px 0;
-      color: #ddd;
+      margin: 14px 0;
+      color: #F0D69E;
+      min-height: 20px;
     }
 
     @media(max-width: 700px) {
       body { padding: 15px; }
-      .management-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -93,115 +153,129 @@
 <body>
 <div class="container">
 
-  <h1>SHALOM TABERNACLE</h1>
-  <p class="subtitle">Admin Dashboard</p>
+  <div class="topbar">
+    <div>
+      <h1>SHALOM TABERNACLE</h1>
+      <p class="subtitle">Pastor Admin Dashboard</p>
+    </div>
+    <a href="./index.html" class="link-btn secondary">← Back to Member Library</a>
+  </div>
+
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <!-- FIRST-RUN SETUP -->
+  <section class="panel hidden" id="setupPanel">
+    <h2>Create Pastor Password</h2>
+    <p class="subtitle">Set an admin password (minimum 8 characters) to protect library editing.</p>
+    <form id="setupForm">
+      <label for="setupPassword">New Password</label>
+      <input type="password" id="setupPassword" minlength="8" maxlength="256" required autocomplete="new-password">
+      <label for="setupConfirm">Confirm Password</label>
+      <input type="password" id="setupConfirm" minlength="8" maxlength="256" required autocomplete="new-password">
+      <button type="submit">Save Password &amp; Unlock</button>
+    </form>
+  </section>
 
   <!-- LOGIN -->
-  <section class="panel" id="loginPanel">
-    <h2>Admin Login</h2>
-
+  <section class="panel hidden" id="loginPanel">
+    <h2>Pastor Sign In</h2>
     <form id="loginForm">
       <label for="password">Admin Password</label>
-      <input type="password" id="password" required>
-      <button type="submit">Login</button>
+      <input type="password" id="password" required autocomplete="current-password">
+      <button type="submit">Unlock Dashboard</button>
     </form>
   </section>
 
   <!-- DASHBOARD -->
   <section class="hidden" id="dashboard">
-
-    <div class="management-grid">
-
-      <!-- VIDEO MANAGEMENT -->
-      <div class="management-card">
-        <h2>🎬 Video Management</h2>
-        <p>Add and manage your YouTube videos.</p>
-
-        <button type="button" onclick="showSection('videoSection')">
-          Manage Videos
-        </button>
+    <div class="topbar">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="tabVideosBtn">Videos</button>
+        <button type="button" class="secondary" id="tabPlaylistsBtn">Playlists</button>
       </div>
-
-      <!-- PLAYLIST MANAGEMENT -->
-      <div class="management-card">
-        <h2>📂 Playlist Management</h2>
-        <p>Add and manage your YouTube playlists.</p>
-
-        <button type="button" onclick="showSection('playlistSection')">
-          Manage Playlists
-        </button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="secondary" id="refreshBtn">↻ Sync Library</button>
+        <button type="button" class="secondary" id="logoutButton">Logout</button>
       </div>
-
     </div>
 
     <!-- VIDEO SECTION -->
-    <section class="panel hidden" id="videoSection">
-      <h2>Video Management</h2>
-
-      <h3>Add New Video</h3>
-
+    <section class="panel" id="videoSection">
+      <h2 id="videoFormHeading">Add New Video</h2>
       <form id="videoForm">
-        <label for="title">Video Title</label>
-        <input id="title" required>
+        <input type="hidden" id="videoEditId" value="">
+        <label for="title">Video Title *</label>
+        <input id="title" maxlength="200" required>
 
-        <label for="youtubeUrl">YouTube URL</label>
-        <input id="youtubeUrl" type="url" required
-          placeholder="https://www.youtube.com/watch?v=...">
+        <label for="youtubeUrl">YouTube URL *</label>
+        <input id="youtubeUrl" type="url" required placeholder="https://www.youtube.com/watch?v=...">
 
-        <label for="category">Category (optional)</label>
-        <input id="category" placeholder="Sunday Message">
+        <label for="videoAudioUrl">Screen-Off Sermon Audio MP3 / M4A URL (optional, https://)</label>
+        <input id="videoAudioUrl" type="url" maxlength="1000" placeholder="https://.../sermon.mp3">
+
+        <label for="category">Category</label>
+        <input id="category" maxlength="80" placeholder="Sunday Message">
+
+        <label for="preacher">Preacher</label>
+        <input id="preacher" maxlength="100" placeholder="Pas. Joel. P">
 
         <label for="description">Description</label>
-        <textarea id="description"></textarea>
+        <textarea id="description" maxlength="2000"></textarea>
 
-        <button type="submit">Add Video</button>
+        <div class="checks">
+          <label><input type="checkbox" id="videoVisible" checked> Visible to Church Members</label>
+          <label><input type="checkbox" id="videoFeatured"> Featured</label>
+        </div>
+
+        <button type="submit" id="videoSubmitBtn">Save Video</button>
+        <button type="button" class="secondary hidden" id="videoCancelBtn">Cancel Edit</button>
       </form>
 
-      <div id="videoList"></div>
+      <div id="videoList" style="margin-top:24px;"></div>
     </section>
 
     <!-- PLAYLIST SECTION -->
     <section class="panel hidden" id="playlistSection">
-      <h2>Playlist Management</h2>
-
-      <h3>Add New Playlist</h3>
-
+      <h2 id="playlistFormHeading">Add New Playlist</h2>
       <form id="playlistForm">
-        <label for="playlistTitle">Playlist Title</label>
-        <input id="playlistTitle" required>
+        <input type="hidden" id="playlistEditId" value="">
+        <label for="playlistTitle">Playlist Title *</label>
+        <input id="playlistTitle" maxlength="200" required>
 
-        <label for="playlistUrl">YouTube Playlist URL</label>
-        <input id="playlistUrl" type="url" required
-          placeholder="https://www.youtube.com/playlist?list=...">
+        <label for="playlistUrl">YouTube Playlist URL *</label>
+        <input id="playlistUrl" type="url" required placeholder="https://www.youtube.com/playlist?list=...">
+
+        <label for="playlistCategory">Category</label>
+        <input id="playlistCategory" maxlength="80" placeholder="Series">
+
+        <label for="playlistPreacher">Preacher / Speaker</label>
+        <input id="playlistPreacher" maxlength="100" placeholder="Pas. Joel. P">
+
+        <label for="playlistDate">Date (optional)</label>
+        <input id="playlistDate" type="date">
+
+        <label for="playlistFirstVideo">Sample Video URL or ID</label>
+        <input id="playlistFirstVideo" maxlength="300" placeholder="https://youtu.be/...">
+
+        <label for="playlistThumbnail">Thumbnail URL (optional, https://)</label>
+        <input id="playlistThumbnail" type="url" maxlength="500">
 
         <label for="playlistDescription">Description</label>
-        <textarea id="playlistDescription"></textarea>
+        <textarea id="playlistDescription" maxlength="2000"></textarea>
 
-        <label for="playlistThumbnail">Thumbnail URL (optional)</label>
-        <input id="playlistThumbnail" type="url">
+        <div class="checks">
+          <label><input type="checkbox" id="playlistVisible" checked> Visible to Church Members</label>
+          <label><input type="checkbox" id="playlistFeatured"> Featured</label>
+        </div>
 
-        <button type="submit">Add Playlist</button>
+        <button type="submit" id="playlistSubmitBtn">Save Playlist</button>
+        <button type="button" class="secondary hidden" id="playlistCancelBtn">Cancel Edit</button>
       </form>
 
-      <div id="playlistList"></div>
+      <div id="playlistList" style="margin-top:24px;"></div>
     </section>
-
-    <p id="status"></p>
-
-    <button type="button" class="secondary" id="logoutButton">
-      Logout
-    </button>
-
   </section>
 </div>
-
-<script>
-  function showSection(sectionId) {
-    document.getElementById("videoSection").classList.add("hidden");
-    document.getElementById("playlistSection").classList.add("hidden");
-    document.getElementById(sectionId).classList.remove("hidden");
-  }
-</script>
 
 <script src="./admin.js"></script>
 

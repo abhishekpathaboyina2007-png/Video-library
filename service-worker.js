@@ -1,4 +1,4 @@
-const CACHE_NAME = "shalom-tabernacle-v19";
+const CACHE_NAME = "shalom-tabernacle-v26";
 
 const FILES_TO_CACHE = [
   "./",
@@ -11,6 +11,7 @@ const FILES_TO_CACHE = [
 ];
 
 const EXCLUDED_PATHS = [
+  "/api",
   "/admin",
   "/admin.html",
   "/admin.js"

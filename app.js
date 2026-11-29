@@ -19,11 +19,52 @@ const CACHE_TIME = 5 * 60 * 1000;
 const FAVORITES_KEY = "shalomFavorites";
 const WATCHED_KEY = "shalomWatchedItems";
 const THEME_KEY = "shalomTheme";
+const TEXT_SIZE_KEY = "shalomTextSize";
+const AUDIO_FIRST_KEY = "shalomDefaultAudioFirst";
+const TRACK_HISTORY_KEY = "shalomTrackHistory";
+const SHOW_BADGES_KEY = "shalomShowWatchedBadges";
 const LANG_KEY = "shalomLanguage";
 const INSTALL_DISMISS_KEY = "shalomPwaInstallDismissedAt";
 const INSTALL_DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
 
+const THEME_CONFIG = {
+  // 15 Dark Themes
+  dark: { group: "dark", metaColor: "#090909", isLight: false, swatchBg: "#090909", swatchAccent: "#D6B56D", nameEn: "Midnight Gold", subEn: "Classic black & gold", nameTe: "మిడ్‌నైట్ గోల్డ్", subTe: "క్లాసిక్ బ్లాక్ & గోల్డ్" },
+  amoled: { group: "dark", metaColor: "#000000", isLight: false, swatchBg: "#000000", swatchAccent: "#D6B56D", nameEn: "Pure AMOLED", subEn: "True black battery saver", nameTe: "ప్యూర్ AMOLED", subTe: "బ్యాటరీ సేవర్ బ్లాక్" },
+  royal: { group: "dark", metaColor: "#0A111F", isLight: false, swatchBg: "#0A111F", swatchAccent: "#E2BE6F", nameEn: "Royal Sanctuary", subEn: "Midnight navy & gold", nameTe: "రాయల్ శాంక్చురీ", subTe: "మిడ్‌నైట్ నేవీ & గోల్డ్" },
+  burgundy: { group: "dark", metaColor: "#14090D", isLight: false, swatchBg: "#14090D", swatchAccent: "#E6B89C", nameEn: "Burgundy Velvet", subEn: "Deep wine & rose", nameTe: "బర్గండీ వెల్వెట్", subTe: "డీప్ వైన్ & రోజ్" },
+  emerald: { group: "dark", metaColor: "#071410", isLight: false, swatchBg: "#071410", swatchAccent: "#74CE9F", nameEn: "Deep Emerald", subEn: "Cathedral pine green", nameTe: "డీప్ ఎమరాల్డ్", subTe: "పచ్చని శాంక్చురీ" },
+  slate: { group: "dark", metaColor: "#11161D", isLight: false, swatchBg: "#11161D", swatchAccent: "#82B8FF", nameEn: "Slate Charcoal", subEn: "Cool modern steel", nameTe: "స్లేట్ చార్‌కోల్", subTe: "కూల్ మోడర్న్ బ్లూ" },
+  obsidian: { group: "dark", metaColor: "#0F0D0B", isLight: false, swatchBg: "#0F0D0B", swatchAccent: "#DF9A67", nameEn: "Obsidian Bronze", subEn: "Warm dark espresso", nameTe: "అబ్సిడియన్ బ్రాంజ్", subTe: "వార్మ్ డార్క్ బ్రాంజ్" },
+  sapphire: { group: "dark", metaColor: "#071224", isLight: false, swatchBg: "#071224", swatchAccent: "#6BC5F8", nameEn: "Deep Sapphire", subEn: "Rich ocean blue", nameTe: "డీప్ సఫైర్", subTe: "సముద్ర నీలం" },
+  amethyst: { group: "dark", metaColor: "#110B1C", isLight: false, swatchBg: "#110B1C", swatchAccent: "#C89BFF", nameEn: "Royal Amethyst", subEn: "Deep violet glow", nameTe: "రాయల్ అమెథిస్ట్", subTe: "డీప్ వైలెట్" },
+  forest: { group: "dark", metaColor: "#0B120B", isLight: false, swatchBg: "#0B120B", swatchAccent: "#A3D177", nameEn: "Olive Night", subEn: "Dark moss & leaf", nameTe: "ఆలివ్ నైట్", subTe: "డార్క్ గ్రీన్" },
+  crimson: { group: "dark", metaColor: "#170909", isLight: false, swatchBg: "#170909", swatchAccent: "#F28C82", nameEn: "Dark Crimson", subEn: "Deep ruby coral", nameTe: "డార్క్ క్రిమ్సన్", subTe: "డీప్ రూబీ" },
+  teal: { group: "dark", metaColor: "#061417", isLight: false, swatchBg: "#061417", swatchAccent: "#5CD6D6", nameEn: "Midnight Teal", subEn: "Calm deep aqua", nameTe: "మిడ్‌నైట్ టీల్", subTe: "డీప్ ఆక్వా" },
+  indigo: { group: "dark", metaColor: "#0C0E21", isLight: false, swatchBg: "#0C0E21", swatchAccent: "#9AA8FF", nameEn: "Starlight Indigo", subEn: "Evening twilight blue", nameTe: "స్టార్‌లైట్ ఇండిగో", subTe: "సాయంత్రం నీలం" },
+  graphite: { group: "dark", metaColor: "#131416", isLight: false, swatchBg: "#131416", swatchAccent: "#D4DAE3", nameEn: "Silver Graphite", subEn: "Minimal dark monochrome", nameTe: "సిల్వర్ గ్రాఫైట్", subTe: "మోనోక్రోమ్ డార్క్" },
+  amber: { group: "dark", metaColor: "#120D07", isLight: false, swatchBg: "#120D07", swatchAccent: "#F2B45C", nameEn: "Warm Amber", subEn: "Candlelit sanctuary", nameTe: "వార్మ్ యాంబర్", subTe: "కొవ్వొత్తి వెలుగు" },
+
+  // 15 White Themes
+  light: { group: "white", metaColor: "#F8F5EE", isLight: true, swatchBg: "#F8F5EE", swatchAccent: "#9E7728", nameEn: "Warm Parchment", subEn: "Soft ivory cream", nameTe: "వార్మ్ పార్చ్‌మెంట్", subTe: "మృదువైన క్రీమ్" },
+  purewhite: { group: "white", metaColor: "#FFFFFF", isLight: true, swatchBg: "#FFFFFF", swatchAccent: "#B07D22", nameEn: "Pure White", subEn: "Crisp bright paper", nameTe: "ప్యూర్ వైట్", subTe: "స్వచ్ఛమైన తెలుపు" },
+  olive: { group: "white", metaColor: "#F2F4EE", isLight: true, swatchBg: "#F2F4EE", swatchAccent: "#4A6B4E", nameEn: "Olive & Ivory", subEn: "Calm garden sage", nameTe: "ఆలివ్ & ఐవరీ", subTe: "ప్రశాంత సేజ్" },
+  sky: { group: "white", metaColor: "#F0F4FA", isLight: true, swatchBg: "#F0F4FA", swatchAccent: "#2B5B9E", nameEn: "Morning Sky", subEn: "Clear daylight blue", nameTe: "మార్నింగ్ స్కై", subTe: "స్పష్టమైన నీలం" },
+  lavender: { group: "white", metaColor: "#F5F2F9", isLight: true, swatchBg: "#F5F2F9", swatchAccent: "#6E4B9E", nameEn: "Soft Lavender", subEn: "Gentle plum mist", nameTe: "సాఫ్ట్ లావెండర్", subTe: "మృదువైన ప్లమ్" },
+  sand: { group: "white", metaColor: "#F6F1E7", isLight: true, swatchBg: "#F6F1E7", swatchAccent: "#A66334", nameEn: "Desert Sand", subEn: "Warm terracotta cream", nameTe: "డెజర్ట్ శాండ్", subTe: "వార్మ్ టెర్రాకోటా" },
+  mint: { group: "white", metaColor: "#EFF7F3", isLight: true, swatchBg: "#EFF7F3", swatchAccent: "#1E7A58", nameEn: "Fresh Mint", subEn: "Clean seafoam green", nameTe: "ఫ్రెష్ మింట్", subTe: "స్వచ్ఛమైన పచ్చ" },
+  rose: { group: "white", metaColor: "#FAF2F4", isLight: true, swatchBg: "#FAF2F4", swatchAccent: "#A84A67", nameEn: "Blush Rose", subEn: "Soft floral white", nameTe: "బ్లష్ రోజ్", subTe: "గులాబీ తెలుపు" },
+  ice: { group: "white", metaColor: "#F3F7F9", isLight: true, swatchBg: "#F3F7F9", swatchAccent: "#1B6B85", nameEn: "Arctic Ice", subEn: "Cool glacier white", nameTe: "ఆర్కిటిక్ ఐస్", subTe: "చల్లని తెలుపు" },
+  pearl: { group: "white", metaColor: "#F4F5F7", isLight: true, swatchBg: "#F4F5F7", swatchAccent: "#3D4C63", nameEn: "Pearl Gray", subEn: "Clean neutral slate", nameTe: "పెర్ల్ గ్రే", subTe: "న్యూట్రల్ తెలుపు" },
+  linen: { group: "white", metaColor: "#FAF6EE", isLight: true, swatchBg: "#FAF6EE", swatchAccent: "#8C6239", nameEn: "Natural Linen", subEn: "Warm antique paper", nameTe: "నేచురల్ లినెన్", subTe: "పురాతన కాగితం" },
+  sage: { group: "white", metaColor: "#F1F5F2", isLight: true, swatchBg: "#F1F5F2", swatchAccent: "#3C6E63", nameEn: "Eucalyptus Sage", subEn: "Peaceful teal mist", nameTe: "యూకలిప్టస్ సేజ్", subTe: "ప్రశాంత ఆకుపచ్చ" },
+  peach: { group: "white", metaColor: "#FBF4EE", isLight: true, swatchBg: "#FBF4EE", swatchAccent: "#B85A33", nameEn: "Soft Peach", subEn: "Warm sunrise glow", nameTe: "సాఫ్ట్ పీచ్", subTe: "సూర్యోదయ కాంతి" },
+  periwinkle: { group: "white", metaColor: "#F2F3FA", isLight: true, swatchBg: "#F2F3FA", swatchAccent: "#4453A6", nameEn: "Periwinkle Mist", subEn: "Soft cobalt white", nameTe: "పెరివింకిల్ మిస్ట్", subTe: "కోబాల్ట్ తెలుపు" },
+  champagne: { group: "white", metaColor: "#F9F6EE", isLight: true, swatchBg: "#F9F6EE", swatchAccent: "#8A6F2E", nameEn: "Champagne Gold", subEn: "Light sunlit gold", nameTe: "షాంపేన్ గోల్డ్", subTe: "సన్లైట్ గోల్డ్" }
+};
+
 let currentLanguage = "en";
+let activeThemeGroup = null;
 
 const HOME_ROW_LIMIT = 10;
 const VIDEOS_PAGE_SIZE = 12;
@@ -198,7 +239,68 @@ const I18N = {
     ctrlSpeed: "Playback Speed",
     ctrlFullscreen: "Fullscreen",
     ctrlAutoRotate: "Auto-rotate Fullscreen",
-    watchBack: "← Back"
+    watchBack: "← Back",
+    pastorAdminBtn: "🔒 Pastor Admin",
+    adminEyebrow: "CHURCH LIBRARY CURATION",
+    adminHeadingHtml: "Pastor <span>Admin.</span>",
+    adminSubtitle: "Manage videos and playlists curated exclusively for church members.",
+    adminCheckingTitle: "Verifying Access...",
+    adminCheckingDesc: "Checking Pastor Admin security settings.",
+    adminSetupTitle: "Create Pastor Password",
+    adminSetupDesc: "Set your Pastor Admin password to lock library editing. Only someone with this password can add, edit, or delete videos and playlists.",
+    adminNewPasswordLabel: "New Password (minimum 8 characters)",
+    adminConfirmPasswordLabel: "Confirm Password",
+    adminSetupSubmitBtn: "Save Password & Unlock",
+    adminLoginTitle: "Pastor Sign In",
+    adminLoginDesc: "Enter the Pastor Admin password to manage curated videos and playlists for church members.",
+    adminPasswordLabel: "Admin Password",
+    adminLoginBtn: "Unlock Admin View",
+    adminBackHomeBtn: "Back to Library",
+    pastorAdminFooter: "🔒 Pastor Admin",
+    sheetSyncToggleBtn: "⇄ Sheet Sync",
+    watchAudioOnlyBtn: "🎧 Audio Only (Screen-Off)",
+    watchVideoModeBtn: "📺 Video Mode",
+    watchAudioHint: "🎧 Screen-Off Audio Active — you can lock your phone screen or switch apps while listening.",
+    audioBadge: "🎧 Audio",
+    audioLoadErrorToast: "Could not play audio link. Switched back to video.",
+    sheetScriptCopiedToast: "Apps Script code copied to clipboard",
+    navSettings: "Settings",
+    openSettingsBtn: "⚙ Themes & Settings",
+    settingsEyebrow: "CUSTOMIZE YOUR EXPERIENCE",
+    settingsHeadingHtml: "App <span>Settings.</span>",
+    settingsSubtitle: "Choose your preferred color theme, reading text size, listening preferences, and device storage options.",
+    settingsThemeTitle: "Themes",
+    settingsThemeDesc: "Select Dark or White, then pick from 15 color sub-options.",
+    themeGroupDark: "🌙 Dark (15)",
+    themeGroupWhite: "☀️ White (15)",
+    themeActiveLabel: "✓ Active",
+    themeAppliedToast: "{name} theme enabled",
+    settingsDisplayTitle: "Reading & Text Size",
+    settingsDisplayDesc: "Resize titles, quotes, and descriptions across every page of the app.",
+    settingsTextSizeTitle: "Reading Text Size",
+    settingsTextSizeSub: "Adjust card titles, quotes, and descriptions for easier reading.",
+    textSizeCompact: "Compact",
+    textSizeStandard: "Standard",
+    textSizeLarge: "Large",
+    settingsPlaybackTitle: "Language & Playback",
+    settingsPlaybackDesc: "Personalize language, sermon audio listening, and watch tracking.",
+    settingsLangTitle: "App Language",
+    settingsLangSub: "Switch interface language between English and Telugu.",
+    settingsAudioFirstTitle: "Auto-Start Screen-Off Audio",
+    settingsAudioFirstSub: "Open sermons directly in Audio Mode whenever an MP3/audio link is available.",
+    settingsTrackHistoryTitle: "Save Watch History",
+    settingsTrackHistorySub: "Remember recently opened messages in Continue Watching and History.",
+    settingsShowBadgesTitle: "Show Watched Badges",
+    settingsShowBadgesSub: "Display a \"✓ Watched\" badge on video cards you have opened.",
+    settingsDataTitle: "Library Sync & Device Data",
+    settingsDataDesc: "Fetch newly uploaded messages or manage data stored on this phone or browser.",
+    settingsRefreshBtn: "↻ Refresh Library Now",
+    settingsResetBtn: "↺ Reset Display Settings",
+    settingsRefreshedToast: "Library refreshed from server",
+    settingsResetToast: "Display & playback settings reset to defaults",
+    textSizeUpdatedToast: "Text size updated",
+    settingSavedToast: "Preference saved",
+    miniPlayerClosedToast: "Mini player closed"
   },
   te: {
     pageTitle: "షాలోమ్ టబర్నికల్ | విశాఖపట్నం",
@@ -351,7 +453,68 @@ const I18N = {
     ctrlSpeed: "ప్లేబ్యాక్ వేగం",
     ctrlFullscreen: "పూర్తి స్క్రీన్",
     ctrlAutoRotate: "ఆటో రొటేట్ ఫుల్‌స్క్రీన్",
-    watchBack: "← వెనుకకు"
+    watchBack: "← వెనుకకు",
+    pastorAdminBtn: "🔒 పాస్టర్ అడ్మిన్",
+    adminEyebrow: "చర్చి లైబ్రరీ నిర్వహణ",
+    adminHeadingHtml: "పాస్టర్ <span>అడ్మిన్.</span>",
+    adminSubtitle: "చర్చి సభ్యుల కోసం వీడియోలు మరియు ప్లేలిస్ట్‌లను సులభంగా నిర్వహించండి.",
+    adminCheckingTitle: "యాక్సెస్ తనిఖీ చేస్తోంది...",
+    adminCheckingDesc: "పాస్టర్ అడ్మిన్ సెక్యూరిటీ సెట్టింగ్‌లను తనిఖీ చేస్తోంది.",
+    adminSetupTitle: "పాస్టర్ పాస్‌వర్డ్ సెట్ చేయండి",
+    adminSetupDesc: "లైబ్రరీ ఎడిటింగ్‌ను లాక్ చేయడానికి మీ పాస్టర్ అడ్మిన్ పాస్‌వర్డ్‌ను సెట్ చేయండి. ఈ పాస్‌వర్డ్ ఉన్నవారు మాత్రమే వీడియోలు మరియు ప్లేలిస్ట్‌లను జోడించగలరు, సవరించగలరు లేదా తొలగించగలరు.",
+    adminNewPasswordLabel: "కొత్త పాస్‌వర్డ్ (కనీసం 8 అక్షరాలు)",
+    adminConfirmPasswordLabel: "పాస్‌వర్డ్ నిర్ధారించండి",
+    adminSetupSubmitBtn: "పాస్‌వర్డ్ సేవ్ చేసి తెరవండి",
+    adminLoginTitle: "పాస్టర్ సైన్ ఇన్",
+    adminLoginDesc: "చర్చి సభ్యుల కోసం వీడియోలు మరియు ప్లేలిస్ట్‌లను నిర్వహించడానికి పాస్టర్ అడ్మిన్ పాస్‌వర్డ్‌ను నమోదు చేయండి.",
+    adminPasswordLabel: "అడ్మిన్ పాస్‌వర్డ్",
+    adminLoginBtn: "అడ్మిన్ వ్యూ తెరవండి",
+    adminBackHomeBtn: "లైబ్రరీకి తిరిగి వెళ్ళండి",
+    pastorAdminFooter: "🔒 పాస్టర్ అడ్మిన్",
+    sheetSyncToggleBtn: "⇄ షీట్ సింక్",
+    watchAudioOnlyBtn: "🎧 ఆడియో మాత్రమే (స్క్రీన్-ఆఫ్)",
+    watchVideoModeBtn: "📺 వీడియో మోడ్",
+    watchAudioHint: "🎧 స్క్రీన్-ఆఫ్ ఆడియో ఆన్‌లో ఉంది — మీరు ఫోన్ స్క్రీన్ లాక్ చేసి కూడా ప్రసంగాన్ని వినవచ్చు.",
+    audioBadge: "🎧 ఆడియో",
+    audioLoadErrorToast: "ఆడియో లింక్ ప్లే కాలేదు. వీడియో మోడ్‌కు మార్చబడింది.",
+    sheetScriptCopiedToast: "యాప్స్ స్క్రిప్ట్ కోడ్ కాపీ చేయబడింది",
+    navSettings: "సెట్టింగ్స్",
+    openSettingsBtn: "⚙ థీమ్స్ & సెట్టింగ్స్",
+    settingsEyebrow: "మీ అనుభవాన్ని మార్చుకోండి",
+    settingsHeadingHtml: "యాప్ <span>సెట్టింగ్స్.</span>",
+    settingsSubtitle: "మీకు నచ్చిన థీమ్, టెక్స్ట్ పరిమాణం, ఆడియో మరియు స్టోరేజ్ సెట్టింగ్‌లను ఎంచుకోండి.",
+    settingsThemeTitle: "థీమ్స్",
+    settingsThemeDesc: "డార్క్ లేదా వైట్ ఎంచుకుని, 15 రంగు ఉప-ఎంపికలలో మీకు నచ్చినది ఎంచుకోండి.",
+    themeGroupDark: "🌙 డార్క్ (15)",
+    themeGroupWhite: "☀️ వైట్ (15)",
+    themeActiveLabel: "✓ యాక్టివ్",
+    themeAppliedToast: "{name} థీమ్ ఆన్ చేయబడింది",
+    settingsDisplayTitle: "చదివే టెక్స్ట్ పరిమాణం",
+    settingsDisplayDesc: "యాప్ అంతటా శీర్షికలు, వాక్యాలు మరియు వివరాల పరిమాణాన్ని మార్చండి.",
+    settingsTextSizeTitle: "చదివే టెక్స్ట్ పరిమాణం",
+    settingsTextSizeSub: "కార్డు శీర్షికలు మరియు వివరాలను సులభంగా చదవడానికి పరిమాణాన్ని మార్చండి.",
+    textSizeCompact: "చిన్నది",
+    textSizeStandard: "సాధారణ",
+    textSizeLarge: "పెద్దది",
+    settingsPlaybackTitle: "భాష & ప్లేబ్యాక్",
+    settingsPlaybackDesc: "భాష, ఆడియో వినే విధానం మరియు చరిత్ర సెట్టింగ్‌లను మార్చండి.",
+    settingsLangTitle: "యాప్ భాష",
+    settingsLangSub: "ఇంగ్లీష్ మరియు తెలుగు మధ్య భాషను మార్చండి.",
+    settingsAudioFirstTitle: "స్క్రీన్-ఆఫ్ ఆడియో ఆటో-స్టార్ట్",
+    settingsAudioFirstSub: "ఆడియో లింక్ అందుబాటులో ఉన్నప్పుడు నేరుగా ఆడియో మోడ్‌లో ప్రారంభించండి.",
+    settingsTrackHistoryTitle: "వీక్షణ చరిత్రను సేవ్ చేయండి",
+    settingsTrackHistorySub: "మీరు చూసిన వీడియోలను 'చరిత్ర' మరియు 'చూడటం కొనసాగించండి'లో గుర్తుంచుకోండి.",
+    settingsShowBadgesTitle: "'చూశారు' బ్యాడ్జ్‌లను చూపండి",
+    settingsShowBadgesSub: "మీరు తెరిచిన వీడియో కార్డులపై '✓ చూశారు' బ్యాడ్జ్‌ను చూపండి.",
+    settingsDataTitle: "లైబ్రరీ సింక్ & పరికర డేటా",
+    settingsDataDesc: "కొత్త వీడియోలను తనిఖీ చేయండి లేదా ఈ పరికరంలో సేవ్ చేసిన డేటాను నిర్వహించండి.",
+    settingsRefreshBtn: "↻ లైబ్రరీని ఇప్పుడే రిఫ్రెష్ చేయండి",
+    settingsResetBtn: "↺ సెట్టింగ్స్ రీసెట్ చేయండి",
+    settingsRefreshedToast: "లైబ్రరీ రిఫ్రెష్ చేయబడింది",
+    settingsResetToast: "సెట్టింగ్స్ డిఫాల్ట్ స్థితికి మార్చబడ్డాయి",
+    textSizeUpdatedToast: "టెక్స్ట్ పరిమాణం మార్చబడింది",
+    settingSavedToast: "సెట్టింగ్ సేవ్ చేయబడింది",
+    miniPlayerClosedToast: "మినీ ప్లేయర్ మూసివేయబడింది"
   }
 };
 
@@ -426,9 +589,12 @@ function applyLanguage(lang, { rerenderDynamic = true } = {}) {
   if (aboutLangBtn) aboutLangBtn.textContent = t("langAboutBtn");
 
   applyTheme(getPreferredTheme());
+  applyTextSize(getPreferredTextSize());
   syncInstallUI();
   syncWatchedBadges();
   syncPlayerWatchedButton();
+  if (typeof syncAudioModeButton === "function") syncAudioModeButton();
+  if (typeof syncSettingsView === "function") syncSettingsView(true);
 
   if (rerenderDynamic) {
     if (typeof renderHistory === "function") renderHistory();
@@ -474,36 +640,113 @@ function showToast(message) {
 
 
 /* ==========================================
-   THEME SWITCHER (DARK DEFAULT / LIGHT)
+   THEME, TEXT SIZE & PREFERENCES
 ========================================== */
 
 function getPreferredTheme() {
   try {
     const saved = localStorage.getItem(THEME_KEY);
-    if (saved === "light" || saved === "dark") return saved;
+    if (saved && Object.prototype.hasOwnProperty.call(THEME_CONFIG, saved)) return saved;
   } catch {}
   return "dark";
 }
 
+function getPreferredTextSize() {
+  try {
+    const saved = localStorage.getItem(TEXT_SIZE_KEY);
+    if (saved === "compact" || saved === "large") return saved;
+  } catch {}
+  return "normal";
+}
+
+function getBoolSetting(key, defaultValue = true) {
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved === "0" || saved === "false") return false;
+    if (saved === "1" || saved === "true") return true;
+  } catch {}
+  return defaultValue;
+}
+
+function setBoolSetting(key, value) {
+  try {
+    localStorage.setItem(key, value ? "1" : "0");
+  } catch {}
+}
+
+function getThemeDisplayName(themeKey) {
+  const cfg = THEME_CONFIG[themeKey] || THEME_CONFIG.dark;
+  return currentLanguage === "te" ? cfg.nameTe : cfg.nameEn;
+}
+
+function renderThemeSwatches(group) {
+  const grid = document.getElementById("themeSwatchGrid");
+  const normalizedGroup = group === "white" ? "white" : "dark";
+  activeThemeGroup = normalizedGroup;
+
+  document.querySelectorAll("[data-theme-group]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.themeGroup === normalizedGroup);
+  });
+
+  if (!grid) return;
+
+  const currentTheme = getPreferredTheme();
+  const activeLabel = escapeHTML(t("themeActiveLabel"));
+
+  const entries = Object.entries(THEME_CONFIG).filter(
+    ([, cfg]) => cfg.group === normalizedGroup
+  );
+
+  grid.innerHTML = entries
+    .map(([key, cfg]) => {
+      const isActive = key === currentTheme;
+      const name = escapeHTML(currentLanguage === "te" ? cfg.nameTe : cfg.nameEn);
+      const sub = escapeHTML(currentLanguage === "te" ? cfg.subTe : cfg.subEn);
+      const safeBg = /^#[0-9a-fA-F]{3,8}$/.test(cfg.swatchBg) ? cfg.swatchBg : "#090909";
+      const safeAccent = /^#[0-9a-fA-F]{3,8}$/.test(cfg.swatchAccent) ? cfg.swatchAccent : "#D6B56D";
+
+      return `
+        <button type="button" class="theme-swatch-card${isActive ? " active" : ""}" data-theme-choice="${escapeHTML(key)}">
+          <div class="theme-swatch-preview">
+            <span class="theme-swatch-dots">
+              <span class="theme-swatch-dot" style="background:${safeBg};"></span>
+              <span class="theme-swatch-dot" style="background:${safeAccent};"></span>
+            </span>
+            <span class="theme-swatch-check">${activeLabel}</span>
+          </div>
+          <div>
+            <div class="theme-swatch-name">${name}</div>
+            <div class="theme-swatch-sub">${sub}</div>
+          </div>
+        </button>
+      `;
+    })
+    .join("");
+}
+
 function applyTheme(theme) {
-  const mode = theme === "light" ? "light" : "dark";
+  const mode = Object.prototype.hasOwnProperty.call(THEME_CONFIG, theme) ? theme : "dark";
+  const cfg = THEME_CONFIG[mode];
   const root = document.documentElement;
   const metaTheme = document.getElementById("metaThemeColor");
   const toggleLabel = document.getElementById("themeToggleLabel");
   const toggleIcon = document.getElementById("themeToggleIcon");
   const aboutThemeBtn = document.getElementById("aboutThemeBtn");
 
-  if (mode === "light") {
-    root.setAttribute("data-theme", "light");
-    if (metaTheme) metaTheme.setAttribute("content", "#F8F5EE");
+  if (mode === "dark") {
+    root.removeAttribute("data-theme");
+  } else {
+    root.setAttribute("data-theme", mode);
+  }
+  if (metaTheme) metaTheme.setAttribute("content", cfg.metaColor);
+
+  if (cfg.isLight) {
     if (toggleLabel) toggleLabel.textContent = t("darkModeShort");
     if (aboutThemeBtn) aboutThemeBtn.textContent = t("switchToDarkBtn");
     if (toggleIcon) {
       toggleIcon.innerHTML = '<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>';
     }
   } else {
-    root.removeAttribute("data-theme");
-    if (metaTheme) metaTheme.setAttribute("content", "#090909");
     if (toggleLabel) toggleLabel.textContent = t("lightModeShort");
     if (aboutThemeBtn) aboutThemeBtn.textContent = t("switchToLightBtn");
     if (toggleIcon) {
@@ -516,19 +759,175 @@ function applyTheme(theme) {
   try {
     localStorage.setItem(THEME_KEY, mode);
   } catch {}
+
+  activeThemeGroup = cfg.group;
+  renderThemeSwatches(activeThemeGroup);
+}
+
+function applyTextSize(size) {
+  const valid = size === "compact" || size === "large" ? size : "normal";
+  const root = document.documentElement;
+  if (valid === "normal") {
+    root.removeAttribute("data-text-size");
+  } else {
+    root.setAttribute("data-text-size", valid);
+  }
+  document.querySelectorAll("[data-text-size-choice]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.textSizeChoice === valid);
+  });
+  try {
+    localStorage.setItem(TEXT_SIZE_KEY, valid);
+  } catch {}
+}
+
+function updateSettingsStorageSummary() {
+  const el = document.getElementById("settingsStorageSummary");
+  if (!el) return;
+  const favCount = getFavorites().length;
+  const historyCount = typeof getHistory === "function" ? getHistory().length : 0;
+  const watchedCount = getWatchedSet().size;
+  if (currentLanguage === "te") {
+    el.textContent = `ఈ పరికరంలో సేవ్ చేయబడినవి: ${favCount} ఇష్టమైనవి · ${historyCount} చరిత్ర వీడియోలు · ${watchedCount} చూసినవి`;
+  } else {
+    el.textContent = `Stored on this device: ${favCount} favorites · ${historyCount} history items · ${watchedCount} watched`;
+  }
+}
+
+function syncSettingsView(preserveGroup = false) {
+  const mode = getPreferredTheme();
+  const groupToShow =
+    preserveGroup && (activeThemeGroup === "dark" || activeThemeGroup === "white")
+      ? activeThemeGroup
+      : (THEME_CONFIG[mode]?.group || "dark");
+  renderThemeSwatches(groupToShow);
+
+  const textSize = getPreferredTextSize();
+  document.querySelectorAll("[data-text-size-choice]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.textSizeChoice === textSize);
+  });
+
+  document.querySelectorAll("[data-lang-choice]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.langChoice === currentLanguage);
+  });
+
+  const audioCheck = document.getElementById("settingDefaultAudioFirst");
+  if (audioCheck) audioCheck.checked = getBoolSetting(AUDIO_FIRST_KEY, false);
+
+  const trackCheck = document.getElementById("settingTrackHistory");
+  if (trackCheck) trackCheck.checked = getBoolSetting(TRACK_HISTORY_KEY, true);
+
+  const badgeCheck = document.getElementById("settingShowWatchedBadges");
+  if (badgeCheck) badgeCheck.checked = getBoolSetting(SHOW_BADGES_KEY, true);
+
+  updateSettingsStorageSummary();
 }
 
 function initThemeSwitcher() {
   applyTheme(getPreferredTheme());
+  applyTextSize(getPreferredTextSize());
 
   const toggleHandler = () => {
-    const next = getPreferredTheme() === "light" ? "dark" : "light";
+    const current = getPreferredTheme();
+    const isCurrentlyLight = Boolean(THEME_CONFIG[current]?.isLight);
+    const next = isCurrentlyLight ? "dark" : "light";
     applyTheme(next);
-    showToast(next === "light" ? t("lightThemeToast") : t("darkThemeToast"));
+    showToast(t("themeAppliedToast", { name: getThemeDisplayName(next) }));
   };
 
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleHandler);
   document.getElementById("aboutThemeBtn")?.addEventListener("click", toggleHandler);
+}
+
+function initAppSettings() {
+  syncSettingsView();
+
+  document.getElementById("themeCategoryControl")?.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-theme-group]");
+    if (!btn) return;
+    const nextGroup = btn.dataset.themeGroup === "white" ? "white" : "dark";
+    renderThemeSwatches(nextGroup);
+  });
+
+  document.getElementById("themeSwatchGrid")?.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-theme-choice]");
+    if (!btn) return;
+    const choice = btn.dataset.themeChoice;
+    if (!Object.prototype.hasOwnProperty.call(THEME_CONFIG, choice)) return;
+    applyTheme(choice);
+    showToast(t("themeAppliedToast", { name: getThemeDisplayName(choice) }));
+  });
+
+  document.getElementById("textSizeControl")?.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-text-size-choice]");
+    if (!btn) return;
+    applyTextSize(btn.dataset.textSizeChoice);
+    showToast(t("textSizeUpdatedToast"));
+  });
+
+  document.getElementById("settingsLangControl")?.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-lang-choice]");
+    if (!btn) return;
+    const nextLang = btn.dataset.langChoice === "te" ? "te" : "en";
+    if (nextLang !== currentLanguage) {
+      applyLanguage(nextLang, { rerenderDynamic: true });
+      showToast(t("langSwitchedToast"));
+    }
+  });
+
+  document.getElementById("settingDefaultAudioFirst")?.addEventListener("change", (event) => {
+    setBoolSetting(AUDIO_FIRST_KEY, Boolean(event.target.checked));
+    showToast(t("settingSavedToast"));
+  });
+
+  document.getElementById("settingTrackHistory")?.addEventListener("change", (event) => {
+    setBoolSetting(TRACK_HISTORY_KEY, Boolean(event.target.checked));
+    showToast(t("settingSavedToast"));
+  });
+
+  document.getElementById("settingShowWatchedBadges")?.addEventListener("change", (event) => {
+    setBoolSetting(SHOW_BADGES_KEY, Boolean(event.target.checked));
+    syncWatchedBadges();
+    showToast(t("settingSavedToast"));
+  });
+
+  document.getElementById("settingsRefreshLibraryBtn")?.addEventListener("click", () => {
+    try {
+      localStorage.removeItem(CACHE_KEY);
+    } catch {}
+    loadLibrary(true);
+    showToast(t("settingsRefreshedToast"));
+  });
+
+  document.getElementById("settingsClearHistoryBtn")?.addEventListener("click", () => {
+    if (typeof getHistory !== "function" || typeof saveHistory !== "function") return;
+    if (!getHistory().length) return;
+    if (!window.confirm(t("confirmClearHistory"))) return;
+    saveHistory([]);
+    updateSettingsStorageSummary();
+    showToast(t("clearedHistoryToast"));
+  });
+
+  document.getElementById("settingsClearFavoritesBtn")?.addEventListener("click", () => {
+    if (!getFavorites().length) return;
+    if (!window.confirm(t("confirmClearFavorites"))) return;
+    saveFavorites([]);
+    renderFavorites();
+    syncFavoriteButtons();
+    updateSettingsStorageSummary();
+    showToast(t("clearedFavToast"));
+  });
+
+  document.getElementById("settingsResetPrefsBtn")?.addEventListener("click", () => {
+    activeThemeGroup = "dark";
+    applyTheme("dark");
+    applyTextSize("normal");
+    setBoolSetting(AUDIO_FIRST_KEY, false);
+    setBoolSetting(TRACK_HISTORY_KEY, true);
+    setBoolSetting(SHOW_BADGES_KEY, true);
+    syncWatchedBadges();
+    syncSettingsView();
+    showToast(t("settingsResetToast"));
+  });
 }
 
 
@@ -558,26 +957,31 @@ function initOfflineIndicator() {
 
 function compactLibraryForCache(data) {
   const trimVideo = v => ({
+    ID: v.ID || v.id || "",
     Title: v.Title || "",
     YouTube_ID: v.YouTube_ID || "",
     YouTube_URL: v.YouTube_URL || "",
+    Audio_URL: v.Audio_URL || v.AudioUrl || v.MP3_URL || "",
     Category: v.Category || "",
     Preacher: v.Preacher || v.Speaker || v.Pastor || "",
     Description: String(v.Description || "").slice(0, 240),
-    Date: v.Date || v.Published_At || v.PublishedAt || v.Created_At || v.Timestamp || "",
+    Date: v.Date || v.Date_Added || v.Published_At || v.PublishedAt || v.Created_At || v.Timestamp || "",
     Featured: v.Featured ?? false,
     Visible: v.Visible ?? true
   });
 
   const trimPlaylist = p => ({
+    ID: p.ID || p.id || "",
     Title: p.Title || "",
     YouTube_URL: p.YouTube_URL || "",
+    Playlist_ID: p.Playlist_ID || "",
     Thumbnail_URL: p.Thumbnail_URL || "",
     First_Video_ID: p.First_Video_ID || "",
     Category: p.Category || "",
     Preacher: p.Preacher || p.Speaker || p.Pastor || "",
     Description: String(p.Description || "").slice(0, 240),
-    Date: p.Date || p.Published_At || p.PublishedAt || p.Created_At || p.Timestamp || "",
+    Date: p.Date || p.Date_Added || p.Published_At || p.PublishedAt || p.Created_At || p.Timestamp || "",
+    Featured: p.Featured ?? false,
     Visible: p.Visible ?? true
   });
 
@@ -618,26 +1022,7 @@ function loadCachedLibrary() {
   }
 }
 
-function loadLibrary(forceRefresh = false) {
-  const cacheStatus = libraryData
-    ? { loaded: true, ageMs: getCacheAgeMs() }
-    : loadCachedLibrary();
-
-  if (navigator.onLine === false) {
-    if (!libraryData) {
-      showError(t("offlineNoCacheError"));
-    }
-    return;
-  }
-
-  // Skip redundant API request when cached public data was refreshed very recently.
-  if (!forceRefresh && cacheStatus.loaded && cacheStatus.ageMs < MIN_REVALIDATE_MS) {
-    return;
-  }
-
-  if (isFetchingLibrary) return;
-  isFetchingLibrary = true;
-
+function loadLibraryFromJSONP(cacheStatus) {
   const oldScript = document.getElementById("library-api-script");
   if (oldScript) oldScript.remove();
 
@@ -671,6 +1056,49 @@ function loadLibrary(forceRefresh = false) {
   }, 15000);
 }
 
+let pendingForceRefresh = false;
+
+function loadLibrary(forceRefresh = false) {
+  const cacheStatus = libraryData
+    ? { loaded: true, ageMs: getCacheAgeMs() }
+    : loadCachedLibrary();
+
+  if (navigator.onLine === false) {
+    if (!libraryData) {
+      showError(t("offlineNoCacheError"));
+    }
+    return;
+  }
+
+  if (!forceRefresh && cacheStatus.loaded && cacheStatus.ageMs < MIN_REVALIDATE_MS) {
+    return;
+  }
+
+  if (isFetchingLibrary) {
+    if (forceRefresh) pendingForceRefresh = true;
+    return;
+  }
+  isFetchingLibrary = true;
+  pendingForceRefresh = false;
+
+  const endpoint = forceRefresh ? "./api/library?refresh=1" : "./api/library";
+  fetch(endpoint, { cache: "no-store" })
+    .then(async (res) => {
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      if (data && data.success) {
+        window.videoLibraryCallback(data);
+      } else {
+        loadLibraryFromJSONP(cacheStatus);
+      }
+    })
+    .catch(() => {
+      loadLibraryFromJSONP(cacheStatus);
+    });
+}
+
 window.videoLibraryCallback = function(data) {
   isFetchingLibrary = false;
   clearTimeout(requestTimeout);
@@ -678,6 +1106,10 @@ window.videoLibraryCallback = function(data) {
   if (!data || !data.success) {
     if (!libraryData) {
       showError(t("libraryError"));
+    }
+    if (pendingForceRefresh) {
+      pendingForceRefresh = false;
+      loadLibrary(true);
     }
     return;
   }
@@ -697,6 +1129,11 @@ window.videoLibraryCallback = function(data) {
   }
 
   renderLibrary(libraryData);
+
+  if (pendingForceRefresh) {
+    pendingForceRefresh = false;
+    loadLibrary(true);
+  }
 };
 
 
@@ -757,6 +1194,7 @@ function safeYouTubeURL(value) {
       "youtube.com",
       "www.youtube.com",
       "m.youtube.com",
+      "music.youtube.com",
       "youtu.be",
       "www.youtu.be",
       "www.youtube-nocookie.com"
@@ -779,6 +1217,15 @@ function safeYouTubeURL(value) {
 function safeImageURL(value) {
   try {
     const url = new URL(value);
+    return url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function safeAudioURL(value) {
+  try {
+    const url = new URL(String(value || "").trim());
     return url.protocol === "https:" ? url.href : "";
   } catch {
     return "";
@@ -1032,6 +1479,7 @@ function buildVideoRecord(video, index = 0) {
   const category = String(video.Category || "Message").trim();
   const preacher = getPreacher(video);
   const dateInfo = extractDateInfo(video);
+  const audioUrl = safeAudioURL(video.Audio_URL || video.AudioUrl || video.MP3_URL || "");
 
   return {
     key,
@@ -1045,6 +1493,7 @@ function buildVideoRecord(video, index = 0) {
       ? `${t("orgName")} · ${preacher} · ${category}`
       : `${t("orgName")} · ${category}`,
     url,
+    audioUrl,
     thumbnail: getPreferredThumbnail(id),
     firstVideoId: id,
     isFeatured: String(video.Featured).toUpperCase() === "TRUE",
@@ -1158,9 +1607,10 @@ function createVideoCard(video, index = 0, { showRecentTag = false, isPriority =
 
   const title = escapeHTML(record.title);
   const url = escapeHTML(record.url);
-  const subtitle = showRecentTag
-    ? escapeHTML(`${t("videoTag")}${record.dateLabel ? " · " + record.dateLabel : " · " + record.category}`)
-    : escapeHTML(record.subtitle);
+  const baseSubtitle = showRecentTag
+    ? `${t("videoTag")}${record.dateLabel ? " · " + record.dateLabel : " · " + record.category}`
+    : record.subtitle;
+  const subtitle = escapeHTML(record.audioUrl ? `${baseSubtitle} · ${t("audioBadge")}` : baseSubtitle);
 
   return `
     <article class="card" data-title="${title}" data-item-key="${escapeHTML(record.key)}" data-item-type="video">
@@ -1320,6 +1770,7 @@ function toggleFavoriteByKey(key) {
 
   renderFavorites();
   syncFavoriteButtons();
+  updateSettingsStorageSummary();
 }
 
 function syncFavoriteButtons() {
@@ -1944,6 +2395,7 @@ async function triggerInstallFlow() {
 function syncInstallUI() {
   const installed = isAppInstalled();
   const aboutInstallBtn = document.getElementById("aboutInstallBtn");
+  const settingsInstallBtn = document.getElementById("settingsInstallBtn");
   const banner = document.getElementById("pwaInstallBanner");
   const updateBanner = document.getElementById("pwaUpdateBanner");
   const bannerSub = document.getElementById("pwaBannerSubtitle");
@@ -1951,11 +2403,13 @@ function syncInstallUI() {
 
   if (installed) {
     if (aboutInstallBtn) aboutInstallBtn.hidden = true;
+    if (settingsInstallBtn) settingsInstallBtn.hidden = true;
     if (banner) banner.hidden = true;
     return;
   }
 
   if (aboutInstallBtn) aboutInstallBtn.hidden = false;
+  if (settingsInstallBtn) settingsInstallBtn.hidden = false;
 
   if (banner) {
     if (updateBanner && !updateBanner.hidden) {
@@ -1995,6 +2449,7 @@ function initPWAInstallPrompt() {
   }
 
   document.getElementById("aboutInstallBtn")?.addEventListener("click", triggerInstallFlow);
+  document.getElementById("settingsInstallBtn")?.addEventListener("click", triggerInstallFlow);
   document.getElementById("pwaBannerInstallBtn")?.addEventListener("click", triggerInstallFlow);
   document.getElementById("pwaBannerDismissBtn")?.addEventListener("click", dismissInstallBanner);
   document.getElementById("closeInstallGuideBtn")?.addEventListener("click", closeInstallGuideModal);
@@ -2035,7 +2490,7 @@ function extractAnyYouTubeVideoId(url) {
     if (/^[A-Za-z0-9_-]{11}$/.test(vParam)) return vParam;
 
     const parts = parsed.pathname.split("/").filter(Boolean);
-    if (parts.length >= 2 && ["shorts", "live", "embed"].includes(parts[0])) {
+    if (parts.length >= 2 && ["shorts", "live", "embed", "v"].includes(parts[0])) {
       return /^[A-Za-z0-9_-]{11}$/.test(parts[1]) ? parts[1] : "";
     }
   } catch {}
@@ -2102,6 +2557,7 @@ function markWatched(key) {
   }
   syncWatchedBadges();
   syncPlayerWatchedButton();
+  updateSettingsStorageSummary();
 }
 
 function toggleWatched(key) {
@@ -2118,14 +2574,16 @@ function toggleWatched(key) {
   saveWatchedSet(watched);
   syncWatchedBadges();
   syncPlayerWatchedButton();
+  updateSettingsStorageSummary();
   return nowWatched;
 }
 
 function syncWatchedBadges() {
+  const showBadges = getBoolSetting(SHOW_BADGES_KEY, true);
   const watched = getWatchedSet();
   document.querySelectorAll("[data-watched-badge]").forEach((badge) => {
     const key = badge.dataset.watchedBadge || "";
-    const active = Boolean(key && watched.has(key));
+    const active = showBadges && Boolean(key && watched.has(key));
     badge.hidden = !active;
     const label = badge.querySelector('[data-i18n="watchedBadge"]');
     if (label) label.textContent = t("watchedBadge");
@@ -2204,6 +2662,126 @@ function renderRelatedVideos(currentKey, category = "", preacher = "") {
   markAlreadyLoadedThumbs();
 }
 
+let activeAudioUrl = "";
+let activeEmbedUrl = "";
+let activePlayerMeta = null;
+let isAudioMode = false;
+
+function updateMediaSessionMetadata() {
+  if (!("mediaSession" in navigator) || !activePlayerMeta) return;
+  try {
+    const artworkList = [{ src: "./app-icon-192.png", sizes: "192x192", type: "image/png" }];
+    if (activePlayerMeta.thumb && activePlayerMeta.thumb.startsWith("https://")) {
+      artworkList.unshift({ src: activePlayerMeta.thumb, sizes: "480x270", type: "image/jpeg" });
+    }
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: activePlayerMeta.title || t("orgName"),
+      artist: activePlayerMeta.subtitle || t("orgName"),
+      album: t("orgName"),
+      artwork: artworkList
+    });
+    const audio = document.getElementById("sermonAudioElement");
+    navigator.mediaSession.setActionHandler("play", () => {
+      audio?.play().catch(() => {});
+    });
+    navigator.mediaSession.setActionHandler("pause", () => {
+      audio?.pause();
+    });
+    navigator.mediaSession.setActionHandler("seekbackward", (details) => {
+      if (!audio) return;
+      const offset = details?.seekOffset || 15;
+      audio.currentTime = Math.max(0, audio.currentTime - offset);
+    });
+    navigator.mediaSession.setActionHandler("seekforward", (details) => {
+      if (!audio) return;
+      const offset = details?.seekOffset || 15;
+      const maxTime = Number.isFinite(audio.duration) ? audio.duration : audio.currentTime + offset;
+      audio.currentTime = Math.min(maxTime, audio.currentTime + offset);
+    });
+    navigator.mediaSession.setActionHandler("seekto", (details) => {
+      if (!audio || typeof details?.seekTime !== "number") return;
+      audio.currentTime = Math.max(0, details.seekTime);
+    });
+  } catch {}
+}
+
+function syncAudioModeButton() {
+  const audioModeBtn = document.getElementById("watchAudioModeBtn");
+  const switchVideoBtn = document.getElementById("audioSwitchVideoBtn");
+  if (audioModeBtn) {
+    audioModeBtn.hidden = !activeAudioUrl;
+    audioModeBtn.classList.toggle("active", isAudioMode);
+    audioModeBtn.textContent = isAudioMode ? t("watchVideoModeBtn") : t("watchAudioOnlyBtn");
+  }
+  if (switchVideoBtn) {
+    switchVideoBtn.textContent = t("watchVideoModeBtn");
+  }
+}
+
+function syncMiniPlayerControls() {
+  const playBtn = document.getElementById("miniPlayerPlayBtn");
+  const subEl = document.getElementById("miniPlayerSub");
+  const audio = document.getElementById("sermonAudioElement");
+
+  if (playBtn) {
+    playBtn.hidden = !isAudioMode;
+    if (isAudioMode && audio) {
+      playBtn.textContent = audio.paused ? "▶" : "⏸";
+    }
+  }
+  if (subEl && activePlayerMeta) {
+    subEl.textContent = isAudioMode
+      ? audio && audio.paused
+        ? `${t("audioBadge")} · ${t("ctrlPause")}`
+        : `${t("audioBadge")} · ${t("miniPlayerActiveSub")}`
+      : activePlayerMeta.subtitle || t("miniPlayerActiveSub");
+  }
+}
+
+function switchWatchMode(mode) {
+  const frameWrap = document.getElementById("watchFrameWrap");
+  const frame = document.getElementById("watchPageFrame");
+  const audioPanel = document.getElementById("watchAudioPanel");
+  const audio = document.getElementById("sermonAudioElement");
+
+  if (mode === "audio" && activeAudioUrl && audioPanel && audio) {
+    isAudioMode = true;
+    if (frame) frame.src = "about:blank";
+    if (frameWrap) frameWrap.hidden = true;
+    audioPanel.hidden = false;
+
+    if (audio.getAttribute("src") !== activeAudioUrl) {
+      audio.setAttribute("src", activeAudioUrl);
+    }
+    updateMediaSessionMetadata();
+    audio.play().catch(() => {});
+    syncAudioModeButton();
+    syncMiniPlayerControls();
+    return;
+  }
+
+  isAudioMode = false;
+  if (audio) {
+    try {
+      audio.pause();
+    } catch {}
+    audio.removeAttribute("src");
+    audio.load();
+  }
+  if (audioPanel) audioPanel.hidden = true;
+  if (frameWrap) frameWrap.hidden = false;
+  if (frame && activeEmbedUrl && frame.src !== activeEmbedUrl) {
+    frame.src = activeEmbedUrl;
+  }
+  if ("mediaSession" in navigator) {
+    try {
+      navigator.mediaSession.playbackState = "none";
+    } catch {}
+  }
+  syncAudioModeButton();
+  syncMiniPlayerControls();
+}
+
 function updateMiniPlayerUI(title, subtitle, thumbSrc) {
   const mini = document.getElementById("floatingMiniPlayer");
   const titleEl = document.getElementById("miniPlayerTitle");
@@ -2216,9 +2794,8 @@ function updateMiniPlayerUI(title, subtitle, thumbSrc) {
     return;
   }
 
-  // Hide mini player when user is actively viewing the watch tab
   const activeView = document.querySelector(".view.active")?.id;
-  if (activeView === "watch") {
+  if (activeView === "watch" || activeView === "admin") {
     mini.hidden = true;
     return;
   }
@@ -2227,15 +2804,24 @@ function updateMiniPlayerUI(title, subtitle, thumbSrc) {
   if (titleEl) titleEl.textContent = title || t("orgName");
   if (subEl) subEl.textContent = subtitle || t("miniPlayerActiveSub");
   if (imgEl && thumbSrc) imgEl.src = thumbSrc;
+  syncMiniPlayerControls();
 }
 
 window.onViewChanged = function(viewName) {
   const mini = document.getElementById("floatingMiniPlayer");
-  if (!mini) return;
-  if (viewName === "watch" || !activePlayerKey) {
-    mini.hidden = true;
-  } else {
-    mini.hidden = false;
+  if (mini) {
+    if (viewName === "watch" || viewName === "admin" || !activePlayerKey) {
+      mini.hidden = true;
+    } else {
+      mini.hidden = false;
+      syncMiniPlayerControls();
+    }
+  }
+  if (viewName === "admin" && typeof refreshAdminViewOnEnter === "function") {
+    refreshAdminViewOnEnter();
+  }
+  if (viewName === "settings" && typeof syncSettingsView === "function") {
+    syncSettingsView();
   }
 };
 
@@ -2248,7 +2834,6 @@ function buildYouTubeEmbedURL(rawUrl, itemType = "video", fallbackId = "") {
     extractAnyYouTubeVideoId(safeUrl) ||
     (/^[A-Za-z0-9_-]{11}$/.test(fallbackId || "") ? fallbackId : "");
 
-  // Native, robust YouTube player with native playback controls
   const baseControls = "autoplay=1&controls=1&rel=0&playsinline=1&modestbranding=1";
 
   if (itemType === "playlist" && listId) {
@@ -2281,7 +2866,7 @@ function initWatchPageNavigation() {
   }
 }
 
-function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type = "video", videoId = "", thumbnail = "" } = {}) {
+function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type = "video", videoId = "", thumbnail = "", audioUrl = "" } = {}) {
   const frame = document.getElementById("watchPageFrame");
   const titleEl = document.getElementById("watchPageTitle");
   const subEl = document.getElementById("watchPageSub");
@@ -2292,7 +2877,19 @@ function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type =
   const safeExternal = safeYouTubeURL(url) || (videoId ? `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}` : "");
   activePlayerKey = deriveWatchedKey({ key, url: safeExternal, type, videoId });
 
-  if (titleEl) titleEl.textContent = title || t("orgName");
+  const record = libraryItemMap.get(activePlayerKey);
+  const resolvedAudio = safeAudioURL(audioUrl || record?.audioUrl || "");
+  const resolvedThumb = thumbnail || record?.thumbnail || "./logo.png";
+
+  activeEmbedUrl = embedUrl;
+  activeAudioUrl = type === "playlist" ? "" : resolvedAudio;
+  activePlayerMeta = {
+    title: title || t("orgName"),
+    subtitle: subtitle || "",
+    thumb: resolvedThumb
+  };
+
+  if (titleEl) titleEl.textContent = activePlayerMeta.title;
   if (subEl) {
     if (subtitle) {
       subEl.textContent = subtitle;
@@ -2303,16 +2900,16 @@ function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type =
     }
   }
 
-  frame.src = embedUrl;
+  const preferAudio = Boolean(activeAudioUrl) && getBoolSetting(AUDIO_FIRST_KEY, false);
+  switchWatchMode(preferAudio ? "audio" : "video");
 
-  const record = libraryItemMap.get(activePlayerKey);
   renderRelatedVideos(activePlayerKey, record?.category || "", record?.preacher || "");
 
   if (activePlayerKey) {
     markWatched(activePlayerKey);
   }
   syncPlayerWatchedButton();
-  updateMiniPlayerUI(title, subtitle, thumbnail || record?.thumbnail);
+  updateMiniPlayerUI(title, subtitle, resolvedThumb);
 
   if (typeof showView === "function") {
     showView("watch");
@@ -2322,11 +2919,37 @@ function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type =
 
 function closeVideoPlayer() {
   const frame = document.getElementById("watchPageFrame");
+  const frameWrap = document.getElementById("watchFrameWrap");
+  const audioPanel = document.getElementById("watchAudioPanel");
+  const audio = document.getElementById("sermonAudioElement");
   const mini = document.getElementById("floatingMiniPlayer");
 
+  if (audio) {
+    try {
+      audio.pause();
+    } catch {}
+    audio.removeAttribute("src");
+    audio.load();
+  }
+  if (audioPanel) audioPanel.hidden = true;
+  if (frameWrap) frameWrap.hidden = false;
   if (frame) frame.src = "about:blank";
   if (mini) mini.hidden = true;
+
   activePlayerKey = "";
+  activeAudioUrl = "";
+  activeEmbedUrl = "";
+  activePlayerMeta = null;
+  isAudioMode = false;
+
+  if ("mediaSession" in navigator) {
+    try {
+      navigator.mediaSession.playbackState = "none";
+    } catch {}
+  }
+
+  syncAudioModeButton();
+  syncMiniPlayerControls();
   syncPlayerWatchedButton();
 }
 
@@ -2337,6 +2960,12 @@ function closeVideoPlayer() {
 
 function initCardAndHistoryInteractions() {
   const watchBtn = document.getElementById("watchPageWatchedBtn");
+  const audioModeBtn = document.getElementById("watchAudioModeBtn");
+  const switchVideoBtn = document.getElementById("audioSwitchVideoBtn");
+  const seekBackBtn = document.getElementById("audioSeekBackBtn");
+  const seekFwdBtn = document.getElementById("audioSeekFwdBtn");
+  const audioEl = document.getElementById("sermonAudioElement");
+  const miniPlayBtn = document.getElementById("miniPlayerPlayBtn");
   const miniExpand = document.getElementById("miniPlayerExpandBtn");
   const miniTrigger = document.getElementById("miniPlayerExpandTrigger");
   const miniClose = document.getElementById("miniPlayerCloseBtn");
@@ -2346,6 +2975,75 @@ function initCardAndHistoryInteractions() {
       if (!activePlayerKey) return;
       const nowWatched = toggleWatched(activePlayerKey);
       showToast(nowWatched ? t("markedWatchedToast") : t("unmarkedWatchedToast"));
+    });
+  }
+
+  if (audioModeBtn) {
+    audioModeBtn.addEventListener("click", () => {
+      switchWatchMode(isAudioMode ? "video" : "audio");
+    });
+  }
+
+  if (switchVideoBtn) {
+    switchVideoBtn.addEventListener("click", () => {
+      switchWatchMode("video");
+    });
+  }
+
+  if (seekBackBtn && audioEl) {
+    seekBackBtn.addEventListener("click", () => {
+      audioEl.currentTime = Math.max(0, audioEl.currentTime - 15);
+    });
+  }
+
+  if (seekFwdBtn && audioEl) {
+    seekFwdBtn.addEventListener("click", () => {
+      const target = audioEl.currentTime + 15;
+      audioEl.currentTime = Number.isFinite(audioEl.duration) ? Math.min(audioEl.duration, target) : target;
+    });
+  }
+
+  if (audioEl) {
+    audioEl.addEventListener("play", () => {
+      if ("mediaSession" in navigator) {
+        try {
+          navigator.mediaSession.playbackState = "playing";
+        } catch {}
+      }
+      syncMiniPlayerControls();
+    });
+    audioEl.addEventListener("pause", () => {
+      if ("mediaSession" in navigator) {
+        try {
+          navigator.mediaSession.playbackState = "paused";
+        } catch {}
+      }
+      syncMiniPlayerControls();
+    });
+    audioEl.addEventListener("ended", () => {
+      if ("mediaSession" in navigator) {
+        try {
+          navigator.mediaSession.playbackState = "paused";
+        } catch {}
+      }
+      syncMiniPlayerControls();
+    });
+    audioEl.addEventListener("error", () => {
+      if (isAudioMode) {
+        switchWatchMode("video");
+        showToast(t("audioLoadErrorToast"));
+      }
+    });
+  }
+
+  if (miniPlayBtn && audioEl) {
+    miniPlayBtn.addEventListener("click", () => {
+      if (!isAudioMode) return;
+      if (audioEl.paused) {
+        audioEl.play().catch(() => {});
+      } else {
+        audioEl.pause();
+      }
     });
   }
 
@@ -2368,7 +3066,7 @@ function initCardAndHistoryInteractions() {
   if (miniClose) {
     miniClose.addEventListener("click", () => {
       closeVideoPlayer();
-      showToast(t("clearedHistoryToast"));
+      showToast(t("miniPlayerClosedToast"));
     });
   }
 
@@ -2406,12 +3104,21 @@ function initCardAndHistoryInteractions() {
       if (watchedKey) {
         markWatched(watchedKey);
       }
-      if (trackedContainer && itemType !== "playlist" && typeof addToHistory === "function" && url) {
+      if (
+        getBoolSetting(TRACK_HISTORY_KEY, true) &&
+        trackedContainer &&
+        itemType !== "playlist" &&
+        typeof addToHistory === "function" &&
+        url
+      ) {
         addToHistory({
           title,
           thumbnail: image?.src || "./logo.png",
           url
         });
+      }
+      if (typeof updateSettingsStorageSummary === "function") {
+        updateSettingsStorageSummary();
       }
     };
 
@@ -2449,6 +3156,7 @@ function initCardAndHistoryInteractions() {
     saveFavorites([]);
     renderFavorites();
     syncFavoriteButtons();
+    updateSettingsStorageSummary();
     showToast(t("clearedFavToast"));
   });
 
@@ -2457,6 +3165,7 @@ function initCardAndHistoryInteractions() {
     if (!getHistory().length) return;
     if (!window.confirm(t("confirmClearHistory"))) return;
     saveHistory([]);
+    updateSettingsStorageSummary();
     showToast(t("clearedHistoryToast"));
   });
 }
@@ -2494,6 +3203,7 @@ async function initIntroReveal() {
   const skipBtn = document.getElementById("introSkipBtn");
   const soundBtn = document.getElementById("introSoundBtn");
   const replayBtn = document.getElementById("aboutIntroBtn");
+  const settingsReplayBtn = document.getElementById("settingsIntroBtn");
 
   if (!overlay || !video || typeof window.fetch !== "function") return;
 
@@ -2508,6 +3218,7 @@ async function initIntroReveal() {
   if (!hasIntroFile) return;
 
   if (replayBtn) replayBtn.hidden = false;
+  if (settingsReplayBtn) settingsReplayBtn.hidden = false;
 
   let leaveTimer = null;
 
@@ -2581,6 +3292,12 @@ async function initIntroReveal() {
     });
   }
 
+  if (settingsReplayBtn) {
+    settingsReplayBtn.addEventListener("click", () => {
+      playIntro();
+    });
+  }
+
   video.addEventListener("ended", closeIntro);
   video.addEventListener("error", closeIntro);
 
@@ -2602,6 +3319,703 @@ async function initIntroReveal() {
 
 
 /* ==========================================
+   PASTOR ADMIN & GOOGLE SHEET TWO-WAY SYNC
+   (Tokens stored strictly in JS memory)
+========================================== */
+
+let adminBearerToken = null;
+let adminEnvManaged = false;
+let adminActiveTab = "videos";
+let adminLibraryState = { videos: [], playlists: [] };
+let adminConfirmDeleteKey = "";
+
+function formatSheetSyncToast(baseMessage, sheetSync) {
+  if (!sheetSync) return baseMessage;
+  if (sheetSync.synced) return `${baseMessage} & synced to Google Sheet`;
+  if (sheetSync.configured && !sheetSync.synced) {
+    return `${baseMessage} (Sheet sync warning: ${sheetSync.message || "check Sheet Sync settings"})`;
+  }
+  return baseMessage;
+}
+
+async function adminApiFetch(path, options = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {})
+  };
+  if (adminBearerToken) {
+    headers.Authorization = `Bearer ${adminBearerToken}`;
+  }
+  const res = await fetch(path, {
+    ...options,
+    headers,
+    cache: "no-store"
+  });
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {}
+  if (res.status === 401 && adminBearerToken) {
+    adminBearerToken = null;
+    refreshAdminViewOnEnter();
+  }
+  return { ok: res.ok, status: res.status, data };
+}
+
+function setAdminScreen(screen) {
+  const loadingCard = document.getElementById("adminLoadingCard");
+  const setupCard = document.getElementById("adminSetupCard");
+  const loginCard = document.getElementById("adminLoginCard");
+  const dashboard = document.getElementById("adminDashboard");
+
+  if (loadingCard) loadingCard.hidden = screen !== "loading";
+  if (setupCard) setupCard.hidden = screen !== "setup";
+  if (loginCard) loginCard.hidden = screen !== "login";
+  if (dashboard) dashboard.hidden = screen !== "dashboard";
+}
+
+function showAdminBoxError(elId, message) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  if (!message) {
+    el.hidden = true;
+    el.textContent = "";
+  } else {
+    el.textContent = message;
+    el.hidden = false;
+  }
+}
+
+async function refreshAdminViewOnEnter() {
+  setAdminScreen("loading");
+  showAdminBoxError("adminSetupError", "");
+  showAdminBoxError("adminLoginError", "");
+
+  try {
+    const { ok, data } = await adminApiFetch("./api/admin/status");
+    if (!ok || !data.success) {
+      setAdminScreen("login");
+      showAdminBoxError("adminLoginError", "Admin service unavailable. Please refresh.");
+      return;
+    }
+
+    adminEnvManaged = Boolean(data.envManaged);
+    const changePwBtn = document.getElementById("adminChangePwToggleBtn");
+    if (changePwBtn) changePwBtn.hidden = adminEnvManaged;
+
+    if (data.needsSetup) {
+      setAdminScreen("setup");
+      return;
+    }
+
+    if (data.authenticated) {
+      setAdminScreen("dashboard");
+      await loadAdminLibrary();
+      return;
+    }
+
+    adminBearerToken = null;
+    setAdminScreen("login");
+  } catch {
+    setAdminScreen("login");
+    showAdminBoxError("adminLoginError", "Could not reach Pastor Admin server.");
+  }
+}
+
+async function loadAdminLibrary(forceRefresh = false) {
+  const url = forceRefresh ? "./api/admin/library?refresh=1" : "./api/admin/library";
+  const [{ ok, data }, syncRes] = await Promise.all([
+    adminApiFetch(url),
+    adminApiFetch("./api/admin/sheet-sync").catch(() => ({ ok: false, data: {} }))
+  ]);
+
+  const syncStatusEl = document.getElementById("adminSheetSyncStatus");
+  if (syncStatusEl && syncRes && syncRes.ok && syncRes.data?.success) {
+    syncStatusEl.textContent = syncRes.data.configured
+      ? `Two-way Google Sheet write sync is ACTIVE (${syncRes.data.syncUrl}). Every add, edit, hide, or delete here writes directly back to your Google Sheet.`
+      : "Two-way Google Sheet write sync is NOT connected yet. Changes currently save on the app server. Follow the 3 steps below and set SHEETS_SYNC_TOKEN in Secrets to make every edit permanent in your Google Sheet.";
+  }
+
+  if (!ok || !data.success) return;
+
+  adminLibraryState = {
+    videos: Array.isArray(data.videos) ? data.videos : [],
+    playlists: Array.isArray(data.playlists) ? data.playlists : []
+  };
+  renderAdminStats();
+  renderAdminItems();
+}
+
+function renderAdminStats() {
+  const videos = adminLibraryState.videos;
+  const playlists = adminLibraryState.playlists;
+  const hiddenCount =
+    videos.filter(v => v.Visible === false).length +
+    playlists.filter(p => p.Visible === false).length;
+  const featuredCount =
+    videos.filter(v => Boolean(v.Featured)).length +
+    playlists.filter(p => Boolean(p.Featured)).length;
+
+  const setStat = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(val);
+  };
+
+  setStat("adminStatVideos", videos.length);
+  setStat("adminStatPlaylists", playlists.length);
+  setStat("adminStatHidden", hiddenCount);
+  setStat("adminStatFeatured", featuredCount);
+  setStat("adminTabVideosCount", videos.length);
+  setStat("adminTabPlaylistsCount", playlists.length);
+
+  const newBtn = document.getElementById("adminNewItemBtn");
+  if (newBtn) {
+    newBtn.textContent = adminActiveTab === "videos" ? "+ Add New Video" : "+ Add New Playlist";
+  }
+}
+
+function renderAdminItems() {
+  const listEl = document.getElementById("adminItemsList");
+  if (!listEl) return;
+
+  const query = (document.getElementById("adminSearchInput")?.value || "").trim().toLowerCase();
+  const statusFilter = document.getElementById("adminStatusFilter")?.value || "all";
+
+  const sourceList =
+    adminActiveTab === "videos" ? adminLibraryState.videos : adminLibraryState.playlists;
+
+  const filtered = sourceList.filter(item => {
+    const visible = item.Visible !== false;
+    const featured = Boolean(item.Featured);
+    if (statusFilter === "visible" && !visible) return false;
+    if (statusFilter === "hidden" && visible) return false;
+    if (statusFilter === "featured" && !featured) return false;
+
+    if (!query) return true;
+    const haystack = [
+      item.Title,
+      item.Category,
+      item.Preacher,
+      item.Description
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(query);
+  });
+
+  if (!filtered.length) {
+    listEl.innerHTML = `<p class="empty">${escapeHTML(
+      adminActiveTab === "videos" ? "No matching videos found." : "No matching playlists found."
+    )}</p>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered
+    .map(item => {
+      const id = String(item.ID || "");
+      const visible = item.Visible !== false;
+      const featured = Boolean(item.Featured);
+      const isConfirming = adminConfirmDeleteKey === `${adminActiveTab}:${id}`;
+
+      const thumbUrl =
+        adminActiveTab === "videos"
+          ? getPreferredThumbnail(item.YouTube_ID || extractAnyYouTubeVideoId(item.YouTube_URL || ""))
+          : item.Thumbnail_URL && safeImageURL(item.Thumbnail_URL)
+          ? safeImageURL(item.Thumbnail_URL)
+          : getPreferredThumbnail(item.First_Video_ID || extractAnyYouTubeVideoId(item.YouTube_URL || ""));
+
+      const metaParts = [
+        item.Category ? escapeHTML(item.Category) : "",
+        item.Preacher ? escapeHTML(item.Preacher) : "",
+        item.Date_Added || item.Date ? escapeHTML(item.Date_Added || item.Date) : ""
+      ].filter(Boolean);
+      const hasAudio = adminActiveTab === "videos" && Boolean(safeAudioURL(item.Audio_URL || item.AudioUrl || item.MP3_URL || ""));
+
+      return `
+        <div class="admin-item-row${visible ? "" : " is-hidden-item"}" data-admin-id="${escapeHTML(id)}">
+          <img class="admin-item-thumb" src="${escapeHTML(thumbUrl || "./logo.png")}" alt="" loading="lazy">
+          <div class="admin-item-meta">
+            <div class="admin-item-title">${escapeHTML(item.Title || "Untitled")}</div>
+            <div class="admin-item-sub">
+              <span class="admin-badge ${visible ? "visible" : "hidden-badge"}">${
+        visible ? "Visible" : "Hidden"
+      }</span>
+              ${featured ? '<span class="admin-badge featured">★ Featured</span>' : ""}
+              ${hasAudio ? '<span class="admin-badge">🎧 Audio</span>' : ""}
+              ${metaParts.map(part => `<span>${part}</span>`).join("<span>·</span>")}
+            </div>
+          </div>
+          <div class="admin-item-actions">
+            <button type="button" class="admin-btn-sm" data-admin-action="edit" data-id="${escapeHTML(id)}">Edit</button>
+            <button type="button" class="admin-btn-sm" data-admin-action="toggle-visible" data-id="${escapeHTML(id)}">
+              ${visible ? "Hide" : "Show"}
+            </button>
+            ${
+              isConfirming
+                ? `<button type="button" class="admin-btn-sm danger-solid" data-admin-action="confirm-delete" data-id="${escapeHTML(id)}">Confirm Delete</button>
+                   <button type="button" class="admin-btn-sm" data-admin-action="cancel-delete">Cancel</button>`
+                : `<button type="button" class="admin-btn-sm danger" data-admin-action="ask-delete" data-id="${escapeHTML(id)}">Delete</button>`
+            }
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function toDateInputValue(raw) {
+  if (!raw) return "";
+  const str = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+  const parsed = Date.parse(str);
+  if (!Number.isFinite(parsed)) return "";
+  return new Date(parsed).toISOString().slice(0, 10);
+}
+
+function openVideoEditor(video = null) {
+  document.getElementById("adminPlaylistEditorPanel").hidden = true;
+  const panel = document.getElementById("adminVideoEditorPanel");
+  const titleEl = document.getElementById("adminVideoFormTitle");
+  showAdminBoxError("adminVideoFormError", "");
+
+  document.getElementById("adminVideoEditId").value = video ? String(video.ID || "") : "";
+  document.getElementById("adminVideoTitle").value = video ? video.Title || "" : "";
+  document.getElementById("adminVideoUrl").value = video ? video.YouTube_URL || "" : "";
+  document.getElementById("adminVideoCategory").value = video ? video.Category || "" : "Sunday Message";
+  document.getElementById("adminVideoPreacher").value = video ? video.Preacher || "" : "";
+  document.getElementById("adminVideoDate").value = video ? toDateInputValue(video.Date_Added || video.Date) : "";
+  const audioInput = document.getElementById("adminVideoAudioUrl");
+  if (audioInput) audioInput.value = video ? (video.Audio_URL || video.AudioUrl || video.MP3_URL || "") : "";
+  document.getElementById("adminVideoDescription").value = video ? video.Description || "" : "";
+  document.getElementById("adminVideoVisible").checked = video ? video.Visible !== false : true;
+  document.getElementById("adminVideoFeatured").checked = video ? Boolean(video.Featured) : false;
+
+  if (titleEl) titleEl.textContent = video ? "Edit Video" : "Add New Video";
+  updateAdminVideoPreview();
+  if (panel) {
+    panel.hidden = false;
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
+function openPlaylistEditor(playlist = null) {
+  document.getElementById("adminVideoEditorPanel").hidden = true;
+  const panel = document.getElementById("adminPlaylistEditorPanel");
+  const titleEl = document.getElementById("adminPlaylistFormTitle");
+  showAdminBoxError("adminPlaylistFormError", "");
+
+  document.getElementById("adminPlaylistEditId").value = playlist ? String(playlist.ID || "") : "";
+  document.getElementById("adminPlaylistTitle").value = playlist ? playlist.Title || "" : "";
+  document.getElementById("adminPlaylistUrl").value = playlist ? playlist.YouTube_URL || "" : "";
+  document.getElementById("adminPlaylistCategory").value = playlist ? playlist.Category || "" : "Series";
+  const preacherEl = document.getElementById("adminPlaylistPreacher");
+  if (preacherEl) preacherEl.value = playlist ? playlist.Preacher || "" : "";
+  const dateEl = document.getElementById("adminPlaylistDate");
+  if (dateEl) dateEl.value = playlist ? toDateInputValue(playlist.Date_Added || playlist.Date) : "";
+  document.getElementById("adminPlaylistFirstVideo").value = playlist ? playlist.First_Video_ID || "" : "";
+  document.getElementById("adminPlaylistThumb").value = playlist ? playlist.Thumbnail_URL || "" : "";
+  document.getElementById("adminPlaylistDescription").value = playlist ? playlist.Description || "" : "";
+  document.getElementById("adminPlaylistVisible").checked = playlist ? playlist.Visible !== false : true;
+  document.getElementById("adminPlaylistFeatured").checked = playlist ? Boolean(playlist.Featured) : false;
+
+  if (titleEl) titleEl.textContent = playlist ? "Edit Playlist" : "Add New Playlist";
+  updateAdminPlaylistPreview();
+  if (panel) {
+    panel.hidden = false;
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
+function updateAdminVideoPreview() {
+  const urlVal = document.getElementById("adminVideoUrl")?.value.trim() || "";
+  const preview = document.getElementById("adminVideoPreview");
+  const img = document.getElementById("adminVideoPreviewImg");
+  const text = document.getElementById("adminVideoPreviewText");
+  if (!preview || !img || !text) return;
+
+  const vid = extractAnyYouTubeVideoId(urlVal);
+  if (vid) {
+    img.src = getPreferredThumbnail(vid);
+    text.textContent = `YouTube Video ID: ${vid}`;
+    preview.hidden = false;
+  } else {
+    preview.hidden = true;
+  }
+}
+
+function updateAdminPlaylistPreview() {
+  const thumbVal = document.getElementById("adminPlaylistThumb")?.value.trim() || "";
+  const sampleVal = document.getElementById("adminPlaylistFirstVideo")?.value.trim() || "";
+  const urlVal = document.getElementById("adminPlaylistUrl")?.value.trim() || "";
+  const preview = document.getElementById("adminPlaylistPreview");
+  const img = document.getElementById("adminPlaylistPreviewImg");
+  const text = document.getElementById("adminPlaylistPreviewText");
+  if (!preview || !img || !text) return;
+
+  const safeCustom = safeImageURL(thumbVal);
+  const sampleId =
+    (/^[A-Za-z0-9_-]{11}$/.test(sampleVal) ? sampleVal : extractAnyYouTubeVideoId(sampleVal)) ||
+    extractAnyYouTubeVideoId(urlVal);
+
+  if (safeCustom) {
+    img.src = safeCustom;
+    text.textContent = "Custom thumbnail preview";
+    preview.hidden = false;
+  } else if (sampleId) {
+    img.src = getPreferredThumbnail(sampleId);
+    text.textContent = `Playlist thumbnail from video ID: ${sampleId}`;
+    preview.hidden = false;
+  } else {
+    preview.hidden = true;
+  }
+}
+
+function initPastorAdmin() {
+  const adminView = document.getElementById("admin");
+  if (!adminView) return;
+
+  adminView.addEventListener("click", (event) => {
+    const toggleBtn = event.target.closest(".admin-toggle-pw[data-target]");
+    if (toggleBtn) {
+      const target = document.getElementById(toggleBtn.dataset.target);
+      if (target) {
+        const isPw = target.type === "password";
+        target.type = isPw ? "text" : "password";
+        toggleBtn.textContent = isPw ? "Hide" : "Show";
+      }
+      return;
+    }
+
+    const tabBtn = event.target.closest("[data-admin-tab]");
+    if (tabBtn) {
+      adminActiveTab = tabBtn.dataset.adminTab === "playlists" ? "playlists" : "videos";
+      document.getElementById("adminTabVideosBtn")?.classList.toggle("active", adminActiveTab === "videos");
+      document.getElementById("adminTabPlaylistsBtn")?.classList.toggle("active", adminActiveTab === "playlists");
+      document.getElementById("adminVideoEditorPanel").hidden = true;
+      document.getElementById("adminPlaylistEditorPanel").hidden = true;
+      adminConfirmDeleteKey = "";
+      renderAdminStats();
+      renderAdminItems();
+      return;
+    }
+
+    const actionBtn = event.target.closest("[data-admin-action]");
+    if (!actionBtn) return;
+    const action = actionBtn.dataset.adminAction;
+    const id = actionBtn.dataset.id || "";
+
+    if (action === "edit") {
+      if (adminActiveTab === "videos") {
+        const video = adminLibraryState.videos.find(v => v.ID === id);
+        if (video) openVideoEditor(video);
+      } else {
+        const playlist = adminLibraryState.playlists.find(p => p.ID === id);
+        if (playlist) openPlaylistEditor(playlist);
+      }
+    } else if (action === "toggle-visible") {
+      const list = adminActiveTab === "videos" ? adminLibraryState.videos : adminLibraryState.playlists;
+      const item = list.find(entry => entry.ID === id);
+      if (!item) return;
+      const nextVisible = item.Visible === false;
+      const endpoint =
+        adminActiveTab === "videos"
+          ? `./api/admin/videos/${encodeURIComponent(id)}`
+          : `./api/admin/playlists/${encodeURIComponent(id)}`;
+      adminApiFetch(endpoint, {
+        method: "PUT",
+        body: JSON.stringify({ Visible: nextVisible })
+      }).then(async ({ ok, data }) => {
+        if (ok && data.success) {
+          showToast(formatSheetSyncToast(nextVisible ? "Now visible" : "Hidden from library", data.sheetSync));
+          await loadAdminLibrary();
+          loadLibrary(true);
+        } else {
+          showToast(data.message || "Could not update visibility");
+        }
+      });
+    } else if (action === "ask-delete") {
+      adminConfirmDeleteKey = `${adminActiveTab}:${id}`;
+      renderAdminItems();
+    } else if (action === "cancel-delete") {
+      adminConfirmDeleteKey = "";
+      renderAdminItems();
+    } else if (action === "confirm-delete") {
+      const endpoint =
+        adminActiveTab === "videos"
+          ? `./api/admin/videos/${encodeURIComponent(id)}`
+          : `./api/admin/playlists/${encodeURIComponent(id)}`;
+      adminApiFetch(endpoint, { method: "DELETE" }).then(async ({ ok, data }) => {
+        adminConfirmDeleteKey = "";
+        if (ok && data.success) {
+          showToast(formatSheetSyncToast(adminActiveTab === "videos" ? "Video deleted" : "Playlist deleted", data.sheetSync));
+          await loadAdminLibrary();
+          loadLibrary(true);
+        } else {
+          showToast(data.message || "Delete failed");
+          renderAdminItems();
+        }
+      });
+    }
+  });
+
+  document.getElementById("adminSetupForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAdminBoxError("adminSetupError", "");
+    const pw = document.getElementById("adminSetupPassword").value;
+    const confirmPw = document.getElementById("adminSetupConfirm").value;
+
+    if (pw.length < 8) {
+      showAdminBoxError("adminSetupError", "Password must be at least 8 characters long.");
+      return;
+    }
+    if (pw !== confirmPw) {
+      showAdminBoxError("adminSetupError", "Passwords do not match.");
+      return;
+    }
+
+    const { ok, data } = await adminApiFetch("./api/admin/setup", {
+      method: "POST",
+      body: JSON.stringify({ password: pw })
+    });
+
+    if (ok && data.success && data.token) {
+      adminBearerToken = data.token;
+      document.getElementById("adminSetupForm").reset();
+      showToast("Pastor Admin password saved");
+      setAdminScreen("dashboard");
+      await loadAdminLibrary();
+      loadLibrary(true);
+    } else {
+      showAdminBoxError("adminSetupError", data.message || "Setup failed.");
+    }
+  });
+
+  document.getElementById("adminLoginForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAdminBoxError("adminLoginError", "");
+    const pwInput = document.getElementById("adminLoginPassword");
+    const pw = pwInput.value;
+
+    const { ok, data } = await adminApiFetch("./api/admin/login", {
+      method: "POST",
+      body: JSON.stringify({ password: pw })
+    });
+
+    if (ok && data.success && data.token) {
+      adminBearerToken = data.token;
+      pwInput.value = "";
+      showToast("Welcome, Pastor");
+      setAdminScreen("dashboard");
+      await loadAdminLibrary();
+      loadLibrary(true);
+    } else if (data.needsSetup) {
+      setAdminScreen("setup");
+    } else {
+      showAdminBoxError("adminLoginError", data.message || "Incorrect password.");
+    }
+  });
+
+  document.getElementById("adminLogoutBtn")?.addEventListener("click", async () => {
+    if (adminBearerToken) {
+      await adminApiFetch("./api/admin/logout", { method: "POST" }).catch(() => {});
+    }
+    adminBearerToken = null;
+    adminConfirmDeleteKey = "";
+    document.getElementById("adminVideoEditorPanel").hidden = true;
+    document.getElementById("adminPlaylistEditorPanel").hidden = true;
+    document.getElementById("adminChangePwPanel").hidden = true;
+    document.getElementById("adminSheetSyncPanel").hidden = true;
+    setAdminScreen("login");
+    loadLibrary(true);
+    showToast("Signed out of Pastor Admin");
+  });
+
+  document.getElementById("adminNewItemBtn")?.addEventListener("click", () => {
+    if (adminActiveTab === "videos") {
+      openVideoEditor(null);
+    } else {
+      openPlaylistEditor(null);
+    }
+  });
+
+  document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => {
+    await loadAdminLibrary(true);
+    loadLibrary(true);
+    showToast("Library synced");
+  });
+
+  document.getElementById("adminSheetSyncToggleBtn")?.addEventListener("click", () => {
+    const panel = document.getElementById("adminSheetSyncPanel");
+    if (panel) panel.hidden = !panel.hidden;
+  });
+
+  document.getElementById("adminCloseSheetSyncBtn")?.addEventListener("click", () => {
+    const panel = document.getElementById("adminSheetSyncPanel");
+    if (panel) panel.hidden = true;
+  });
+
+  document.getElementById("adminCopyScriptBtn")?.addEventListener("click", async () => {
+    const snippetEl = document.getElementById("adminAppsScriptSnippet");
+    const code = snippetEl ? snippetEl.textContent : "";
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast(t("sheetScriptCopiedToast"));
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = code;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+      showToast(t("sheetScriptCopiedToast"));
+    }
+  });
+
+  document.getElementById("adminChangePwToggleBtn")?.addEventListener("click", () => {
+    const panel = document.getElementById("adminChangePwPanel");
+    if (panel) panel.hidden = !panel.hidden;
+    showAdminBoxError("adminChangePwError", "");
+  });
+
+  document.getElementById("adminClosePwPanelBtn")?.addEventListener("click", () => {
+    document.getElementById("adminChangePwPanel").hidden = true;
+  });
+
+  document.getElementById("adminChangePwForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAdminBoxError("adminChangePwError", "");
+    const currentPassword = document.getElementById("adminCurrentPwInput").value;
+    const newPassword = document.getElementById("adminNewPwInput").value;
+
+    const { ok, data } = await adminApiFetch("./api/admin/change-password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword, newPassword })
+    });
+
+    if (ok && data.success && data.token) {
+      adminBearerToken = data.token;
+      e.target.reset();
+      document.getElementById("adminChangePwPanel").hidden = true;
+      showToast("Pastor password updated");
+    } else {
+      showAdminBoxError("adminChangePwError", data.message || "Could not update password.");
+    }
+  });
+
+  document.getElementById("adminVideoUrl")?.addEventListener("input", updateAdminVideoPreview);
+  document.getElementById("adminPlaylistUrl")?.addEventListener("input", updateAdminPlaylistPreview);
+  document.getElementById("adminPlaylistFirstVideo")?.addEventListener("input", updateAdminPlaylistPreview);
+  document.getElementById("adminPlaylistThumb")?.addEventListener("input", updateAdminPlaylistPreview);
+
+  document.getElementById("adminCancelVideoBtn")?.addEventListener("click", () => {
+    document.getElementById("adminVideoEditorPanel").hidden = true;
+  });
+  document.getElementById("adminVideoCancelBtn2")?.addEventListener("click", () => {
+    document.getElementById("adminVideoEditorPanel").hidden = true;
+  });
+
+  document.getElementById("adminCancelPlaylistBtn")?.addEventListener("click", () => {
+    document.getElementById("adminPlaylistEditorPanel").hidden = true;
+  });
+  document.getElementById("adminPlaylistCancelBtn2")?.addEventListener("click", () => {
+    document.getElementById("adminPlaylistEditorPanel").hidden = true;
+  });
+
+  document.getElementById("adminVideoForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAdminBoxError("adminVideoFormError", "");
+    const saveBtn = document.getElementById("adminVideoSaveBtn");
+    const editId = document.getElementById("adminVideoEditId").value.trim();
+
+    const payload = {
+      Title: document.getElementById("adminVideoTitle").value.trim(),
+      YouTube_URL: document.getElementById("adminVideoUrl").value.trim(),
+      Audio_URL: document.getElementById("adminVideoAudioUrl")?.value.trim() || "",
+      Category: document.getElementById("adminVideoCategory").value.trim() || "Message",
+      Preacher: document.getElementById("adminVideoPreacher").value.trim(),
+      Date_Added: document.getElementById("adminVideoDate").value.trim(),
+      Description: document.getElementById("adminVideoDescription").value.trim(),
+      Visible: document.getElementById("adminVideoVisible").checked,
+      Featured: document.getElementById("adminVideoFeatured").checked
+    };
+
+    const endpoint = editId ? `./api/admin/videos/${encodeURIComponent(editId)}` : "./api/admin/videos";
+    const method = editId ? "PUT" : "POST";
+
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      const { ok, data } = await adminApiFetch(endpoint, {
+        method,
+        body: JSON.stringify(payload)
+      });
+
+      if (ok && data.success) {
+        document.getElementById("adminVideoEditorPanel").hidden = true;
+        showToast(formatSheetSyncToast(editId ? "Video updated" : "Video added", data.sheetSync));
+        await loadAdminLibrary();
+        loadLibrary(true);
+      } else {
+        showAdminBoxError("adminVideoFormError", data.message || "Could not save video.");
+      }
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  });
+
+  document.getElementById("adminPlaylistForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAdminBoxError("adminPlaylistFormError", "");
+    const saveBtn = document.getElementById("adminPlaylistSaveBtn");
+    const editId = document.getElementById("adminPlaylistEditId").value.trim();
+
+    const payload = {
+      Title: document.getElementById("adminPlaylistTitle").value.trim(),
+      YouTube_URL: document.getElementById("adminPlaylistUrl").value.trim(),
+      Category: document.getElementById("adminPlaylistCategory").value.trim(),
+      Preacher: document.getElementById("adminPlaylistPreacher")?.value.trim() || "",
+      Date_Added: document.getElementById("adminPlaylistDate")?.value.trim() || "",
+      First_Video_ID: document.getElementById("adminPlaylistFirstVideo").value.trim(),
+      Thumbnail_URL: document.getElementById("adminPlaylistThumb").value.trim(),
+      Description: document.getElementById("adminPlaylistDescription").value.trim(),
+      Visible: document.getElementById("adminPlaylistVisible").checked,
+      Featured: document.getElementById("adminPlaylistFeatured").checked
+    };
+
+    const endpoint = editId
+      ? `./api/admin/playlists/${encodeURIComponent(editId)}`
+      : "./api/admin/playlists";
+    const method = editId ? "PUT" : "POST";
+
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      const { ok, data } = await adminApiFetch(endpoint, {
+        method,
+        body: JSON.stringify(payload)
+      });
+
+      if (ok && data.success) {
+        document.getElementById("adminPlaylistEditorPanel").hidden = true;
+        showToast(formatSheetSyncToast(editId ? "Playlist updated" : "Playlist added", data.sheetSync));
+        await loadAdminLibrary();
+        loadLibrary(true);
+      } else {
+        showAdminBoxError("adminPlaylistFormError", data.message || "Could not save playlist.");
+      }
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  });
+
+  document.getElementById("adminSearchInput")?.addEventListener("input", renderAdminItems);
+  document.getElementById("adminStatusFilter")?.addEventListener("change", renderAdminItems);
+}
+
+
+/* ==========================================
    START WEBSITE
 ========================================== */
 
@@ -2611,11 +4025,13 @@ document.addEventListener("DOMContentLoaded", () => {
   seedWatchedFromHistory();
   initLanguageSwitcher();
   initThemeSwitcher();
+  initAppSettings();
   initOfflineIndicator();
   initThumbnailDelegation();
   initLoadMoreControls();
   initCardAndHistoryInteractions();
   initWatchPageNavigation();
+  initPastorAdmin();
   initPWAInstallPrompt();
   initIntroReveal();
   if (typeof renderHistory === "function") renderHistory();
@@ -2624,6 +4040,17 @@ document.addEventListener("DOMContentLoaded", () => {
   syncWatchedBadges();
   markAlreadyLoadedThumbs();
   loadLibrary();
+
+  const initialPath = window.location.pathname.toLowerCase();
+  if ((initialPath === "/admin" || window.location.hash === "#admin") && typeof showView === "function") {
+    showView("admin");
+  }
+
+  window.addEventListener("hashchange", () => {
+    if (window.location.hash === "#admin" && typeof showView === "function") {
+      showView("admin");
+    }
+  });
 
   // Refresh public data silently if returning to tab after CACHE_TIME has elapsed.
   document.addEventListener("visibilitychange", () => {

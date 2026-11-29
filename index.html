@@ -18,11 +18,47 @@
   <script>
     (function() {
       try {
-        var savedTheme = localStorage.getItem("shalomTheme");
-        if (savedTheme === "light") {
-          document.documentElement.setAttribute("data-theme", "light");
+        var savedTheme = localStorage.getItem("shalomTheme") || "dark";
+        var themeMetaMap = {
+          dark: "#090909",
+          amoled: "#000000",
+          royal: "#0A111F",
+          burgundy: "#14090D",
+          emerald: "#071410",
+          slate: "#11161D",
+          obsidian: "#0F0D0B",
+          sapphire: "#071224",
+          amethyst: "#110B1C",
+          forest: "#0B120B",
+          crimson: "#170909",
+          teal: "#061417",
+          indigo: "#0C0E21",
+          graphite: "#131416",
+          amber: "#120D07",
+          light: "#F8F5EE",
+          purewhite: "#FFFFFF",
+          olive: "#F2F4EE",
+          sky: "#F0F4FA",
+          lavender: "#F5F2F9",
+          sand: "#F6F1E7",
+          mint: "#EFF7F3",
+          rose: "#FAF2F4",
+          ice: "#F3F7F9",
+          pearl: "#F4F5F7",
+          linen: "#FAF6EE",
+          sage: "#F1F5F2",
+          peach: "#FBF4EE",
+          periwinkle: "#F2F3FA",
+          champagne: "#F9F6EE"
+        };
+        if (savedTheme && savedTheme !== "dark" && themeMetaMap[savedTheme]) {
+          document.documentElement.setAttribute("data-theme", savedTheme);
           var meta = document.getElementById("metaThemeColor");
-          if (meta) meta.setAttribute("content", "#F8F5EE");
+          if (meta) meta.setAttribute("content", themeMetaMap[savedTheme]);
+        }
+        var savedScale = localStorage.getItem("shalomTextSize");
+        if (savedScale === "compact" || savedScale === "large") {
+          document.documentElement.setAttribute("data-text-size", savedScale);
         }
         var savedLang = localStorage.getItem("shalomLanguage");
         if (savedLang === "te") {
@@ -42,6 +78,7 @@
 
 <style>
 :root {
+  --text-scale:1;
   --bg:#090909;
   --surface:#141414;
   --surface-alt:#1b1b1b;
@@ -57,7 +94,12 @@
   --card-border:#252525;
   --input-bg:#151515;
   --input-border:#303030;
+  --btn-grad:linear-gradient(135deg,#F0D69E,#C39B4D);
   --button-text:#17120A;
+  --view-all-hover-text:#090909;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(214,181,109,.12), transparent 60%), #0e0e0e;
+  --code-bg:#070707;
+  --code-text:#e8dfc8;
   --danger-border:#59443a;
   --danger-text:#dca18d;
   --banner-bg:linear-gradient(145deg,#181510,#0d0d0d);
@@ -83,12 +125,809 @@
   --card-border:#E2D9C7;
   --input-bg:#FFFFFF;
   --input-border:#D6CCB8;
+  --btn-grad:linear-gradient(135deg,#F0D69E,#C39B4D);
   --button-text:#17120A;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(214,181,109,.18), transparent 60%), #f5f0e5;
+  --code-bg:#1f1c16;
+  --code-text:#f5ebd4;
   --danger-border:#C79C8D;
   --danger-text:#9E4730;
   --banner-bg:linear-gradient(145deg,#FFFDF8,#F4EDE0);
   --about-bg:radial-gradient(ellipse at 90% 0%,rgba(158,119,40,.1),transparent 50%),#FFFFFF;
   --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(214,181,109,.22),transparent 40%),radial-gradient(ellipse at 5% 100%,rgba(214,181,109,.14),transparent 42%),#F8F5EE;
+}
+
+:root[data-theme="royal"] {
+  --bg:#0A111F;
+  --surface:#121C30;
+  --surface-alt:#19253D;
+  --header-bg:rgba(10,17,31,.96);
+  --bottom-nav-bg:rgba(12,20,36,.98);
+  --gold:#E2BE6F;
+  --gold-light:#F5DEA4;
+  --white:#F5F7FC;
+  --text-soft:#C8D2E3;
+  --text-quote:#B8C4D9;
+  --muted:#91A1BC;
+  --border:#243352;
+  --card-border:#21304D;
+  --input-bg:#111B2E;
+  --input-border:#2A3B5E;
+  --btn-grad:linear-gradient(135deg,#F5DEA4,#CCA34E);
+  --button-text:#17120A;
+  --view-all-hover-text:#0A111F;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(226,190,111,.14), transparent 60%), #0D1628;
+  --danger-border:#6E4347;
+  --danger-text:#F29F9F;
+  --banner-bg:linear-gradient(145deg,#16223A,#0B1324);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(226,190,111,.14),transparent 52%),#121C30;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(226,190,111,.16),transparent 38%),radial-gradient(ellipse at 5% 100%,rgba(90,130,210,.14),transparent 42%),#0A111F;
+}
+
+:root[data-theme="amoled"] {
+  --bg:#000000;
+  --surface:#0B0B0B;
+  --surface-alt:#141414;
+  --header-bg:rgba(0,0,0,.97);
+  --bottom-nav-bg:rgba(0,0,0,.98);
+  --gold:#D6B56D;
+  --gold-light:#F2DA9F;
+  --white:#FFFFFF;
+  --text-soft:#BFBFBF;
+  --text-quote:#ADADAD;
+  --muted:#8C8C8C;
+  --border:#1F1F1F;
+  --card-border:#1C1C1C;
+  --input-bg:#0B0B0B;
+  --input-border:#282828;
+  --btn-grad:linear-gradient(135deg,#F2DA9F,#C89F4D);
+  --button-text:#17120A;
+  --view-all-hover-text:#000000;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(214,181,109,.12), transparent 60%), #050505;
+  --danger-border:#59443a;
+  --danger-text:#dca18d;
+  --banner-bg:linear-gradient(145deg,#100E0A,#000000);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(214,181,109,.1),transparent 50%),#0B0B0B;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(214,181,109,.12),transparent 36%),#000000;
+}
+
+:root[data-theme="burgundy"] {
+  --bg:#14090D;
+  --surface:#1F0F15;
+  --surface-alt:#2B161E;
+  --header-bg:rgba(20,9,13,.96);
+  --bottom-nav-bg:rgba(22,10,15,.98);
+  --gold:#E6B89C;
+  --gold-light:#F7D8C4;
+  --white:#FDF6F8;
+  --text-soft:#E4CED4;
+  --text-quote:#D8BAC3;
+  --muted:#B58D99;
+  --border:#3D212B;
+  --card-border:#381D27;
+  --input-bg:#190B10;
+  --input-border:#4A2935;
+  --btn-grad:linear-gradient(135deg,#F7D8C4,#D49876);
+  --button-text:#230B12;
+  --view-all-hover-text:#14090D;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(230,184,156,.14), transparent 60%), #180B10;
+  --danger-border:#783A44;
+  --danger-text:#FFB0B8;
+  --banner-bg:linear-gradient(145deg,#28131B,#14090D);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(230,184,156,.14),transparent 52%),#1F0F15;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(230,184,156,.16),transparent 38%),radial-gradient(ellipse at 5% 100%,rgba(190,85,115,.14),transparent 42%),#14090D;
+}
+
+:root[data-theme="emerald"] {
+  --bg:#071410;
+  --surface:#0E211B;
+  --surface-alt:#152E26;
+  --header-bg:rgba(7,20,16,.96);
+  --bottom-nav-bg:rgba(9,24,19,.98);
+  --gold:#74CE9F;
+  --gold-light:#B8F0D1;
+  --white:#F2FBF6;
+  --text-soft:#C5E0D2;
+  --text-quote:#B4D4C3;
+  --muted:#82A995;
+  --border:#1E3F34;
+  --card-border:#1B3A30;
+  --input-bg:#0B1B16;
+  --input-border:#274F41;
+  --btn-grad:linear-gradient(135deg,#9EE8BF,#52B682);
+  --button-text:#061A12;
+  --view-all-hover-text:#071410;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(116,206,159,.14), transparent 60%), #0A1914;
+  --danger-border:#6E4545;
+  --danger-text:#F2A2A2;
+  --banner-bg:linear-gradient(145deg,#122B23,#071410);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(116,206,159,.14),transparent 52%),#0E211B;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(116,206,159,.16),transparent 38%),radial-gradient(ellipse at 5% 100%,rgba(214,181,109,.1),transparent 42%),#071410;
+}
+
+:root[data-theme="slate"] {
+  --bg:#11161D;
+  --surface:#19202B;
+  --surface-alt:#222C3A;
+  --header-bg:rgba(17,22,29,.96);
+  --bottom-nav-bg:rgba(19,25,33,.98);
+  --gold:#82B8FF;
+  --gold-light:#BFD9FF;
+  --white:#F4F7FB;
+  --text-soft:#C8D3E1;
+  --text-quote:#B5C3D4;
+  --muted:#8999AD;
+  --border:#2A3647;
+  --card-border:#273242;
+  --input-bg:#141A23;
+  --input-border:#334257;
+  --btn-grad:linear-gradient(135deg,#B5D4FF,#639FE8);
+  --button-text:#0A1524;
+  --view-all-hover-text:#11161D;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(130,184,255,.14), transparent 60%), #141B24;
+  --danger-border:#6E454A;
+  --danger-text:#F5A3A9;
+  --banner-bg:linear-gradient(145deg,#1F2836,#11161D);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(130,184,255,.14),transparent 52%),#19202B;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(130,184,255,.16),transparent 38%),radial-gradient(ellipse at 5% 100%,rgba(130,184,255,.08),transparent 42%),#11161D;
+}
+
+:root[data-theme="obsidian"] {
+  --bg:#0F0D0B;
+  --surface:#1A1612;
+  --surface-alt:#241E19;
+  --header-bg:rgba(15,13,11,.96);
+  --bottom-nav-bg:rgba(18,15,12,.98);
+  --gold:#DF9A67;
+  --gold-light:#F4C7A3;
+  --white:#FBF7F4;
+  --text-soft:#DED2C8;
+  --text-quote:#CEBFB4;
+  --muted:#A69588;
+  --border:#362D26;
+  --card-border:#312922;
+  --input-bg:#14110E;
+  --input-border:#42372F;
+  --btn-grad:linear-gradient(135deg,#F4C7A3,#C97D49);
+  --button-text:#201106;
+  --view-all-hover-text:#0F0D0B;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(223,154,103,.14), transparent 60%), #14100D;
+  --danger-border:#754242;
+  --danger-text:#F5A3A3;
+  --banner-bg:linear-gradient(145deg,#211B16,#0F0D0B);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(223,154,103,.14),transparent 52%),#1A1612;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(223,154,103,.16),transparent 38%),radial-gradient(ellipse at 5% 100%,rgba(190,120,70,.1),transparent 42%),#0F0D0B;
+}
+
+:root[data-theme="sapphire"] {
+  --bg:#071224;
+  --surface:#0E1E38;
+  --surface-alt:#152A4D;
+  --header-bg:rgba(7,18,36,.96);
+  --bottom-nav-bg:rgba(9,22,43,.98);
+  --gold:#6BC5F8;
+  --gold-light:#B5E4FF;
+  --white:#F2F8FF;
+  --text-soft:#C4D8EE;
+  --text-quote:#B3CBE5;
+  --muted:#85A1C2;
+  --border:#1E3861;
+  --card-border:#1B3359;
+  --input-bg:#0A182E;
+  --input-border:#264678;
+  --btn-grad:linear-gradient(135deg,#9EDEFF,#45A6E0);
+  --button-text:#051829;
+  --view-all-hover-text:#071224;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(107,197,248,.14), transparent 60%), #0A182E;
+  --danger-border:#6E434D;
+  --danger-text:#F5A3AE;
+  --banner-bg:linear-gradient(145deg,#122647,#071224);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(107,197,248,.14),transparent 52%),#0E1E38;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(107,197,248,.16),transparent 38%),radial-gradient(ellipse at 5% 100%,rgba(70,130,220,.14),transparent 42%),#071224;
+}
+
+:root[data-theme="amethyst"] {
+  --bg:#110B1C;
+  --surface:#1C132E;
+  --surface-alt:#261A3D;
+  --header-bg:rgba(17,11,28,.96);
+  --bottom-nav-bg:rgba(20,13,33,.98);
+  --gold:#C89BFF;
+  --gold-light:#E5D1FF;
+  --white:#F9F6FF;
+  --text-soft:#D8CCE8;
+  --text-quote:#C8BADE;
+  --muted:#A18EB8;
+  --border:#362554;
+  --card-border:#31214D;
+  --input-bg:#160F24;
+  --input-border:#442F69;
+  --btn-grad:linear-gradient(135deg,#E0C7FF,#A76EEB);
+  --button-text:#180A29;
+  --view-all-hover-text:#110B1C;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(200,155,255,.14), transparent 60%), #150E24;
+  --danger-border:#704252;
+  --danger-text:#F5A3B8;
+  --banner-bg:linear-gradient(145deg,#24183B,#110B1C);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(200,155,255,.14),transparent 52%),#1C132E;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(200,155,255,.16),transparent 38%),radial-gradient(ellipse at 5% 100%,rgba(140,90,210,.14),transparent 42%),#110B1C;
+}
+
+:root[data-theme="forest"] {
+  --bg:#0B120B;
+  --surface:#142014;
+  --surface-alt:#1C2D1C;
+  --header-bg:rgba(11,18,11,.96);
+  --bottom-nav-bg:rgba(13,22,13,.98);
+  --gold:#A3D177;
+  --gold-light:#CFF0AE;
+  --white:#F5FAF2;
+  --text-soft:#C9DBC3;
+  --text-quote:#B8CEB1;
+  --muted:#8CA684;
+  --border:#293F29;
+  --card-border:#253B25;
+  --input-bg:#101A10;
+  --input-border:#334F33;
+  --btn-grad:linear-gradient(135deg,#C4EA9E,#7EB54E);
+  --button-text:#0D1C08;
+  --view-all-hover-text:#0B120B;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(163,209,119,.14), transparent 60%), #0E180E;
+  --danger-border:#6E4545;
+  --danger-text:#F2A2A2;
+  --banner-bg:linear-gradient(145deg,#192819,#0B120B);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(163,209,119,.14),transparent 52%),#142014;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(163,209,119,.16),transparent 38%),radial-gradient(ellipse at 5% 100%,rgba(120,170,80,.12),transparent 42%),#0B120B;
+}
+
+:root[data-theme="crimson"] {
+  --bg:#170909;
+  --surface:#240F0F;
+  --surface-alt:#301515;
+  --header-bg:rgba(23,9,9,.96);
+  --bottom-nav-bg:rgba(26,10,10,.98);
+  --gold:#F28C82;
+  --gold-light:#FFC2BC;
+  --white:#FFF6F5;
+  --text-soft:#E8CECC;
+  --text-quote:#D9B8B5;
+  --muted:#B88E8B;
+  --border:#472020;
+  --card-border:#401D1D;
+  --input-bg:#1C0B0B;
+  --input-border:#572828;
+  --btn-grad:linear-gradient(135deg,#FFB8B0,#DB665B);
+  --button-text:#240806;
+  --view-all-hover-text:#170909;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(242,140,130,.14), transparent 60%), #1B0B0B;
+  --danger-border:#7D3838;
+  --danger-text:#FFB8B8;
+  --banner-bg:linear-gradient(145deg,#2E1313,#170909);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(242,140,130,.14),transparent 52%),#240F0F;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(242,140,130,.16),transparent 38%),radial-gradient(ellipse at 5% 100%,rgba(200,80,70,.14),transparent 42%),#170909;
+}
+
+:root[data-theme="teal"] {
+  --bg:#061417;
+  --surface:#0C2126;
+  --surface-alt:#132E34;
+  --header-bg:rgba(6,20,23,.96);
+  --bottom-nav-bg:rgba(8,23,27,.98);
+  --gold:#5CD6D6;
+  --gold-light:#A6F2F2;
+  --white:#F2FCFC;
+  --text-soft:#C1E0E3;
+  --text-quote:#B0D3D6;
+  --muted:#7FA8AD;
+  --border:#1B3E45;
+  --card-border:#18383E;
+  --input-bg:#091B1F;
+  --input-border:#234D55;
+  --btn-grad:linear-gradient(135deg,#99EFEF,#3CB5B5);
+  --button-text:#041C20;
+  --view-all-hover-text:#061417;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(92,214,214,.14), transparent 60%), #091B1F;
+  --danger-border:#6E4545;
+  --danger-text:#F2A2A2;
+  --banner-bg:linear-gradient(145deg,#102B30,#061417);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(92,214,214,.14),transparent 52%),#0C2126;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(92,214,214,.16),transparent 38%),radial-gradient(ellipse at 5% 100%,rgba(60,160,180,.12),transparent 42%),#061417;
+}
+
+:root[data-theme="indigo"] {
+  --bg:#0C0E21;
+  --surface:#141733;
+  --surface-alt:#1D2147;
+  --header-bg:rgba(12,14,33,.96);
+  --bottom-nav-bg:rgba(14,17,38,.98);
+  --gold:#9AA8FF;
+  --gold-light:#CBD2FF;
+  --white:#F5F6FF;
+  --text-soft:#C9CEEA;
+  --text-quote:#B7BDDE;
+  --muted:#8C94BA;
+  --border:#292E5C;
+  --card-border:#252A54;
+  --input-bg:#10132B;
+  --input-border:#353C73;
+  --btn-grad:linear-gradient(135deg,#C2CAFF,#7384F2);
+  --button-text:#0B0E29;
+  --view-all-hover-text:#0C0E21;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(154,168,255,.14), transparent 60%), #101329;
+  --danger-border:#6E434C;
+  --danger-text:#F5A3AE;
+  --banner-bg:linear-gradient(145deg,#191D40,#0C0E21);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(154,168,255,.14),transparent 52%),#141733;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(154,168,255,.16),transparent 38%),radial-gradient(ellipse at 5% 100%,rgba(110,120,230,.14),transparent 42%),#0C0E21;
+}
+
+:root[data-theme="graphite"] {
+  --bg:#131416;
+  --surface:#1C1E21;
+  --surface-alt:#25282C;
+  --header-bg:rgba(19,20,22,.96);
+  --bottom-nav-bg:rgba(21,22,25,.98);
+  --gold:#D4DAE3;
+  --gold-light:#EFF2F7;
+  --white:#FFFFFF;
+  --text-soft:#CED2D9;
+  --text-quote:#BFC4CC;
+  --muted:#9499A3;
+  --border:#31343A;
+  --card-border:#2C2F34;
+  --input-bg:#17191C;
+  --input-border:#3C4047;
+  --btn-grad:linear-gradient(135deg,#F0F3F7,#B6BFC9);
+  --button-text:#111317;
+  --view-all-hover-text:#131416;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(212,218,227,.12), transparent 60%), #17181B;
+  --danger-border:#6E4545;
+  --danger-text:#F2A2A2;
+  --banner-bg:linear-gradient(145deg,#222428,#131416);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(212,218,227,.12),transparent 52%),#1C1E21;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(212,218,227,.13),transparent 38%),#131416;
+}
+
+:root[data-theme="amber"] {
+  --bg:#120D07;
+  --surface:#1E160D;
+  --surface-alt:#291F13;
+  --header-bg:rgba(18,13,7,.96);
+  --bottom-nav-bg:rgba(20,15,8,.98);
+  --gold:#F2B45C;
+  --gold-light:#FFD89E;
+  --white:#FFF9F0;
+  --text-soft:#E3D4C1;
+  --text-quote:#D4C2AB;
+  --muted:#AD9980;
+  --border:#3D2E1D;
+  --card-border:#382A1A;
+  --input-bg:#171109;
+  --input-border:#4D3B26;
+  --btn-grad:linear-gradient(135deg,#FFD699,#DB9334);
+  --button-text:#211404;
+  --view-all-hover-text:#120D07;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(242,180,92,.14), transparent 60%), #181108;
+  --danger-border:#75443C;
+  --danger-text:#F7A89E;
+  --banner-bg:linear-gradient(145deg,#261C10,#120D07);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(242,180,92,.14),transparent 52%),#1E160D;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(242,180,92,.16),transparent 38%),radial-gradient(ellipse at 5% 100%,rgba(210,140,50,.12),transparent 42%),#120D07;
+}
+
+:root[data-theme="purewhite"] {
+  --bg:#FFFFFF;
+  --surface:#F7F7F7;
+  --surface-alt:#ECECEC;
+  --header-bg:rgba(255,255,255,.97);
+  --bottom-nav-bg:rgba(255,255,255,.98);
+  --gold:#B07D22;
+  --gold-light:#875D14;
+  --white:#141414;
+  --text-soft:#333333;
+  --text-quote:#424242;
+  --muted:#616161;
+  --border:#E0E0E0;
+  --card-border:#E2E2E2;
+  --input-bg:#FFFFFF;
+  --input-border:#CFCFCF;
+  --btn-grad:linear-gradient(135deg,#F0D69E,#C39B4D);
+  --button-text:#17120A;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(176,125,34,.14), transparent 60%), #F5F5F5;
+  --code-bg:#1A1A1A;
+  --code-text:#F2F2F2;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FFFFFF,#F3F3F3);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(176,125,34,.09),transparent 50%),#F7F7F7;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(214,181,109,.18),transparent 40%),#FFFFFF;
+}
+
+:root[data-theme="olive"] {
+  --bg:#F2F4EE;
+  --surface:#FFFFFF;
+  --surface-alt:#E6EAE0;
+  --header-bg:rgba(242,244,238,.96);
+  --bottom-nav-bg:rgba(248,250,245,.98);
+  --gold:#4A6B4E;
+  --gold-light:#2D4731;
+  --white:#182019;
+  --text-soft:#354237;
+  --text-quote:#3F4D41;
+  --muted:#5F6D60;
+  --border:#D5DDD0;
+  --card-border:#D5DDD0;
+  --input-bg:#FFFFFF;
+  --input-border:#C6D0C0;
+  --btn-grad:linear-gradient(135deg,#668C6B,#45674A);
+  --button-text:#FFFFFF;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(74,107,78,.14), transparent 60%), #EAEFE5;
+  --code-bg:#1b241c;
+  --code-text:#e9f0e9;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FBFDF9,#E8EDE3);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(74,107,78,.1),transparent 50%),#FFFFFF;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(74,107,78,.16),transparent 42%),radial-gradient(ellipse at 5% 100%,rgba(154,116,43,.1),transparent 44%),#F2F4EE;
+}
+
+:root[data-theme="sky"] {
+  --bg:#F0F4FA;
+  --surface:#FFFFFF;
+  --surface-alt:#E3EAF4;
+  --header-bg:rgba(240,244,250,.96);
+  --bottom-nav-bg:rgba(255,255,255,.98);
+  --gold:#2B5B9E;
+  --gold-light:#1B4075;
+  --white:#101A29;
+  --text-soft:#2D3C52;
+  --text-quote:#364761;
+  --muted:#566985;
+  --border:#D0DCEB;
+  --card-border:#D2DFEE;
+  --input-bg:#FFFFFF;
+  --input-border:#BFCFE3;
+  --btn-grad:linear-gradient(135deg,#4277C2,#255291);
+  --button-text:#FFFFFF;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(43,91,158,.14), transparent 60%), #E8EFF8;
+  --code-bg:#162030;
+  --code-text:#e5eef9;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FFFFFF,#E7EFF9);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(43,91,158,.1),transparent 50%),#FFFFFF;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(43,91,158,.14),transparent 42%),radial-gradient(ellipse at 5% 100%,rgba(90,150,230,.12),transparent 44%),#F0F4FA;
+}
+
+:root[data-theme="lavender"] {
+  --bg:#F5F2F9;
+  --surface:#FFFFFF;
+  --surface-alt:#EAE4F2;
+  --header-bg:rgba(245,242,249,.96);
+  --bottom-nav-bg:rgba(255,255,255,.98);
+  --gold:#6E4B9E;
+  --gold-light:#4F317A;
+  --white:#1B1526;
+  --text-soft:#392F4A;
+  --text-quote:#423757;
+  --muted:#65597A;
+  --border:#DDD4EA;
+  --card-border:#DCD3E8;
+  --input-bg:#FFFFFF;
+  --input-border:#CCC0DF;
+  --btn-grad:linear-gradient(135deg,#835EB8,#5F3E8F);
+  --button-text:#FFFFFF;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(110,75,158,.14), transparent 60%), #EFEAF6;
+  --code-bg:#21192E;
+  --code-text:#EFEAF9;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FFFFFF,#EEEAF6);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(110,75,158,.1),transparent 50%),#FFFFFF;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(110,75,158,.14),transparent 42%),radial-gradient(ellipse at 5% 100%,rgba(155,120,210,.12),transparent 44%),#F5F2F9;
+}
+
+:root[data-theme="sand"] {
+  --bg:#F6F1E7;
+  --surface:#FFFDF9;
+  --surface-alt:#EBE2D3;
+  --header-bg:rgba(246,241,231,.96);
+  --bottom-nav-bg:rgba(255,253,249,.98);
+  --gold:#A66334;
+  --gold-light:#7D451F;
+  --white:#211710;
+  --text-soft:#423226;
+  --text-quote:#4D3B2E;
+  --muted:#705C4E;
+  --border:#E0D4C1;
+  --card-border:#DED2BF;
+  --input-bg:#FFFFFF;
+  --input-border:#D1C2AA;
+  --btn-grad:linear-gradient(135deg,#C47D4B,#99572B);
+  --button-text:#FFFFFF;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(166,99,52,.14), transparent 60%), #EFE7D9;
+  --code-bg:#241A12;
+  --code-text:#F7ECE1;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FFFDF9,#EFE6D8);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(166,99,52,.1),transparent 50%),#FFFDF9;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(166,99,52,.15),transparent 42%),#F6F1E7;
+}
+
+:root[data-theme="mint"] {
+  --bg:#EFF7F3;
+  --surface:#FFFFFF;
+  --surface-alt:#E0EFE7;
+  --header-bg:rgba(239,247,243,.96);
+  --bottom-nav-bg:rgba(255,255,255,.98);
+  --gold:#1E7A58;
+  --gold-light:#13573E;
+  --white:#0E2119;
+  --text-soft:#264538;
+  --text-quote:#2E5243;
+  --muted:#4D7062;
+  --border:#CBE0D5;
+  --card-border:#CBE0D5;
+  --input-bg:#FFFFFF;
+  --input-border:#B7D4C5;
+  --btn-grad:linear-gradient(135deg,#339E76,#1B6E4F);
+  --button-text:#FFFFFF;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(30,122,88,.14), transparent 60%), #E4F2EB;
+  --code-bg:#10241C;
+  --code-text:#E6F5EE;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FFFFFF,#E4F2EB);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(30,122,88,.1),transparent 50%),#FFFFFF;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(30,122,88,.14),transparent 42%),#EFF7F3;
+}
+
+:root[data-theme="rose"] {
+  --bg:#FAF2F4;
+  --surface:#FFFFFF;
+  --surface-alt:#F0E1E5;
+  --header-bg:rgba(250,242,244,.96);
+  --bottom-nav-bg:rgba(255,255,255,.98);
+  --gold:#A84A67;
+  --gold-light:#7D3048;
+  --white:#241318;
+  --text-soft:#472B33;
+  --text-quote:#54343D;
+  --muted:#78535E;
+  --border:#E6CFD5;
+  --card-border:#E6CFD5;
+  --input-bg:#FFFFFF;
+  --input-border:#D9BCC4;
+  --btn-grad:linear-gradient(135deg,#C46482,#963D59);
+  --button-text:#FFFFFF;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(168,74,103,.14), transparent 60%), #F5E8EC;
+  --code-bg:#29151B;
+  --code-text:#F9EBF0;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FFFFFF,#F5E8EC);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(168,74,103,.1),transparent 50%),#FFFFFF;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(168,74,103,.14),transparent 42%),#FAF2F4;
+}
+
+:root[data-theme="ice"] {
+  --bg:#F3F7F9;
+  --surface:#FFFFFF;
+  --surface-alt:#E3EDF2;
+  --header-bg:rgba(243,247,249,.96);
+  --bottom-nav-bg:rgba(255,255,255,.98);
+  --gold:#1B6B85;
+  --gold-light:#114B5E;
+  --white:#0E1E24;
+  --text-soft:#28424D;
+  --text-quote:#304D59;
+  --muted:#516E7A;
+  --border:#CDE0E8;
+  --card-border:#CDE0E8;
+  --input-bg:#FFFFFF;
+  --input-border:#B8D2DD;
+  --btn-grad:linear-gradient(135deg,#338CA8,#175D73);
+  --button-text:#FFFFFF;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(27,107,133,.14), transparent 60%), #E7F1F5;
+  --code-bg:#102229;
+  --code-text:#E7F3F7;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FFFFFF,#E7F1F5);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(27,107,133,.1),transparent 50%),#FFFFFF;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(27,107,133,.14),transparent 42%),#F3F7F9;
+}
+
+:root[data-theme="pearl"] {
+  --bg:#F4F5F7;
+  --surface:#FFFFFF;
+  --surface-alt:#E7E9EE;
+  --header-bg:rgba(244,245,247,.96);
+  --bottom-nav-bg:rgba(255,255,255,.98);
+  --gold:#3D4C63;
+  --gold-light:#263245;
+  --white:#141821;
+  --text-soft:#313947;
+  --text-quote:#3C4554;
+  --muted:#5B6575;
+  --border:#D6DAE3;
+  --card-border:#D6DAE3;
+  --input-bg:#FFFFFF;
+  --input-border:#C4C9D4;
+  --btn-grad:linear-gradient(135deg,#566885,#354359);
+  --button-text:#FFFFFF;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(61,76,99,.12), transparent 60%), #ECEEF2;
+  --code-bg:#191D26;
+  --code-text:#EBEEF5;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FFFFFF,#ECEEF2);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(61,76,99,.09),transparent 50%),#FFFFFF;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(61,76,99,.13),transparent 42%),#F4F5F7;
+}
+
+:root[data-theme="linen"] {
+  --bg:#FAF6EE;
+  --surface:#FFFFFF;
+  --surface-alt:#EFE7DA;
+  --header-bg:rgba(250,246,238,.96);
+  --bottom-nav-bg:rgba(255,255,255,.98);
+  --gold:#8C6239;
+  --gold-light:#634323;
+  --white:#1F1710;
+  --text-soft:#423426;
+  --text-quote:#4F3E2D;
+  --muted:#735F4B;
+  --border:#E3D8C5;
+  --card-border:#E3D8C5;
+  --input-bg:#FFFFFF;
+  --input-border:#D4C5AC;
+  --btn-grad:linear-gradient(135deg,#AD7E4E,#80562E);
+  --button-text:#FFFFFF;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(140,98,57,.14), transparent 60%), #F3ECE0;
+  --code-bg:#241B12;
+  --code-text:#F7EFE4;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FFFFFF,#F3ECE0);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(140,98,57,.1),transparent 50%),#FFFFFF;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(140,98,57,.14),transparent 42%),#FAF6EE;
+}
+
+:root[data-theme="sage"] {
+  --bg:#F1F5F2;
+  --surface:#FFFFFF;
+  --surface-alt:#E2EBE5;
+  --header-bg:rgba(241,245,242,.96);
+  --bottom-nav-bg:rgba(255,255,255,.98);
+  --gold:#3C6E63;
+  --gold-light:#264D44;
+  --white:#121F1C;
+  --text-soft:#2D453F;
+  --text-quote:#36524B;
+  --muted:#54736B;
+  --border:#CFDDD5;
+  --card-border:#CFDDD5;
+  --input-bg:#FFFFFF;
+  --input-border:#BCD0C5;
+  --btn-grad:linear-gradient(135deg,#528C7F,#336157);
+  --button-text:#FFFFFF;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(60,110,99,.14), transparent 60%), #E7EFEA;
+  --code-bg:#142420;
+  --code-text:#E8F2EE;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FFFFFF,#E7EFEA);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(60,110,99,.1),transparent 50%),#FFFFFF;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(60,110,99,.14),transparent 42%),#F1F5F2;
+}
+
+:root[data-theme="peach"] {
+  --bg:#FBF4EE;
+  --surface:#FFFFFF;
+  --surface-alt:#F2E4D9;
+  --header-bg:rgba(251,244,238,.96);
+  --bottom-nav-bg:rgba(255,255,255,.98);
+  --gold:#B85A33;
+  --gold-light:#8C3E1E;
+  --white:#24150E;
+  --text-soft:#4A3124;
+  --text-quote:#573A2B;
+  --muted:#7A5A4A;
+  --border:#E8D5C7;
+  --card-border:#E8D5C7;
+  --input-bg:#FFFFFF;
+  --input-border:#DBC1AE;
+  --btn-grad:linear-gradient(135deg,#D4764E,#A64D28);
+  --button-text:#FFFFFF;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(184,90,51,.14), transparent 60%), #F6EAE0;
+  --code-bg:#291810;
+  --code-text:#FAEDE4;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FFFFFF,#F6EAE0);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(184,90,51,.1),transparent 50%),#FFFFFF;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(184,90,51,.14),transparent 42%),#FBF4EE;
+}
+
+:root[data-theme="periwinkle"] {
+  --bg:#F2F3FA;
+  --surface:#FFFFFF;
+  --surface-alt:#E4E6F4;
+  --header-bg:rgba(242,243,250,.96);
+  --bottom-nav-bg:rgba(255,255,255,.98);
+  --gold:#4453A6;
+  --gold-light:#2D397D;
+  --white:#131629;
+  --text-soft:#2E3352;
+  --text-quote:#373D61;
+  --muted:#586085;
+  --border:#D2D5EB;
+  --card-border:#D2D5EB;
+  --input-bg:#FFFFFF;
+  --input-border:#C0C5E3;
+  --btn-grad:linear-gradient(135deg,#5E6EC4,#3A4896);
+  --button-text:#FFFFFF;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(68,83,166,.14), transparent 60%), #E9EBF7;
+  --code-bg:#16192E;
+  --code-text:#EAEBF9;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FFFFFF,#E9EBF7);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(68,83,166,.1),transparent 50%),#FFFFFF;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(68,83,166,.14),transparent 42%),#F2F3FA;
+}
+
+:root[data-theme="champagne"] {
+  --bg:#F9F6EE;
+  --surface:#FFFFFF;
+  --surface-alt:#EFE9DA;
+  --header-bg:rgba(249,246,238,.96);
+  --bottom-nav-bg:rgba(255,255,255,.98);
+  --gold:#8A6F2E;
+  --gold-light:#634E1B;
+  --white:#1C180F;
+  --text-soft:#403826;
+  --text-quote:#4D442E;
+  --muted:#70654C;
+  --border:#E3DBC7;
+  --card-border:#E3DBC7;
+  --input-bg:#FFFFFF;
+  --input-border:#D4C9AF;
+  --btn-grad:linear-gradient(135deg,#EBD08F,#BA9645);
+  --button-text:#17120A;
+  --view-all-hover-text:#FFFFFF;
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(138,111,46,.14), transparent 60%), #F2EDE0;
+  --code-bg:#211C10;
+  --code-text:#F7F1E1;
+  --danger-border:#C79C8D;
+  --danger-text:#9E4730;
+  --banner-bg:linear-gradient(145deg,#FFFFFF,#F2EDE0);
+  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(138,111,46,.1),transparent 50%),#FFFFFF;
+  --hero-bg:radial-gradient(ellipse at 85% 30%,rgba(138,111,46,.14),transparent 42%),#F9F6EE;
+}
+
+:root[data-text-size="compact"] {
+  --text-scale:0.85;
+}
+
+:root[data-text-size="large"] {
+  --text-scale:1.24;
 }
 
 * {
@@ -204,7 +1043,8 @@ header {
 }
 
 .theme-toggle,
-.lang-toggle {
+.lang-toggle,
+.settings-header-btn {
   display:inline-flex;
   align-items:center;
   justify-content:center;
@@ -223,13 +1063,16 @@ header {
 }
 
 .theme-toggle:hover,
-.lang-toggle:hover {
+.lang-toggle:hover,
+.settings-header-btn:hover,
+.settings-header-btn.active {
   border-color:var(--gold);
   background:rgba(214,181,109,.12);
 }
 
 .theme-toggle svg,
-.lang-toggle svg {
+.lang-toggle svg,
+.settings-header-btn svg {
   width:14px;
   height:14px;
   flex-shrink:0;
@@ -287,7 +1130,7 @@ header {
 
 .gold-button {
   border:1px solid var(--gold);
-  background:linear-gradient(135deg,#F0D69E,#C39B4D);
+  background:var(--btn-grad);
   color:var(--button-text);
   box-shadow:0 5px 22px rgba(214,181,109,.15);
 }
@@ -379,14 +1222,14 @@ header {
   color:var(--text-quote);
   max-width:700px;
   margin-top:20px;
-  font-size:12px;
-  line-height:2;
+  font-size:calc(13px * var(--text-scale));
+  line-height:1.95;
 }
 
 .attribution {
   margin-top:20px;
   color:var(--gold-light);
-  font-size:12px;
+  font-size:calc(12px * var(--text-scale));
   font-weight:800;
   letter-spacing:1px;
 }
@@ -419,7 +1262,7 @@ header {
 
 .home-section-heading h2 {
   font-family:var(--heading);
-  font-size:clamp(28px,4vw,38px);
+  font-size:calc(clamp(26px,3.8vw,36px) * var(--text-scale));
   line-height:1.2;
   margin-top:5px;
 }
@@ -450,11 +1293,7 @@ header {
 
 .view-all:hover {
   background:var(--gold);
-  color:#fff;
-}
-
-:root:not([data-theme="light"]) .view-all:hover {
-  color:#090909;
+  color:var(--view-all-hover-text);
 }
 
 .horizontal-row {
@@ -503,7 +1342,7 @@ header {
 
 .page-heading h1 {
   font-family:var(--heading);
-  font-size:clamp(40px,5vw,60px);
+  font-size:calc(clamp(38px,4.8vw,56px) * var(--text-scale));
   line-height:1.1;
 }
 
@@ -511,7 +1350,7 @@ header {
 
 .page-heading p {
   color:var(--muted);
-  font-size:12px;
+  font-size:calc(12.5px * var(--text-scale));
   margin-top:9px;
 }
 
@@ -583,7 +1422,7 @@ header {
 .filter.active,
 .filter:hover {
   background:var(--gold);
-  color:#17120A;
+  color:var(--button-text);
   border-color:var(--gold);
 }
 
@@ -731,14 +1570,14 @@ header {
 
 .watch-title {
   font-family:var(--heading);
-  font-size:clamp(24px,3vw,32px);
+  font-size:calc(clamp(24px,3vw,32px) * var(--text-scale));
   color:var(--gold-light);
   line-height:1.2;
 }
 
 .watch-sub {
   color:var(--muted);
-  font-size:12px;
+  font-size:calc(12px * var(--text-scale));
   margin-top:6px;
 }
 
@@ -749,10 +1588,49 @@ header {
   gap:10px;
 }
 
-.watch-watched-btn.active {
+.watch-watched-btn.active,
+.watch-audio-btn.active {
   background:rgba(214,181,109,.18);
   border-color:var(--gold);
   color:var(--gold-light);
+}
+
+.watch-audio-panel {
+  padding:22px 24px;
+  background:var(--audio-panel-bg);
+  border-bottom:1px solid var(--border);
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+}
+
+.watch-audio-panel[hidden] {
+  display:none;
+}
+
+.watch-audio-hint {
+  font-size:calc(12.5px * var(--text-scale));
+  font-weight:600;
+  color:var(--gold-light);
+  line-height:1.5;
+}
+
+.watch-audio-element {
+  width:100%;
+  accent-color:var(--gold);
+  border-radius:10px;
+}
+
+.watch-audio-controls-row {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  align-items:center;
+}
+
+.watch-audio-controls-row .outline-button {
+  padding:8px 14px;
+  font-size:11px;
 }
 
 .watch-related-section {
@@ -898,15 +1776,15 @@ header {
 .card-info { padding:16px; }
 
 .card-info h3 {
-  font-size:13px;
+  font-size:calc(13.5px * var(--text-scale));
   font-weight:700;
-  line-height:1.5;
+  line-height:1.48;
   margin-bottom:6px;
 }
 
 .card-info p {
   color:var(--muted);
-  font-size:10px;
+  font-size:calc(10.5px * var(--text-scale));
 }
 
 .play {
@@ -917,7 +1795,7 @@ header {
   margin-top:14px;
   padding:10px 15px;
   border-radius:25px;
-  background:linear-gradient(135deg,#F0D69E,#C39B4D);
+  background:var(--btn-grad);
   color:var(--button-text);
   text-decoration:none;
   font-size:10px;
@@ -998,7 +1876,7 @@ header {
 .empty {
   color:var(--muted);
   padding:28px 0;
-  font-size:13px;
+  font-size:calc(13px * var(--text-scale));
 }
 
 /* HISTORY & FAVORITES */
@@ -1013,7 +1891,7 @@ header {
 
 .history-count {
   color:var(--muted);
-  font-size:12px;
+  font-size:calc(12px * var(--text-scale));
 }
 
 .clear-button {
@@ -1064,14 +1942,14 @@ header {
 .about-panel h2 {
   font-family:var(--heading);
   color:var(--gold);
-  font-size:38px;
+  font-size:calc(36px * var(--text-scale));
   margin-bottom:12px;
 }
 
 .about-panel p {
   color:var(--text-soft);
-  font-size:13px;
-  line-height:2;
+  font-size:calc(13.5px * var(--text-scale));
+  line-height:1.95;
 }
 
 .about-details {
@@ -1079,7 +1957,7 @@ header {
   padding-top:20px;
   border-top:1px solid var(--border);
   color:var(--gold-light);
-  font-size:12px;
+  font-size:calc(12px * var(--text-scale));
   font-weight:700;
 }
 
@@ -1095,13 +1973,13 @@ header {
 .settings-panel h3 {
   font-family:var(--heading);
   color:var(--gold);
-  font-size:30px;
+  font-size:calc(28px * var(--text-scale));
   margin-bottom:8px;
 }
 
 .settings-panel p {
   color:var(--text-soft);
-  font-size:12px;
+  font-size:calc(12.5px * var(--text-scale));
   line-height:1.8;
 }
 
@@ -1110,6 +1988,250 @@ header {
   flex-wrap:wrap;
   gap:10px;
   margin-top:16px;
+}
+
+/* SETTINGS PAGE */
+
+.settings-grid {
+  display:grid;
+  grid-template-columns:1fr;
+  gap:22px;
+  max-width:900px;
+}
+
+.settings-card {
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:18px;
+  padding:clamp(20px,4vw,30px);
+}
+
+.settings-card-title {
+  font-family:var(--heading);
+  color:var(--gold-light);
+  font-size:calc(28px * var(--text-scale));
+  margin-bottom:6px;
+}
+
+.settings-card-desc {
+  color:var(--muted);
+  font-size:calc(12.5px * var(--text-scale));
+  line-height:1.65;
+  margin-bottom:18px;
+}
+
+.theme-group-header {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:10px;
+  margin-bottom:12px;
+}
+
+.theme-group-label {
+  font-size:calc(12px * var(--text-scale));
+  font-weight:800;
+  color:var(--gold-light);
+  letter-spacing:.4px;
+}
+
+.theme-group-count {
+  font-size:calc(11px * var(--text-scale));
+  color:var(--muted);
+  font-weight:600;
+}
+
+.theme-swatch-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(160px,1fr));
+  gap:12px;
+}
+
+.theme-swatch-card {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:10px;
+  padding:13px 14px;
+  border-radius:14px;
+  border:1.5px solid var(--border);
+  background:var(--surface-alt);
+  color:var(--white);
+  text-align:left;
+  transition:border-color .2s,transform .15s,background .2s;
+}
+
+.theme-swatch-card:hover {
+  border-color:var(--gold);
+  transform:translateY(-1px);
+}
+
+.theme-swatch-card.active {
+  border-color:var(--gold);
+  box-shadow:0 0 0 1px var(--gold);
+  background:var(--surface);
+}
+
+.theme-swatch-preview {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  width:100%;
+  justify-content:space-between;
+}
+
+.theme-swatch-dots {
+  display:flex;
+  align-items:center;
+  gap:5px;
+}
+
+.theme-swatch-dot {
+  width:18px;
+  height:18px;
+  border-radius:50%;
+  border:1px solid rgba(128,128,128,.35);
+}
+
+.theme-swatch-check {
+  font-size:11px;
+  font-weight:800;
+  color:var(--gold-light);
+  opacity:0;
+}
+
+.theme-swatch-card.active .theme-swatch-check {
+  opacity:1;
+}
+
+.theme-swatch-name {
+  font-size:calc(13px * var(--text-scale));
+  font-weight:700;
+  color:var(--white);
+}
+
+.theme-swatch-sub {
+  font-size:calc(11px * var(--text-scale));
+  color:var(--muted);
+  margin-top:2px;
+}
+
+.settings-row {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  padding:14px 0;
+  border-top:1px solid var(--border);
+}
+
+.settings-row:first-of-type {
+  border-top:0;
+  padding-top:4px;
+}
+
+.settings-row:last-of-type {
+  padding-bottom:0;
+}
+
+.settings-row-info {
+  flex:1 1 240px;
+}
+
+.settings-row-title {
+  font-size:calc(13.5px * var(--text-scale));
+  font-weight:700;
+  color:var(--white);
+}
+
+.settings-row-sub {
+  font-size:calc(11.5px * var(--text-scale));
+  color:var(--muted);
+  margin-top:3px;
+  line-height:1.5;
+}
+
+.segmented-control {
+  display:inline-flex;
+  flex-wrap:wrap;
+  gap:6px;
+  background:var(--surface-alt);
+  border:1px solid var(--border);
+  border-radius:999px;
+  padding:4px;
+}
+
+.segment-btn {
+  border:0;
+  background:transparent;
+  color:var(--muted);
+  padding:7px 14px;
+  border-radius:999px;
+  font-size:calc(11.5px * var(--text-scale));
+  font-weight:700;
+  transition:background .2s,color .2s;
+}
+
+.segment-btn.active {
+  background:var(--btn-grad);
+  color:var(--button-text);
+}
+
+.settings-switch {
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  cursor:pointer;
+}
+
+.settings-switch input {
+  position:absolute;
+  opacity:0;
+  width:0;
+  height:0;
+}
+
+.settings-switch-track {
+  width:46px;
+  height:26px;
+  border-radius:999px;
+  background:var(--surface-alt);
+  border:1px solid var(--border);
+  position:relative;
+  transition:background .2s,border-color .2s;
+}
+
+.settings-switch-track::after {
+  content:"";
+  position:absolute;
+  top:3px;
+  left:3px;
+  width:18px;
+  height:18px;
+  border-radius:50%;
+  background:var(--muted);
+  transition:transform .2s,background .2s;
+}
+
+.settings-switch input:checked + .settings-switch-track {
+  background:rgba(214,181,109,.28);
+  border-color:var(--gold);
+}
+
+.settings-switch input:checked + .settings-switch-track::after {
+  transform:translateX(20px);
+  background:var(--gold);
+}
+
+.settings-storage-summary {
+  font-size:calc(12px * var(--text-scale));
+  color:var(--gold-light);
+  background:rgba(214,181,109,.08);
+  border:1px solid rgba(214,181,109,.25);
+  border-radius:10px;
+  padding:10px 14px;
+  margin-bottom:14px;
 }
 
 /* SMART PWA INSTALL BANNER & MODAL */
@@ -1280,10 +2402,487 @@ header {
 }
 
 .intro-sound-btn {
-  background:linear-gradient(135deg,#F0D69E,#C39B4D);
-  color:#17120A;
-  border-color:#D6B56D;
+  background:var(--btn-grad);
+  color:var(--button-text);
+  border-color:var(--gold);
   box-shadow:0 8px 24px rgba(0,0,0,.45);
+}
+
+/* PASTOR ADMIN VIEW */
+
+.admin-auth-card {
+  max-width:480px;
+  margin:24px auto;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:18px;
+  padding:28px;
+  box-shadow:0 16px 40px rgba(0,0,0,.28);
+}
+
+.admin-auth-card h2 {
+  font-family:var(--heading);
+  font-size:30px;
+  color:var(--gold-light);
+  margin-bottom:8px;
+}
+
+.admin-auth-desc {
+  color:var(--muted);
+  font-size:13px;
+  line-height:1.65;
+  margin-bottom:20px;
+}
+
+.admin-field {
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  margin-bottom:16px;
+}
+
+.admin-field label {
+  font-size:12px;
+  font-weight:700;
+  color:var(--text-soft);
+  letter-spacing:.4px;
+}
+
+.admin-input,
+.admin-textarea,
+.admin-select {
+  width:100%;
+  padding:12px 14px;
+  background:var(--input-bg);
+  border:1px solid var(--input-border);
+  color:var(--white);
+  border-radius:10px;
+  font-family:var(--body);
+  font-size:13.5px;
+  outline:none;
+  transition:border-color .2s;
+}
+
+.admin-input:focus,
+.admin-textarea:focus,
+.admin-select:focus {
+  border-color:var(--gold);
+}
+
+.admin-textarea {
+  min-height:84px;
+  resize:vertical;
+}
+
+.admin-password-wrap {
+  position:relative;
+  display:flex;
+  align-items:center;
+}
+
+.admin-password-wrap .admin-input {
+  padding-right:64px;
+}
+
+.admin-toggle-pw {
+  position:absolute;
+  right:10px;
+  background:transparent;
+  border:0;
+  color:var(--gold);
+  font-size:11px;
+  font-weight:700;
+  cursor:pointer;
+  padding:4px 8px;
+}
+
+.admin-error-box {
+  background:rgba(229,62,62,.12);
+  border:1px solid rgba(229,62,62,.45);
+  color:#fc8181;
+  padding:10px 14px;
+  border-radius:10px;
+  font-size:12.5px;
+  margin-bottom:14px;
+}
+
+.admin-info-box {
+  background:rgba(214,181,109,.1);
+  border:1px solid rgba(214,181,109,.35);
+  color:var(--gold-light);
+  padding:10px 14px;
+  border-radius:10px;
+  font-size:12.5px;
+  line-height:1.55;
+  margin-bottom:16px;
+}
+
+.admin-topbar {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  margin-bottom:22px;
+}
+
+.admin-topbar-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+}
+
+.admin-stats-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+  gap:14px;
+  margin-bottom:24px;
+}
+
+.admin-stat-card {
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:16px 18px;
+}
+
+.admin-stat-value {
+  font-family:var(--heading);
+  font-size:32px;
+  font-weight:700;
+  color:var(--gold-light);
+  line-height:1.1;
+}
+
+.admin-stat-label {
+  font-size:11px;
+  font-weight:700;
+  color:var(--muted);
+  text-transform:uppercase;
+  letter-spacing:.9px;
+  margin-top:6px;
+}
+
+.admin-tabs-bar {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:18px;
+  border-bottom:1px solid var(--border);
+  padding-bottom:14px;
+}
+
+.admin-tab-group {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+
+.admin-tab-btn {
+  padding:9px 18px;
+  border-radius:10px;
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--text-soft);
+  font-size:12.5px;
+  font-weight:700;
+  cursor:pointer;
+  transition:all .2s;
+}
+
+.admin-tab-btn.active {
+  background:var(--btn-grad);
+  color:var(--button-text);
+  border-color:var(--gold);
+}
+
+.admin-toolbar {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  align-items:center;
+  margin-bottom:18px;
+}
+
+.admin-search-input {
+  flex:1 1 240px;
+}
+
+.admin-editor-panel {
+  background:var(--surface);
+  border:1px solid rgba(214,181,109,.45);
+  border-radius:16px;
+  padding:22px;
+  margin-bottom:24px;
+}
+
+.admin-editor-header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:16px;
+}
+
+.admin-editor-header h3 {
+  font-family:var(--heading);
+  font-size:26px;
+  color:var(--gold-light);
+}
+
+.admin-form-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+}
+
+.admin-form-full {
+  grid-column:1 / -1;
+}
+
+.admin-checks-row {
+  display:flex;
+  flex-wrap:wrap;
+  gap:18px;
+  align-items:center;
+  margin:4px 0 16px;
+}
+
+.admin-check-label {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  font-size:13px;
+  font-weight:600;
+  color:var(--white);
+  cursor:pointer;
+}
+
+.admin-check-label input[type="checkbox"] {
+  width:17px;
+  height:17px;
+  accent-color:var(--gold);
+  cursor:pointer;
+}
+
+.admin-thumb-preview {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin-top:6px;
+  padding:10px;
+  border-radius:10px;
+  background:var(--surface-alt);
+  border:1px solid var(--border);
+}
+
+.admin-thumb-preview img {
+  width:96px;
+  height:54px;
+  object-fit:cover;
+  border-radius:6px;
+  background:#000;
+}
+
+.admin-thumb-preview span {
+  font-size:12px;
+  color:var(--muted);
+}
+
+.admin-list {
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+
+.admin-item-row {
+  display:grid;
+  grid-template-columns:120px 1fr auto;
+  gap:16px;
+  align-items:center;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:12px 14px;
+  transition:border-color .2s;
+}
+
+.admin-item-row:hover {
+  border-color:rgba(214,181,109,.45);
+}
+
+.admin-item-row.is-hidden-item {
+  opacity:.72;
+  border-style:dashed;
+}
+
+.admin-item-thumb {
+  width:120px;
+  height:68px;
+  border-radius:8px;
+  object-fit:cover;
+  background:#000;
+}
+
+.admin-item-meta {
+  min-width:0;
+}
+
+.admin-item-title {
+  font-size:14px;
+  font-weight:700;
+  color:var(--white);
+  margin-bottom:5px;
+  line-height:1.35;
+}
+
+.admin-item-sub {
+  font-size:12px;
+  color:var(--muted);
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  align-items:center;
+}
+
+.admin-badge {
+  display:inline-flex;
+  align-items:center;
+  padding:2px 8px;
+  border-radius:6px;
+  font-size:10.5px;
+  font-weight:700;
+  background:var(--surface-alt);
+  color:var(--text-soft);
+  border:1px solid var(--border);
+}
+
+.admin-badge.visible {
+  background:rgba(56,161,105,.15);
+  border-color:rgba(56,161,105,.45);
+  color:#68d391;
+}
+
+.admin-badge.hidden-badge {
+  background:rgba(229,62,62,.12);
+  border-color:rgba(229,62,62,.35);
+  color:#fc8181;
+}
+
+.admin-badge.featured {
+  background:rgba(214,181,109,.15);
+  border-color:rgba(214,181,109,.45);
+  color:var(--gold-light);
+}
+
+.admin-item-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  justify-content:flex-end;
+}
+
+.admin-btn-sm {
+  padding:7px 12px;
+  border-radius:8px;
+  border:1px solid var(--border);
+  background:var(--surface-alt);
+  color:var(--white);
+  font-size:11.5px;
+  font-weight:700;
+  cursor:pointer;
+  transition:all .15s;
+}
+
+.admin-btn-sm:hover {
+  border-color:var(--gold);
+  color:var(--gold-light);
+}
+
+.admin-btn-sm.danger {
+  border-color:rgba(229,62,62,.45);
+  color:#fc8181;
+}
+
+.admin-btn-sm.danger:hover {
+  background:rgba(229,62,62,.16);
+}
+
+.admin-btn-sm.danger-solid {
+  background:#c53030;
+  border-color:#c53030;
+  color:#fff;
+}
+
+@media (max-width:720px) {
+  .admin-form-grid {
+    grid-template-columns:1fr;
+  }
+  .admin-item-row {
+    grid-template-columns:88px 1fr;
+  }
+  .admin-item-thumb {
+    width:88px;
+    height:50px;
+  }
+  .admin-item-actions {
+    grid-column:1 / -1;
+    justify-content:flex-start;
+  }
+}
+
+/* Crisp rectangular buttons ONLY for Pastor Admin controls (keep public buttons unchanged) */
+#admin .gold-button,
+#admin .outline-button,
+#aboutAdminBtn {
+  border-radius:8px;
+  padding:10px 18px;
+  letter-spacing:.4px;
+  font-size:12px;
+}
+
+#admin .gold-button:hover,
+#admin .outline-button:hover,
+#aboutAdminBtn:hover {
+  transform:none;
+}
+
+#admin .admin-tab-btn,
+#admin .admin-btn-sm {
+  border-radius:8px;
+}
+
+.admin-sync-steps {
+  margin:0 0 14px 18px;
+  color:var(--text-soft);
+  font-size:12.5px;
+  line-height:1.7;
+}
+
+.admin-sync-steps code {
+  background:var(--surface-alt);
+  border:1px solid var(--border);
+  padding:1px 6px;
+  border-radius:5px;
+  font-size:11.5px;
+  color:var(--gold-light);
+}
+
+.admin-code-box {
+  background:var(--code-bg);
+  color:var(--code-text);
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:14px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+  font-size:11.5px;
+  line-height:1.55;
+  overflow:auto;
+  max-height:260px;
+  margin-bottom:14px;
+  white-space:pre;
 }
 
 .modal-backdrop {
@@ -1483,6 +3082,26 @@ footer strong {
   letter-spacing:2px;
 }
 
+.footer-admin-link {
+  display:inline-block;
+  margin-top:8px;
+  padding:2px 4px;
+  border-radius:0;
+  background:transparent;
+  border:0;
+  color:var(--muted);
+  font-size:11px;
+  font-weight:600;
+  text-decoration:underline;
+  text-underline-offset:3px;
+  cursor:pointer;
+  transition:color .2s;
+}
+
+.footer-admin-link:hover {
+  color:var(--gold-light);
+}
+
 /* MOBILE NAV */
 
 .bottom-nav { display:none; }
@@ -1521,8 +3140,10 @@ footer strong {
   .brand-name span { font-size:9px; letter-spacing:3px; }
   .header-right { gap:6px; flex-shrink:0; }
   .desktop-nav { display:none; }
-  .theme-toggle span { display:none; }
-  .theme-toggle { padding:8px 10px; }
+  .theme-toggle span,
+  .settings-header-btn span { display:none; }
+  .theme-toggle,
+  .settings-header-btn { padding:8px 10px; }
   .lang-toggle { padding:8px 10px; font-size:10px; }
 
   .hero {
@@ -1532,12 +3153,12 @@ footer strong {
 
   .hero .quote {
     margin-top:16px;
-    font-size:11px;
-    line-height:1.9;
+    font-size:calc(11.5px * var(--text-scale));
+    line-height:1.88;
   }
 
   .eyebrow {
-    font-size:9px;
+    font-size:calc(9px * var(--text-scale));
     letter-spacing:2.5px;
   }
 
@@ -1546,7 +3167,7 @@ footer strong {
     padding-bottom:12px;
   }
 
-  .home-section-heading h2 { font-size:27px; }
+  .home-section-heading h2 { font-size:calc(26px * var(--text-scale)); }
 
   .view-all {
     padding:9px 12px;
@@ -1562,8 +3183,8 @@ footer strong {
 
   .page-content { padding:38px 5% 55px; }
   .page-heading { margin-bottom:28px; }
-  .page-heading h1 { font-size:46px; }
-  .page-heading p { font-size:11px; }
+  .page-heading h1 { font-size:calc(42px * var(--text-scale)); }
+  .page-heading p { font-size:calc(11.5px * var(--text-scale)); }
 
   .search-toolbar { gap:10px; }
   .search,
@@ -1589,8 +3210,8 @@ footer strong {
 
   .card { border-radius:9px; }
   .card-info { padding:10px; }
-  .card-info h3 { font-size:11px; }
-  .card-info p { font-size:9px; }
+  .card-info h3 { font-size:calc(11.5px * var(--text-scale)); }
+  .card-info p { font-size:calc(9.5px * var(--text-scale)); }
   .play {
     padding:9px 10px;
     font-size:9px;
@@ -1647,8 +3268,8 @@ footer strong {
   .history-tools { align-items:center; }
   .clear-button { padding:9px 12px; font-size:9px; }
   .about-panel { padding:25px 20px; }
-  .about-panel h2 { font-size:33px; }
-  .about-panel p { font-size:12px; }
+  .about-panel h2 { font-size:calc(32px * var(--text-scale)); }
+  .about-panel p { font-size:calc(12px * var(--text-scale)); }
 
   footer { padding:30px 5% 35px; }
 
@@ -1770,6 +3391,14 @@ footer strong {
         <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
       </svg>
       <span id="themeToggleLabel">Light Mode</span>
+    </button>
+
+    <button type="button" class="settings-header-btn" id="settingsHeaderBtn" data-view="settings" aria-label="App Settings" title="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9c.36.6.99.98 1.69 1H21a2 2 0 010 4h-.09c-.7.02-1.33.4-1.51 1z"/>
+      </svg>
+      <span data-i18n="navSettings">Settings</span>
     </button>
   </div>
 </header>
@@ -2084,12 +3713,27 @@ footer strong {
         ></iframe>
       </div>
 
+      <div class="watch-audio-panel" id="watchAudioPanel" hidden>
+        <div class="watch-audio-hint" data-i18n="watchAudioHint">
+          🎧 Screen-Off Audio Active — you can lock your phone screen or switch apps while listening.
+        </div>
+        <audio id="sermonAudioElement" class="watch-audio-element" controls playsinline preload="metadata"></audio>
+        <div class="watch-audio-controls-row">
+          <button type="button" class="outline-button" id="audioSeekBackBtn">-15s</button>
+          <button type="button" class="outline-button" id="audioSeekFwdBtn">+15s</button>
+          <button type="button" class="outline-button" id="audioSwitchVideoBtn" data-i18n="watchVideoModeBtn">📺 Video Mode</button>
+        </div>
+      </div>
+
       <div class="watch-info-bar">
         <div>
           <h1 class="watch-title" id="watchPageTitle"></h1>
           <p class="watch-sub" id="watchPageSub" hidden></p>
         </div>
         <div class="watch-actions-bar">
+          <button type="button" class="outline-button watch-audio-btn" id="watchAudioModeBtn" hidden data-i18n="watchAudioOnlyBtn">
+            🎧 Audio Only (Screen-Off)
+          </button>
           <button type="button" class="outline-button watch-watched-btn" id="watchPageWatchedBtn" data-i18n="playerMarkWatchedBtn">
             Mark as Watched
           </button>
@@ -2147,7 +3791,10 @@ footer strong {
       </p>
 
       <div class="settings-actions">
-        <button type="button" class="gold-button" id="aboutThemeBtn">
+        <button type="button" class="gold-button" data-view="settings" data-i18n="openSettingsBtn">
+          ⚙ Themes &amp; Settings
+        </button>
+        <button type="button" class="outline-button" id="aboutThemeBtn">
           Switch to Light Mode
         </button>
         <button type="button" class="outline-button" id="aboutLangBtn">
@@ -2159,11 +3806,557 @@ footer strong {
         <button type="button" class="outline-button" id="aboutIntroBtn" hidden data-i18n="introReplayBtn">
           Watch Intro
         </button>
+        <button type="button" class="outline-button" id="aboutAdminBtn" data-view="admin" data-i18n="pastorAdminBtn">
+          🔒 Pastor Admin
+        </button>
       </div>
     </div>
 
   </div>
 
+</section>
+
+<!-- SETTINGS VIEW -->
+
+<section class="view" id="settings">
+  <div class="page-content">
+    <div class="page-heading">
+      <div class="eyebrow" data-i18n="settingsEyebrow">CUSTOMIZE YOUR EXPERIENCE</div>
+      <h1 data-i18n-html="settingsHeadingHtml">App <span>Settings.</span></h1>
+      <p data-i18n="settingsSubtitle">Choose your preferred color theme, reading text size, listening preferences, and device storage options.</p>
+    </div>
+
+    <div class="settings-grid">
+      <!-- UI THEMES (DARK 15 + WHITE 15 SUB-OPTIONS) -->
+      <div class="settings-card" id="settingsThemesGroupCard">
+        <div class="theme-group-header" style="flex-wrap:wrap;gap:12px;">
+          <div>
+            <h2 class="settings-card-title" data-i18n="settingsThemeTitle" style="margin-bottom:2px;">Themes</h2>
+            <p class="settings-card-desc" data-i18n="settingsThemeDesc" style="margin-bottom:0;">Select Dark or White, then pick from 15 color sub-options.</p>
+          </div>
+          <div class="segmented-control" id="themeCategoryControl" role="group" aria-label="Theme Mode">
+            <button type="button" class="segment-btn active" data-theme-group="dark" data-i18n="themeGroupDark">🌙 Dark (15)</button>
+            <button type="button" class="segment-btn" data-theme-group="white" data-i18n="themeGroupWhite">☀️ White (15)</button>
+          </div>
+        </div>
+
+        <div class="theme-swatch-grid" id="themeSwatchGrid" style="margin-top:16px;"></div>
+      </div>
+
+      <!-- READING TEXT SIZE -->
+      <div class="settings-card">
+        <h2 class="settings-card-title" data-i18n="settingsDisplayTitle">Reading &amp; Text Size</h2>
+        <p class="settings-card-desc" data-i18n="settingsDisplayDesc">Resize titles, quotes, and descriptions across every page of the app.</p>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <div class="settings-row-title" data-i18n="settingsTextSizeTitle">Reading Text Size</div>
+            <div class="settings-row-sub" data-i18n="settingsTextSizeSub">Adjust card titles, quotes, and descriptions for easier reading.</div>
+          </div>
+          <div class="segmented-control" id="textSizeControl" role="group" aria-label="Text Size">
+            <button type="button" class="segment-btn" data-text-size-choice="compact" data-i18n="textSizeCompact">Compact</button>
+            <button type="button" class="segment-btn active" data-text-size-choice="normal" data-i18n="textSizeStandard">Standard</button>
+            <button type="button" class="segment-btn" data-text-size-choice="large" data-i18n="textSizeLarge">Large</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- LANGUAGE & PLAYBACK -->
+      <div class="settings-card">
+        <h2 class="settings-card-title" data-i18n="settingsPlaybackTitle">Language &amp; Playback</h2>
+        <p class="settings-card-desc" data-i18n="settingsPlaybackDesc">Personalize language, sermon audio listening, and watch tracking.</p>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <div class="settings-row-title" data-i18n="settingsLangTitle">App Language</div>
+            <div class="settings-row-sub" data-i18n="settingsLangSub">Switch interface language between English and Telugu.</div>
+          </div>
+          <div class="segmented-control" id="settingsLangControl" role="group" aria-label="App Language">
+            <button type="button" class="segment-btn" data-lang-choice="en">English</button>
+            <button type="button" class="segment-btn" data-lang-choice="te">తెలుగు</button>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <div class="settings-row-title" data-i18n="settingsAudioFirstTitle">Auto-Start Screen-Off Audio</div>
+            <div class="settings-row-sub" data-i18n="settingsAudioFirstSub">Open sermons directly in Audio Mode whenever an MP3/audio link is available.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="settingDefaultAudioFirst">
+            <span class="settings-switch-track"></span>
+          </label>
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <div class="settings-row-title" data-i18n="settingsTrackHistoryTitle">Save Watch History</div>
+            <div class="settings-row-sub" data-i18n="settingsTrackHistorySub">Remember recently opened messages in Continue Watching and History.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="settingTrackHistory" checked>
+            <span class="settings-switch-track"></span>
+          </label>
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <div class="settings-row-title" data-i18n="settingsShowBadgesTitle">Show Watched Badges</div>
+            <div class="settings-row-sub" data-i18n="settingsShowBadgesSub">Display a "✓ Watched" badge on video cards you have opened.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="settingShowWatchedBadges" checked>
+            <span class="settings-switch-track"></span>
+          </label>
+        </div>
+      </div>
+
+      <!-- LIBRARY SYNC & DEVICE DATA -->
+      <div class="settings-card">
+        <h2 class="settings-card-title" data-i18n="settingsDataTitle">Library Sync &amp; Device Data</h2>
+        <p class="settings-card-desc" data-i18n="settingsDataDesc">Fetch newly uploaded messages or manage data stored on this phone or browser.</p>
+
+        <div class="settings-storage-summary" id="settingsStorageSummary"></div>
+
+        <div class="settings-actions">
+          <button type="button" class="gold-button" id="settingsRefreshLibraryBtn" data-i18n="settingsRefreshBtn">↻ Refresh Library Now</button>
+          <button type="button" class="outline-button" id="settingsClearHistoryBtn" data-i18n="clearHistoryBtn">Clear History</button>
+          <button type="button" class="outline-button" id="settingsClearFavoritesBtn" data-i18n="clearFavoritesBtn">Clear Favorites</button>
+          <button type="button" class="outline-button" id="settingsResetPrefsBtn" data-i18n="settingsResetBtn">↺ Reset Display Settings</button>
+        </div>
+
+        <div class="settings-actions" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
+          <button type="button" class="outline-button" id="settingsInstallBtn" hidden data-i18n="installAppBtn">Install App</button>
+          <button type="button" class="outline-button" id="settingsIntroBtn" hidden data-i18n="introReplayBtn">Watch Intro</button>
+          <button type="button" class="outline-button" data-view="admin" data-i18n="pastorAdminBtn">🔒 Pastor Admin</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PASTOR ADMIN VIEW (PASSWORD PROTECTED) -->
+
+<section class="view" id="admin">
+  <div class="page-content">
+    <div class="page-heading">
+      <div class="eyebrow" data-i18n="adminEyebrow">CHURCH LIBRARY CURATION</div>
+      <h1 data-i18n-html="adminHeadingHtml">Pastor <span>Admin.</span></h1>
+      <p data-i18n="adminSubtitle">Manage videos and playlists curated exclusively for church members.</p>
+    </div>
+
+    <!-- LOADING / CHECKING AUTH -->
+    <div class="admin-auth-card" id="adminLoadingCard">
+      <h2 data-i18n="adminCheckingTitle">Verifying Access...</h2>
+      <p class="admin-auth-desc" data-i18n="adminCheckingDesc">Checking Pastor Admin security settings.</p>
+    </div>
+
+    <!-- FIRST-RUN ADMIN PASSWORD SETUP (WHEN ENV SECRET NOT CONFIGURED) -->
+    <div class="admin-auth-card" id="adminSetupCard" hidden>
+      <h2 data-i18n="adminSetupTitle">Create Pastor Password</h2>
+      <p class="admin-auth-desc" data-i18n="adminSetupDesc">
+        Set your Pastor Admin password to lock library editing. Only someone with this password can add, edit, or delete videos and playlists.
+      </p>
+      <div class="admin-error-box" id="adminSetupError" hidden></div>
+      <form id="adminSetupForm">
+        <div class="admin-field">
+          <label for="adminSetupPassword" data-i18n="adminNewPasswordLabel">New Password (minimum 8 characters)</label>
+          <div class="admin-password-wrap">
+            <input type="password" id="adminSetupPassword" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
+            <button type="button" class="admin-toggle-pw" data-target="adminSetupPassword">Show</button>
+          </div>
+        </div>
+        <div class="admin-field">
+          <label for="adminSetupConfirm" data-i18n="adminConfirmPasswordLabel">Confirm Password</label>
+          <div class="admin-password-wrap">
+            <input type="password" id="adminSetupConfirm" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
+            <button type="button" class="admin-toggle-pw" data-target="adminSetupConfirm">Show</button>
+          </div>
+        </div>
+        <button type="submit" class="gold-button" id="adminSetupSubmitBtn" data-i18n="adminSetupSubmitBtn">
+          Save Password &amp; Unlock
+        </button>
+      </form>
+    </div>
+
+    <!-- LOGIN GATE -->
+    <div class="admin-auth-card" id="adminLoginCard" hidden>
+      <h2 data-i18n="adminLoginTitle">Pastor Sign In</h2>
+      <p class="admin-auth-desc" data-i18n="adminLoginDesc">
+        Enter the Pastor Admin password to manage curated videos and playlists for church members.
+      </p>
+      <div class="admin-error-box" id="adminLoginError" hidden></div>
+      <form id="adminLoginForm">
+        <div class="admin-field">
+          <label for="adminLoginPassword" data-i18n="adminPasswordLabel">Admin Password</label>
+          <div class="admin-password-wrap">
+            <input type="password" id="adminLoginPassword" class="admin-input" required autocomplete="current-password">
+            <button type="button" class="admin-toggle-pw" data-target="adminLoginPassword">Show</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+          <button type="submit" class="gold-button" id="adminLoginSubmitBtn" data-i18n="adminLoginBtn">
+            Unlock Admin View
+          </button>
+          <button type="button" class="outline-button" data-view="home" data-i18n="adminBackHomeBtn">
+            Back to Library
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- AUTHENTICATED PASTOR DASHBOARD -->
+    <div id="adminDashboard" hidden>
+      <div class="admin-topbar">
+        <div class="admin-topbar-actions">
+          <button type="button" class="gold-button" id="adminNewItemBtn">+ Add New Video</button>
+          <button type="button" class="outline-button" id="adminRefreshBtn">↻ Sync Library</button>
+          <button type="button" class="outline-button" id="adminSheetSyncToggleBtn" data-i18n="sheetSyncToggleBtn">⇄ Sheet Sync</button>
+          <button type="button" class="outline-button" id="adminChangePwToggleBtn" hidden>🔑 Change Password</button>
+        </div>
+        <div class="admin-topbar-actions">
+          <button type="button" class="outline-button" data-view="home">← View Library</button>
+          <button type="button" class="outline-button" id="adminLogoutBtn">Lock &amp; Sign Out</button>
+        </div>
+      </div>
+
+      <!-- GOOGLE SHEET TWO-WAY SYNC PANEL -->
+      <div class="admin-editor-panel" id="adminSheetSyncPanel" hidden>
+        <div class="admin-editor-header">
+          <h3>Google Sheet Two-Way Sync</h3>
+          <button type="button" class="admin-btn-sm" id="adminCloseSheetSyncBtn">Close</button>
+        </div>
+        <div class="admin-info-box" id="adminSheetSyncStatus">
+          Checking Google Sheet write-sync configuration...
+        </div>
+        <ol class="admin-sync-steps">
+          <li>In your Google Sheet's <strong>Videos</strong> tab, add an optional column named <code>Audio_URL</code> for screen-off MP3/M4A sermon links.</li>
+          <li>Open <strong>Extensions → Apps Script</strong>, go to <strong>Project Settings → Script Properties</strong>, and add <code>SYNC_SECRET</code> (a strong random token).</li>
+          <li>Paste the script below into <code>Code.gs</code>, deploy a new Web App version (Execute as: Me, Access: Anyone), and add <code>SHEETS_SYNC_TOKEN</code> (matching <code>SYNC_SECRET</code>) to your app's environment Secrets.</li>
+        </ol>
+        <pre class="admin-code-box" id="adminAppsScriptSnippet">function jsonResponse(obj, callback) {
+  var text = JSON.stringify(obj);
+  if (callback) {
+    return ContentService.createTextOutput(callback + "(" + text + ")")
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService.createTextOutput(text)
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function sheetRowsToObjects(sheet) {
+  if (!sheet) return [];
+  var values = sheet.getDataRange().getValues();
+  if (values.length &lt; 2) return [];
+  var headers = values[0].map(function(h) { return String(h).trim(); });
+  return values.slice(1).map(function(row) {
+    var obj = {};
+    headers.forEach(function(h, idx) { if (h) obj[h] = row[idx]; });
+    return obj;
+  });
+}
+
+function doGet(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var cb = e &amp;&amp; e.parameter ? e.parameter.callback : "";
+  return jsonResponse({
+    success: true,
+    videos: sheetRowsToObjects(ss.getSheetByName("Videos")),
+    playlists: sheetRowsToObjects(ss.getSheetByName("Playlists"))
+  }, cb);
+}
+
+function upsertRowById(sheet, headers, idValue, item) {
+  var lastCol = Math.max(sheet.getLastColumn(), headers.length);
+  var existingHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function(h) { return String(h).trim(); });
+  headers.forEach(function(h) {
+    if (existingHeaders.indexOf(h) === -1) {
+      existingHeaders.push(h);
+      sheet.getRange(1, existingHeaders.length).setValue(h);
+    }
+  });
+  var values = sheet.getDataRange().getValues();
+  var idCol = existingHeaders.indexOf("ID");
+  var rowValues = existingHeaders.map(function(h) {
+    if (h === "ID") return idValue;
+    return item &amp;&amp; item[h] !== undefined ? item[h] : "";
+  });
+  for (var r = 1; r &lt; values.length; r++) {
+    if (String(values[r][idCol] || "") === String(idValue)) {
+      sheet.getRange(r + 1, 1, 1, rowValues.length).setValues([rowValues]);
+      return "updated";
+    }
+  }
+  sheet.appendRow(rowValues);
+  return "inserted";
+}
+
+function deleteRowById(sheet, idValue) {
+  var values = sheet.getDataRange().getValues();
+  if (!values.length) return false;
+  var headers = values[0].map(function(h) { return String(h).trim(); });
+  var idCol = headers.indexOf("ID");
+  if (idCol === -1) return false;
+  for (var r = values.length - 1; r &gt;= 1; r--) {
+    if (String(values[r][idCol] || "") === String(idValue)) {
+      sheet.deleteRow(r + 1);
+      return true;
+    }
+  }
+  return false;
+}
+
+function doPost(e) {
+  var body = JSON.parse((e &amp;&amp; e.postData &amp;&amp; e.postData.contents) || "{}");
+  var expected = PropertiesService.getScriptProperties().getProperty("SYNC_SECRET") || "";
+  if (!expected || body.token !== expected) {
+    return jsonResponse({ success: false, error: "Unauthorized" });
+  }
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var videoCols = ["ID","Title","YouTube_URL","YouTube_ID","Audio_URL","Category","Preacher","Description","Date_Added","Featured","Visible"];
+  var plCols = ["ID","Title","YouTube_URL","Playlist_ID","Category","Preacher","Description","Thumbnail_URL","First_Video_ID","Date_Added","Featured","Visible"];
+
+  if (body.action === "upsertVideo") {
+    var vSheet = ss.getSheetByName("Videos");
+    upsertRowById(vSheet, videoCols, body.id, body.item);
+    return jsonResponse({ success: true });
+  }
+  if (body.action === "deleteVideo") {
+    deleteRowById(ss.getSheetByName("Videos"), body.id);
+    return jsonResponse({ success: true });
+  }
+  if (body.action === "upsertPlaylist") {
+    var pSheet = ss.getSheetByName("Playlists");
+    upsertRowById(pSheet, plCols, body.id, body.item);
+    return jsonResponse({ success: true });
+  }
+  if (body.action === "deletePlaylist") {
+    deleteRowById(ss.getSheetByName("Playlists"), body.id);
+    return jsonResponse({ success: true });
+  }
+  return jsonResponse({ success: false, error: "Unknown action" });
+}</pre>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="gold-button" id="adminCopyScriptBtn">📋 Copy Apps Script</button>
+        </div>
+      </div>
+
+      <!-- CHANGE PASSWORD PANEL -->
+      <div class="admin-editor-panel" id="adminChangePwPanel" hidden>
+        <div class="admin-editor-header">
+          <h3>Change Pastor Password</h3>
+          <button type="button" class="admin-btn-sm" id="adminClosePwPanelBtn">Close</button>
+        </div>
+        <div class="admin-error-box" id="adminChangePwError" hidden></div>
+        <form id="adminChangePwForm" class="admin-form-grid">
+          <div class="admin-field">
+            <label for="adminCurrentPwInput">Current Password</label>
+            <input type="password" id="adminCurrentPwInput" class="admin-input" required autocomplete="current-password">
+          </div>
+          <div class="admin-field">
+            <label for="adminNewPwInput">New Password (min 8 chars)</label>
+            <input type="password" id="adminNewPwInput" class="admin-input" minlength="8" required autocomplete="new-password">
+          </div>
+          <div class="admin-form-full" style="display:flex;gap:10px;">
+            <button type="submit" class="gold-button">Update Password</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- STATS SUMMARY -->
+      <div class="admin-stats-grid">
+        <div class="admin-stat-card">
+          <div class="admin-stat-value" id="adminStatVideos">0</div>
+          <div class="admin-stat-label">Videos</div>
+        </div>
+        <div class="admin-stat-card">
+          <div class="admin-stat-value" id="adminStatPlaylists">0</div>
+          <div class="admin-stat-label">Playlists</div>
+        </div>
+        <div class="admin-stat-card">
+          <div class="admin-stat-value" id="adminStatHidden">0</div>
+          <div class="admin-stat-label">Hidden from Members</div>
+        </div>
+        <div class="admin-stat-card">
+          <div class="admin-stat-value" id="adminStatFeatured">0</div>
+          <div class="admin-stat-label">Featured</div>
+        </div>
+      </div>
+
+      <!-- SUB-TABS -->
+      <div class="admin-tabs-bar">
+        <div class="admin-tab-group">
+          <button type="button" class="admin-tab-btn active" id="adminTabVideosBtn" data-admin-tab="videos">
+            Videos (<span id="adminTabVideosCount">0</span>)
+          </button>
+          <button type="button" class="admin-tab-btn" id="adminTabPlaylistsBtn" data-admin-tab="playlists">
+            Playlists (<span id="adminTabPlaylistsCount">0</span>)
+          </button>
+        </div>
+      </div>
+
+      <!-- ADD / EDIT VIDEO FORM -->
+      <div class="admin-editor-panel" id="adminVideoEditorPanel" hidden>
+        <div class="admin-editor-header">
+          <h3 id="adminVideoFormTitle">Add New Video</h3>
+          <button type="button" class="admin-btn-sm" id="adminCancelVideoBtn">Cancel</button>
+        </div>
+        <div class="admin-error-box" id="adminVideoFormError" hidden></div>
+        <form id="adminVideoForm" class="admin-form-grid">
+          <input type="hidden" id="adminVideoEditId" value="">
+
+          <div class="admin-field admin-form-full">
+            <label for="adminVideoTitle">Message / Video Title *</label>
+            <input type="text" id="adminVideoTitle" class="admin-input" maxlength="200" required placeholder="e.g., Sunday Morning Word — Faith in the Last Days">
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label for="adminVideoUrl">YouTube Video URL *</label>
+            <input type="url" id="adminVideoUrl" class="admin-input" required placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/...">
+            <div class="admin-thumb-preview" id="adminVideoPreview" hidden>
+              <img id="adminVideoPreviewImg" src="./logo.png" alt="Thumbnail preview">
+              <span id="adminVideoPreviewText">Valid YouTube video detected</span>
+            </div>
+          </div>
+
+          <div class="admin-field">
+            <label for="adminVideoCategory">Category</label>
+            <input type="text" id="adminVideoCategory" class="admin-input" list="adminCategorySuggestions" maxlength="80" placeholder="Sunday Message">
+            <datalist id="adminCategorySuggestions">
+              <option value="Sunday Message">
+              <option value="Special Meeting">
+              <option value="Worship">
+              <option value="Bible Study">
+              <option value="Youth">
+              <option value="Message">
+            </datalist>
+          </div>
+
+          <div class="admin-field">
+            <label for="adminVideoPreacher">Preacher / Speaker</label>
+            <input type="text" id="adminVideoPreacher" class="admin-input" maxlength="100" placeholder="Pas. Joel. P">
+          </div>
+
+          <div class="admin-field">
+            <label for="adminVideoDate">Date (optional)</label>
+            <input type="date" id="adminVideoDate" class="admin-input">
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label for="adminVideoAudioUrl">Screen-Off Sermon Audio MP3 / M4A URL (optional, https://)</label>
+            <input type="url" id="adminVideoAudioUrl" class="admin-input" maxlength="1000" placeholder="https://.../sermon.mp3 (allows screen-locked listening)">
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label for="adminVideoDescription">Notes / Description (optional)</label>
+            <textarea id="adminVideoDescription" class="admin-textarea" maxlength="2000" placeholder="Short summary or scripture reference for church members..."></textarea>
+          </div>
+
+          <div class="admin-form-full admin-checks-row">
+            <label class="admin-check-label">
+              <input type="checkbox" id="adminVideoVisible" checked>
+              <span>Visible to Church Members</span>
+            </label>
+            <label class="admin-check-label">
+              <input type="checkbox" id="adminVideoFeatured">
+              <span>Featured Message</span>
+            </label>
+          </div>
+
+          <div class="admin-form-full" style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button type="submit" class="gold-button" id="adminVideoSaveBtn">Save Video</button>
+            <button type="button" class="outline-button" id="adminVideoCancelBtn2">Cancel</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- ADD / EDIT PLAYLIST FORM -->
+      <div class="admin-editor-panel" id="adminPlaylistEditorPanel" hidden>
+        <div class="admin-editor-header">
+          <h3 id="adminPlaylistFormTitle">Add New Playlist</h3>
+          <button type="button" class="admin-btn-sm" id="adminCancelPlaylistBtn">Cancel</button>
+        </div>
+        <div class="admin-error-box" id="adminPlaylistFormError" hidden></div>
+        <form id="adminPlaylistForm" class="admin-form-grid">
+          <input type="hidden" id="adminPlaylistEditId" value="">
+
+          <div class="admin-field admin-form-full">
+            <label for="adminPlaylistTitle">Playlist / Series Title *</label>
+            <input type="text" id="adminPlaylistTitle" class="admin-input" maxlength="200" required placeholder="e.g., Seven Church Ages Series">
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label for="adminPlaylistUrl">YouTube Playlist URL *</label>
+            <input type="url" id="adminPlaylistUrl" class="admin-input" required placeholder="https://www.youtube.com/playlist?list=...">
+          </div>
+
+          <div class="admin-field">
+            <label for="adminPlaylistCategory">Category</label>
+            <input type="text" id="adminPlaylistCategory" class="admin-input" list="adminCategorySuggestions" maxlength="80" placeholder="Series">
+          </div>
+
+          <div class="admin-field">
+            <label for="adminPlaylistPreacher">Preacher / Speaker</label>
+            <input type="text" id="adminPlaylistPreacher" class="admin-input" maxlength="100" placeholder="Pas. Joel. P">
+          </div>
+
+          <div class="admin-field">
+            <label for="adminPlaylistDate">Date (optional)</label>
+            <input type="date" id="adminPlaylistDate" class="admin-input">
+          </div>
+
+          <div class="admin-field">
+            <label for="adminPlaylistFirstVideo">Sample Video URL or ID (for thumbnail)</label>
+            <input type="text" id="adminPlaylistFirstVideo" class="admin-input" maxlength="300" placeholder="https://youtu.be/... or 11-char ID">
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label for="adminPlaylistThumb">Custom Thumbnail URL (optional, https://)</label>
+            <input type="url" id="adminPlaylistThumb" class="admin-input" maxlength="500" placeholder="https://...">
+            <div class="admin-thumb-preview" id="adminPlaylistPreview" hidden>
+              <img id="adminPlaylistPreviewImg" src="./logo.png" alt="Playlist thumbnail preview">
+              <span id="adminPlaylistPreviewText">Playlist thumbnail preview</span>
+            </div>
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label for="adminPlaylistDescription">Description (optional)</label>
+            <textarea id="adminPlaylistDescription" class="admin-textarea" maxlength="2000" placeholder="Describe this teaching or worship series..."></textarea>
+          </div>
+
+          <div class="admin-form-full admin-checks-row">
+            <label class="admin-check-label">
+              <input type="checkbox" id="adminPlaylistVisible" checked>
+              <span>Visible to Church Members</span>
+            </label>
+            <label class="admin-check-label">
+              <input type="checkbox" id="adminPlaylistFeatured">
+              <span>Featured Playlist</span>
+            </label>
+          </div>
+
+          <div class="admin-form-full" style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button type="submit" class="gold-button" id="adminPlaylistSaveBtn">Save Playlist</button>
+            <button type="button" class="outline-button" id="adminPlaylistCancelBtn2">Cancel</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- SEARCH & STATUS FILTER -->
+      <div class="admin-toolbar">
+        <input type="search" id="adminSearchInput" class="admin-input admin-search-input" placeholder="Search library entries by title, category, or preacher...">
+        <select id="adminStatusFilter" class="admin-select" style="width:auto;min-width:160px;">
+          <option value="all">All Statuses</option>
+          <option value="visible">Visible Only</option>
+          <option value="hidden">Hidden Only</option>
+          <option value="featured">Featured Only</option>
+        </select>
+      </div>
+
+      <!-- LIBRARY ITEMS LIST -->
+      <div class="admin-list" id="adminItemsList"></div>
+    </div>
+  </div>
 </section>
 
 </main>
@@ -2176,6 +4369,8 @@ footer strong {
   <span data-i18n="locationText">Visakhapatnam</span>
   <br>
   <span data-i18n="footerCopy">© 2026 Shalom Tabernacle. All rights reserved.</span>
+  <br>
+  <button type="button" class="footer-admin-link" data-view="admin" data-i18n="pastorAdminFooter">🔒 Pastor Admin</button>
 </footer>
 
 <!-- MOBILE NAV -->
@@ -2304,6 +4499,7 @@ footer strong {
     </div>
   </div>
   <div class="mini-player-actions">
+    <button type="button" class="mini-player-btn mini-player-play-btn" id="miniPlayerPlayBtn" hidden aria-label="Play or pause sermon audio" title="Play / Pause">⏸</button>
     <button type="button" class="mini-player-btn" id="miniPlayerExpandBtn" aria-label="Expand player" title="Expand">⤢</button>
     <button type="button" class="mini-player-btn mini-player-close" id="miniPlayerCloseBtn" aria-label="Close player" title="Close">×</button>
   </div>
@@ -2314,7 +4510,7 @@ footer strong {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- PUBLIC LIBRARY CONNECTION -->
-<script src="./app.js?v=19"></script>
+<script src="./app.js?v=26"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 
@@ -2330,7 +4526,9 @@ function showView(viewName) {
     "watch",
     "favorites",
     "history",
-    "about"
+    "about",
+    "settings",
+    "admin"
   ];
 
   if (!validViews.includes(viewName)) {
@@ -2349,6 +4547,7 @@ function showView(viewName) {
 
     const isNavigation =
       button.classList.contains("nav-link") ||
+      button.classList.contains("settings-header-btn") ||
       button.closest(".bottom-nav");
 
     button.classList.toggle(
