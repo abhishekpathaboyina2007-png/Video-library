@@ -977,6 +977,19 @@ function collectPlaylistItemsFromContainer(items, outVideos, seenIds) {
         seenIds.add(parsed.videoId);
         outVideos.push(parsed);
       }
+    } else if (item.playlistPanelVideoRenderer) {
+      const pvr = item.playlistPanelVideoRenderer;
+      const videoId = String(pvr.videoId || "").trim();
+      if (/^[A-Za-z0-9_-]{11}$/.test(videoId) && !seenIds.has(videoId)) {
+        seenIds.add(videoId);
+        outVideos.push({
+          videoId,
+          title: pvr.title?.runs?.map((r) => r.text).join("") || pvr.title?.simpleText || "Shalom Tabernacle Video",
+          duration: pvr.lengthText?.simpleText || "",
+          channel: pvr.shortBylineText?.runs?.map((r) => r.text).join("") || "",
+          thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+        });
+      }
     } else if (item.playlistVideoListRenderer?.contents) {
       const nested = collectPlaylistItemsFromContainer(
         item.playlistVideoListRenderer.contents,
@@ -1183,6 +1196,68 @@ async function fetchYouTubePlaylistVideosOnce(listId) {
   }
 
   if (!videos.length) {
+    try {
+      const controller2 = new AbortController();
+      const timer2 = setTimeout(() => controller2.abort(), 8000);
+      const watchRes = await fetch(
+        `https://www.youtube.com/watch?list=${encodeURIComponent(listId)}`,
+        {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+            "Accept-Language": "en-US,en;q=0.9",
+            Cookie: "CONSENT=YES+cb; SOCS=CAI"
+          },
+          signal: controller2.signal
+        }
+      );
+      clearTimeout(timer2);
+      if (watchRes.ok) {
+        fetchSucceeded = true;
+        const watchHtml = await watchRes.text();
+        const watchData = extractBalancedJsonAfterMarker(watchHtml, [
+          "var ytInitialData =",
+          'window["ytInitialData"] =',
+          "ytInitialData ="
+        ]);
+        if (watchData && !videos.length) {
+          if (!title) {
+            title = watchData?.metadata?.playlistMetadataRenderer?.title || "";
+          }
+          const watchSections =
+            watchData?.contents?.twoColumnWatchNextResults?.playlist?.playlist?.contents ||
+            watchData?.contents?.twoColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents ||
+            [];
+          for (const sec of watchSections) {
+            const secItems =
+              sec?.itemSectionRenderer?.contents ||
+              sec?.playlistPanelRenderer?.contents ||
+              [];
+            collectPlaylistItemsFromContainer(secItems, videos, seenIds);
+          }
+        }
+        if (!videos.length) {
+          const rawVids = [...new Set([...watchHtml.matchAll(/"videoId":"([A-Za-z0-9_-]{11})"/g)].map((m) => m[1]))];
+          for (const vId of rawVids) {
+            if (!seenIds.has(vId)) {
+              seenIds.add(vId);
+              videos.push({
+                videoId: vId,
+                title: "Shalom Tabernacle Video",
+                duration: "",
+                channel: "",
+                thumbnail: `https://i.ytimg.com/vi/${vId}/hqdefault.jpg`
+              });
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Watch playlist fallback error:", listId, err?.message || err);
+    }
+  }
+
+  if (!videos.length) {
     const rssVideos = await fetchPlaylistRssFallback(listId);
     for (const rv of rssVideos) {
       if (!seenIds.has(rv.videoId)) {
@@ -1257,19 +1332,23 @@ async function fetchYouTubePlaylistVideos(listId, forceRefresh = false) {
 
     const enrichedVideos = videos.map((v, idx) => {
       const libMatch = libByVideoId.get(v.videoId);
+      const title = (v.title === "Shalom Tabernacle Video" || !v.title) && libMatch?.Title
+        ? String(libMatch.Title).trim()
+        : v.title;
+      const preacher = libMatch?.Preacher ? String(libMatch.Preacher).trim() : (v.channel || "");
       const audioUrl = libMatch
         ? safeHttpsAudioUrl(libMatch.Audio_URL || libMatch.AudioUrl || libMatch.MP3_URL || "") || ""
         : "";
       return {
         index: idx,
         videoId: v.videoId,
-        title: v.title,
+        title,
         duration: v.duration || "",
-        channel: v.channel || "",
-        preacher: libMatch?.Preacher ? String(libMatch.Preacher).trim() : "",
+        channel: preacher,
+        preacher,
         category: libMatch?.Category ? String(libMatch.Category).trim() : "",
         audioUrl,
-        thumbnail: v.thumbnail,
+        thumbnail: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
         url: `https://www.youtube.com/watch?v=${encodeURIComponent(v.videoId)}&list=${encodeURIComponent(listId)}`
       };
     });
