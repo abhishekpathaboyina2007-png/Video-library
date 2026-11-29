@@ -191,7 +191,6 @@
     <div class="topbar">
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" id="tabVideosBtn">Videos</button>
-        <button type="button" class="secondary" id="tabPlaylistsBtn">Playlists</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" class="secondary" id="refreshBtn">↻ Sync Library</button>
@@ -232,47 +231,6 @@
       </form>
 
       <div id="videoList" style="margin-top:24px;"></div>
-    </section>
-
-    <!-- PLAYLIST SECTION -->
-    <section class="panel hidden" id="playlistSection">
-      <h2 id="playlistFormHeading">Add New Playlist</h2>
-      <form id="playlistForm">
-        <input type="hidden" id="playlistEditId" value="">
-        <label for="playlistTitle">Playlist Title *</label>
-        <input id="playlistTitle" maxlength="200" required>
-
-        <label for="playlistUrl">YouTube Playlist URL *</label>
-        <input id="playlistUrl" type="url" required placeholder="https://www.youtube.com/playlist?list=...">
-
-        <label for="playlistCategory">Category</label>
-        <input id="playlistCategory" maxlength="80" placeholder="Series">
-
-        <label for="playlistPreacher">Preacher / Speaker</label>
-        <input id="playlistPreacher" maxlength="100" placeholder="Pas. Joel. P">
-
-        <label for="playlistDate">Date (optional)</label>
-        <input id="playlistDate" type="date">
-
-        <label for="playlistFirstVideo">Sample Video URL or ID</label>
-        <input id="playlistFirstVideo" maxlength="300" placeholder="https://youtu.be/...">
-
-        <label for="playlistThumbnail">Thumbnail URL (optional, https://)</label>
-        <input id="playlistThumbnail" type="url" maxlength="500">
-
-        <label for="playlistDescription">Description</label>
-        <textarea id="playlistDescription" maxlength="2000"></textarea>
-
-        <div class="checks">
-          <label><input type="checkbox" id="playlistVisible" checked> Visible to Church Members</label>
-          <label><input type="checkbox" id="playlistFeatured"> Featured</label>
-        </div>
-
-        <button type="submit" id="playlistSubmitBtn">Save Playlist</button>
-        <button type="button" class="secondary hidden" id="playlistCancelBtn">Cancel Edit</button>
-      </form>
-
-      <div id="playlistList" style="margin-top:24px;"></div>
     </section>
   </section>
 </div>

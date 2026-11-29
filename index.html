@@ -3920,7 +3920,6 @@ footer strong {
     <nav class="desktop-nav" aria-label="Main navigation">
       <button class="nav-link active" data-view="home" data-i18n="navHome">Home</button>
       <button class="nav-link" data-view="videos" data-i18n="navVideos">Videos</button>
-      <button class="nav-link" data-view="playlists" data-i18n="navPlaylists">Playlists</button>
       <button class="nav-link" data-view="favorites" data-i18n="navFavorites">Favorites</button>
       <button class="nav-link" data-view="history" data-i18n="navHistory">History</button>
       <button class="nav-link" data-view="about" data-i18n="navAbout">About</button>
@@ -4046,26 +4045,6 @@ footer strong {
     <p class="row-hint" data-i18n="swipeVideosHint">← Swipe to explore more videos →</p>
   </div>
 
-  <!-- FEATURED PLAYLISTS -->
-  <div class="home-content">
-    <div class="home-section-heading">
-      <div>
-        <div class="eyebrow" data-i18n="playlistsEyebrow">EXPLORE OUR COLLECTIONS</div>
-        <h2 data-i18n="playlistsTitle">Featured Playlists</h2>
-      </div>
-
-      <button class="view-all" type="button" onclick="showView('playlists')" data-i18n="viewAllBtn">
-        VIEW ALL →
-      </button>
-    </div>
-
-    <div class="horizontal-row" id="homePlaylistRow">
-      <p class="empty" data-i18n="loadingPlaylists">Loading playlists...</p>
-    </div>
-
-    <p class="row-hint" data-i18n="swipePlaylistsHint">← Swipe to explore more playlists →</p>
-  </div>
-
 </section>
 
 <!-- VIDEOS -->
@@ -4120,110 +4099,7 @@ footer strong {
 
 </section>
 
-<!-- PLAYLISTS -->
 
-<section class="view" id="playlists">
-
-  <div class="page-content">
-
-    <div class="page-heading">
-      <div class="eyebrow" data-i18n="playlistsEyebrow">EXPLORE OUR COLLECTIONS</div>
-      <h1 data-i18n-html="playlistsHeadingHtml">Featured <span>Playlists.</span></h1>
-      <p data-i18n="playlistsSubtitle">Find collections of messages and worship videos.</p>
-    </div>
-
-    <div class="search-toolbar">
-      <input
-        class="search"
-        id="playlistSearch"
-        type="search"
-        placeholder="Search playlists by title, preacher, description or category..."
-        data-i18n-placeholder="searchPlaylistsPlaceholder"
-        aria-label="Search playlists"
-        data-i18n-aria="searchPlaylistsAria"
-        oninput="filterPlaylists()"
-      >
-
-      <select class="sort-select" id="playlistSort" aria-label="Sort playlists" data-i18n-aria="sortPlaylistsAria" onchange="filterPlaylists()">
-        <option value="default" data-i18n="sortDefault">Sort: Default Order</option>
-        <option value="newest" data-i18n="sortNewest">Sort: Newest First</option>
-        <option value="oldest" data-i18n="sortOldest">Sort: Oldest First</option>
-        <option value="title" data-i18n="sortTitle">Sort: Title (A–Z)</option>
-      </select>
-    </div>
-
-    <div class="filters" id="playlistFilters" hidden></div>
-
-    <div class="grid" id="playlistGrid"></div>
-
-    <div class="load-more-wrap" id="loadMorePlaylistsWrap" hidden>
-      <button type="button" class="outline-button" id="loadMorePlaylistsBtn" data-i18n="loadMorePlaylistsDefault">
-        Load More Playlists
-      </button>
-    </div>
-
-    <p class="empty" id="noPlaylists" data-i18n="noPlaylistsYet">
-      Playlists will appear here once added.
-    </p>
-
-  </div>
-
-</section>
-
-<!-- PLAYLIST DETAIL (ALL VIDEOS IN PLAYLIST) -->
-
-<section class="view" id="playlistDetail">
-
-  <div class="page-content">
-
-    <button type="button" class="watch-back-btn" id="playlistDetailBackBtn" aria-label="Go Back">
-      <span data-i18n="watchBack">← Back</span>
-    </button>
-
-    <div class="playlist-detail-hero">
-      <div class="playlist-detail-cover-wrap">
-        <img id="playlistDetailCover" class="playlist-detail-cover" src="./logo.png" alt="Playlist cover">
-      </div>
-      <div class="playlist-detail-info">
-        <div class="eyebrow" data-i18n="playlistDetailEyebrow">PLAYLIST COLLECTION</div>
-        <h1 class="playlist-detail-title" id="playlistDetailTitle"></h1>
-        <p class="playlist-detail-meta" id="playlistDetailMeta"></p>
-        <p class="playlist-detail-desc" id="playlistDetailDesc" hidden></p>
-        <div class="playlist-detail-actions">
-          <button type="button" class="gold-button" id="playlistPlayAllBtn" data-i18n="playlistPlayAllBtn">
-            ▶ Play All
-          </button>
-          <button type="button" class="outline-button" id="playlistDetailFavBtn">
-            ♡ Save Playlist
-          </button>
-          <a class="outline-button" id="playlistDetailYoutubeLink" href="https://www.youtube.com" target="_blank" rel="noopener" data-i18n="playerOpenYoutubeBtn">
-            Open on YouTube ↗
-          </a>
-        </div>
-      </div>
-    </div>
-
-    <div class="playlist-videos-header">
-      <h2 class="playlist-videos-heading" data-i18n="playlistVideosHeading">Videos in This Playlist</h2>
-      <div class="playlist-filter-wrap" id="playlistVideoFilterWrap" hidden>
-        <input
-          type="search"
-          id="playlistVideoFilterInput"
-          class="playlist-filter-input"
-          placeholder="Filter videos in this playlist..."
-          data-i18n-placeholder="playlistSearchPlaceholder"
-          aria-label="Filter videos in this playlist"
-        >
-      </div>
-    </div>
-
-    <div class="playlist-notice-banner" id="playlistDetailNotice" hidden></div>
-
-    <div id="playlistVideosContainer"></div>
-
-  </div>
-
-</section>
 
 <!-- FAVORITES -->
 
@@ -4345,20 +4221,7 @@ footer strong {
       </div>
     </div>
 
-    <div class="watch-playlist-queue" id="watchPlaylistQueueSection" hidden>
-      <div class="watch-queue-header">
-        <div>
-          <h2 class="watch-queue-title" id="watchQueueTitle">Playlist Queue</h2>
-          <p class="watch-queue-sub" id="watchQueueSub"></p>
-        </div>
-        <div class="watch-queue-controls">
-          <button type="button" class="outline-button" id="watchPlaylistPrevBtn" data-i18n="playlistPrevBtn">‹ Prev</button>
-          <button type="button" class="outline-button" id="watchPlaylistNextBtn" data-i18n="playlistNextBtn">Next ›</button>
-          <button type="button" class="outline-button" id="watchPlaylistOpenDetailBtn" data-i18n="playlistViewAllBtn">All Videos</button>
-        </div>
-      </div>
-      <div class="watch-queue-scroll" id="watchPlaylistQueueList"></div>
-    </div>
+
 
     <div class="watch-related-section">
       <div class="page-heading" style="margin-bottom:20px;">
@@ -4834,10 +4697,7 @@ function doPost(e) {
           <div class="admin-stat-value" id="adminStatVideos">0</div>
           <div class="admin-stat-label">Videos</div>
         </div>
-        <div class="admin-stat-card">
-          <div class="admin-stat-value" id="adminStatPlaylists">0</div>
-          <div class="admin-stat-label">Playlists</div>
-        </div>
+
         <div class="admin-stat-card">
           <div class="admin-stat-value" id="adminStatHidden">0</div>
           <div class="admin-stat-label">Hidden from Members</div>
@@ -4853,9 +4713,6 @@ function doPost(e) {
         <div class="admin-tab-group">
           <button type="button" class="admin-tab-btn active" id="adminTabVideosBtn" data-admin-tab="videos">
             Videos (<span id="adminTabVideosCount">0</span>)
-          </button>
-          <button type="button" class="admin-tab-btn" id="adminTabPlaylistsBtn" data-admin-tab="playlists">
-            Playlists (<span id="adminTabPlaylistsCount">0</span>)
           </button>
         </div>
       </div>
@@ -5052,10 +4909,7 @@ function doPost(e) {
     <span data-i18n="navVideos">Videos</span>
   </button>
 
-  <button data-view="playlists">
-    <span class="nav-icon">▤</span>
-    <span data-i18n="navPlaylists">Playlists</span>
-  </button>
+
 
   <button data-view="favorites">
     <span class="nav-icon">♥</span>

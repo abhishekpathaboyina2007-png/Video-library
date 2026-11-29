@@ -1,25 +1,16 @@
 let adminToken = null;
-let cachedAdminLibrary = { videos: [], playlists: [] };
+let cachedAdminLibrary = { videos: [] };
 
 const setupPanel = document.getElementById("setupPanel");
 const loginPanel = document.getElementById("loginPanel");
 const dashboard = document.getElementById("dashboard");
 const statusText = document.getElementById("status");
 const videoSection = document.getElementById("videoSection");
-const playlistSection = document.getElementById("playlistSection");
 
 function setPanel(mode) {
   setupPanel.classList.toggle("hidden", mode !== "setup");
   loginPanel.classList.toggle("hidden", mode !== "login");
   dashboard.classList.toggle("hidden", mode !== "dashboard");
-}
-
-function showTab(tab) {
-  const isVideos = tab === "videos";
-  videoSection.classList.toggle("hidden", !isVideos);
-  playlistSection.classList.toggle("hidden", isVideos);
-  document.getElementById("tabVideosBtn").classList.toggle("secondary", !isVideos);
-  document.getElementById("tabPlaylistsBtn").classList.toggle("secondary", isVideos);
 }
 
 async function apiRequest(path, options = {}) {
@@ -71,8 +62,7 @@ function createActionRow(item, type) {
   editBtn.className = "secondary";
   editBtn.textContent = "Edit";
   editBtn.addEventListener("click", () => {
-    if (type === "video") startVideoEdit(item);
-    else startPlaylistEdit(item);
+    startVideoEdit(item);
   });
 
   const toggleBtn = document.createElement("button");
@@ -80,9 +70,7 @@ function createActionRow(item, type) {
   toggleBtn.className = "secondary";
   toggleBtn.textContent = item.Visible === false ? "Show" : "Hide";
   toggleBtn.addEventListener("click", async () => {
-    const endpoint = type === "video"
-      ? `./api/admin/videos/${encodeURIComponent(item.ID)}`
-      : `./api/admin/playlists/${encodeURIComponent(item.ID)}`;
+    const endpoint = `./api/admin/videos/${encodeURIComponent(item.ID)}`;
     const { ok, data } = await apiRequest(endpoint, {
       method: "PUT",
       body: JSON.stringify({ Visible: item.Visible === false })
@@ -101,9 +89,7 @@ function createActionRow(item, type) {
       deleteBtn.textContent = "Confirm Delete";
       return;
     }
-    const endpoint = type === "video"
-      ? `./api/admin/videos/${encodeURIComponent(item.ID)}`
-      : `./api/admin/playlists/${encodeURIComponent(item.ID)}`;
+    const endpoint = `./api/admin/videos/${encodeURIComponent(item.ID)}`;
     const { ok, data } = await apiRequest(endpoint, { method: "DELETE" });
     statusText.textContent = ok ? "Deleted successfully." : (data.message || "Delete failed.");
     if (ok) await loadAdminItems();
@@ -120,15 +106,10 @@ function createActionRow(item, type) {
 
 function renderLists() {
   const videoList = document.getElementById("videoList");
-  const playlistList = document.getElementById("playlistList");
   videoList.innerHTML = "";
-  playlistList.innerHTML = "";
 
   cachedAdminLibrary.videos.forEach(video => {
     videoList.appendChild(createActionRow(video, "video"));
-  });
-  cachedAdminLibrary.playlists.forEach(playlist => {
-    playlistList.appendChild(createActionRow(playlist, "playlist"));
   });
 }
 
@@ -136,8 +117,7 @@ async function loadAdminItems(forceRefresh = false) {
   const { ok, data } = await apiRequest(forceRefresh ? "./api/admin/library?refresh=1" : "./api/admin/library");
   if (!ok || !data.success) return;
   cachedAdminLibrary = {
-    videos: Array.isArray(data.videos) ? data.videos : [],
-    playlists: Array.isArray(data.playlists) ? data.playlists : []
+    videos: Array.isArray(data.videos) ? data.videos : []
   };
   renderLists();
 }
@@ -165,34 +145,6 @@ function resetVideoForm() {
   document.getElementById("videoFeatured").checked = false;
   document.getElementById("videoFormHeading").textContent = "Add New Video";
   document.getElementById("videoCancelBtn").classList.add("hidden");
-}
-
-function startPlaylistEdit(playlist) {
-  document.getElementById("playlistEditId").value = playlist.ID || "";
-  document.getElementById("playlistTitle").value = playlist.Title || "";
-  document.getElementById("playlistUrl").value = playlist.YouTube_URL || "";
-  document.getElementById("playlistCategory").value = playlist.Category || "";
-  const preacherEl = document.getElementById("playlistPreacher");
-  if (preacherEl) preacherEl.value = playlist.Preacher || "";
-  const dateEl = document.getElementById("playlistDate");
-  if (dateEl) dateEl.value = (playlist.Date_Added || playlist.Date || "").slice(0, 10);
-  document.getElementById("playlistFirstVideo").value = playlist.First_Video_ID || "";
-  document.getElementById("playlistThumbnail").value = playlist.Thumbnail_URL || "";
-  document.getElementById("playlistDescription").value = playlist.Description || "";
-  document.getElementById("playlistVisible").checked = playlist.Visible !== false;
-  document.getElementById("playlistFeatured").checked = Boolean(playlist.Featured);
-  document.getElementById("playlistFormHeading").textContent = "Edit Playlist";
-  document.getElementById("playlistCancelBtn").classList.remove("hidden");
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-function resetPlaylistForm() {
-  document.getElementById("playlistForm").reset();
-  document.getElementById("playlistEditId").value = "";
-  document.getElementById("playlistVisible").checked = true;
-  document.getElementById("playlistFeatured").checked = false;
-  document.getElementById("playlistFormHeading").textContent = "Add New Playlist";
-  document.getElementById("playlistCancelBtn").classList.add("hidden");
 }
 
 async function initAdminPage() {
@@ -281,40 +233,8 @@ document.getElementById("videoForm").addEventListener("submit", async event => {
   }
 });
 
-document.getElementById("playlistForm").addEventListener("submit", async event => {
-  event.preventDefault();
-  const editId = document.getElementById("playlistEditId").value.trim();
-  const payload = {
-    Title: document.getElementById("playlistTitle").value.trim(),
-    YouTube_URL: document.getElementById("playlistUrl").value.trim(),
-    Category: document.getElementById("playlistCategory").value.trim(),
-    Preacher: document.getElementById("playlistPreacher")?.value.trim() || "",
-    Date_Added: document.getElementById("playlistDate")?.value.trim() || "",
-    First_Video_ID: document.getElementById("playlistFirstVideo").value.trim(),
-    Thumbnail_URL: document.getElementById("playlistThumbnail").value.trim(),
-    Description: document.getElementById("playlistDescription").value.trim(),
-    Visible: document.getElementById("playlistVisible").checked,
-    Featured: document.getElementById("playlistFeatured").checked
-  };
-  const endpoint = editId ? `./api/admin/playlists/${encodeURIComponent(editId)}` : "./api/admin/playlists";
-  const { ok, data } = await apiRequest(endpoint, {
-    method: editId ? "PUT" : "POST",
-    body: JSON.stringify(payload)
-  });
-  if (ok && data.success) {
-    const syncNote = data.sheetSync?.synced ? " & synced to Google Sheet!" : "";
-    statusText.textContent = (editId ? "Playlist updated!" : "Playlist added!") + syncNote;
-    resetPlaylistForm();
-    await loadAdminItems();
-  } else {
-    statusText.textContent = data.message || "Could not save playlist.";
-  }
-});
-
-document.getElementById("tabVideosBtn").addEventListener("click", () => showTab("videos"));
-document.getElementById("tabPlaylistsBtn").addEventListener("click", () => showTab("playlists"));
+document.getElementById("tabVideosBtn").addEventListener("click", () => {});
 document.getElementById("videoCancelBtn").addEventListener("click", resetVideoForm);
-document.getElementById("playlistCancelBtn").addEventListener("click", resetPlaylistForm);
 document.getElementById("refreshBtn").addEventListener("click", () => loadAdminItems(true));
 document.getElementById("logoutButton").addEventListener("click", async () => {
   if (adminToken) {
