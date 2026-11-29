@@ -64,6 +64,90 @@
         if (savedLang === "te") {
           document.documentElement.setAttribute("lang", "te");
         }
+        var enFontCss = {
+          "default": "'Cormorant Garamond'",
+          "jakarta": "'Plus Jakarta Sans'",
+          "outfit": "'Outfit'",
+          "dmsans": "'DM Sans'",
+          "poppins": "'Poppins'",
+          "lora": "'Lora'",
+          "playfair": "'Playfair Display'",
+          "merriweather": "'Merriweather'",
+          "sourceserif": "'Source Serif 4'",
+          "crimsonpro": "'Crimson Pro'"
+        };
+        var enBodyCss = {
+          "default": "'Manrope'",
+          "jakarta": "'Plus Jakarta Sans'",
+          "outfit": "'Outfit'",
+          "dmsans": "'DM Sans'",
+          "poppins": "'Poppins'",
+          "lora": "'Lora'",
+          "playfair": "'Manrope'",
+          "merriweather": "'Merriweather'",
+          "sourceserif": "'Source Serif 4'",
+          "crimsonpro": "'Crimson Pro'"
+        };
+        var teFontCss = {
+          "default": "'Noto Serif Telugu'",
+          "notosans": "'Noto Sans Telugu'",
+          "notoserif": "'Noto Serif Telugu'",
+          "anek": "'Anek Telugu'",
+          "tiro": "'Tiro Telugu'",
+          "mandali": "'Mandali'",
+          "ramabhadra": "'Ramabhadra'",
+          "ntr": "'NTR'",
+          "mallanna": "'Mallanna'",
+          "tenali": "'Tenali Ramakrishna'"
+        };
+        var teBodyCss = {
+          "default": "'Noto Sans Telugu'",
+          "notosans": "'Noto Sans Telugu'",
+          "notoserif": "'Noto Serif Telugu'",
+          "anek": "'Anek Telugu'",
+          "tiro": "'Tiro Telugu'",
+          "mandali": "'Mandali'",
+          "ramabhadra": "'Noto Sans Telugu'",
+          "ntr": "'NTR'",
+          "mallanna": "'Mallanna'",
+          "tenali": "'Tenali Ramakrishna'"
+        };
+        var gfQueries = {
+          "jakarta": "Plus+Jakarta+Sans:wght@400;500;600;700;800",
+          "outfit": "Outfit:wght@400;500;600;700;800",
+          "dmsans": "DM+Sans:wght@400;500;600;700",
+          "poppins": "Poppins:wght@400;500;600;700",
+          "lora": "Lora:wght@400;500;600;700",
+          "playfair": "Playfair+Display:wght@500;600;700",
+          "merriweather": "Merriweather:wght@400;700",
+          "sourceserif": "Source+Serif+4:wght@400;600;700",
+          "crimsonpro": "Crimson+Pro:wght@400;600;700",
+          "anek": "Anek+Telugu:wght@400;500;600;700",
+          "tiro": "Tiro+Telugu",
+          "mandali": "Mandali",
+          "ramabhadra": "Ramabhadra",
+          "ntr": "NTR",
+          "mallanna": "Mallanna",
+          "tenali": "Tenali+Ramakrishna"
+        };
+        var savedEnFont = localStorage.getItem("shalomEnglishFont") || "default";
+        var savedTeFont = localStorage.getItem("shalomTeluguFont") || "default";
+        if (!enFontCss[savedEnFont]) savedEnFont = "default";
+        if (!teFontCss[savedTeFont]) savedTeFont = "default";
+        if (savedEnFont !== "default" || savedTeFont !== "default") {
+          var families = [];
+          if (gfQueries[savedEnFont]) families.push("family=" + gfQueries[savedEnFont]);
+          if (gfQueries[savedTeFont]) families.push("family=" + gfQueries[savedTeFont]);
+          if (families.length) {
+            var fontLink = document.createElement("link");
+            fontLink.id = "dynamicFontStylesheet";
+            fontLink.rel = "stylesheet";
+            fontLink.href = "https://fonts.googleapis.com/css2?" + families.join("&") + "&display=swap";
+            document.head.appendChild(fontLink);
+          }
+          document.documentElement.style.setProperty("--heading", enFontCss[savedEnFont] + "," + teFontCss[savedTeFont] + ",Georgia,serif");
+          document.documentElement.style.setProperty("--body", enBodyCss[savedEnFont] + "," + teBodyCss[savedTeFont] + ",Arial,sans-serif");
+        }
       } catch (e) {}
     })();
   </script>
@@ -2152,6 +2236,80 @@ header {
   line-height:1.5;
 }
 
+.settings-option-trigger {
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  background:transparent;
+  border:0;
+  padding:0;
+  color:inherit;
+  text-align:left;
+  min-height:44px;
+}
+
+.settings-option-trigger:focus-visible {
+  outline:2px solid var(--gold);
+  outline-offset:4px;
+  border-radius:10px;
+}
+
+.settings-option-summary {
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  padding:8px 14px;
+  border-radius:12px;
+  background:var(--surface-alt);
+  border:1px solid var(--border);
+  flex-shrink:0;
+  transition:border-color .2s;
+}
+
+.settings-option-trigger:hover .settings-option-summary {
+  border-color:var(--gold);
+}
+
+.settings-option-summary-dots {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+}
+
+.settings-option-summary-dots .theme-swatch-dot {
+  width:14px;
+  height:14px;
+}
+
+.settings-option-summary-name {
+  font-size:calc(12px * var(--text-scale));
+  font-weight:700;
+  color:var(--white);
+  white-space:nowrap;
+}
+
+.settings-option-chevron {
+  font-size:13px;
+  color:var(--gold-light);
+  transition:transform .2s;
+}
+
+.settings-option-trigger[aria-expanded="true"] .settings-option-chevron {
+  transform:rotate(180deg);
+}
+
+.themes-drawer-body {
+  margin-top:16px;
+  padding-top:16px;
+  border-top:1px solid var(--border);
+}
+
+.themes-drawer-body[hidden] {
+  display:none;
+}
+
 .segmented-control {
   display:inline-flex;
   flex-wrap:wrap;
@@ -2166,10 +2324,12 @@ header {
   border:0;
   background:transparent;
   color:var(--muted);
-  padding:7px 14px;
+  padding:8px 15px;
+  min-height:36px;
   border-radius:999px;
   font-size:calc(11.5px * var(--text-scale));
   font-weight:700;
+  white-space:nowrap;
   transition:background .2s,color .2s;
 }
 
@@ -2178,50 +2338,86 @@ header {
   color:var(--button-text);
 }
 
-.settings-switch {
-  position:relative;
+.onoff-group {
   display:inline-flex;
   align-items:center;
-  cursor:pointer;
-}
-
-.settings-switch input {
-  position:absolute;
-  opacity:0;
-  width:0;
-  height:0;
-}
-
-.settings-switch-track {
-  width:46px;
-  height:26px;
-  border-radius:999px;
+  gap:4px;
   background:var(--surface-alt);
   border:1px solid var(--border);
-  position:relative;
-  transition:background .2s,border-color .2s;
+  border-radius:10px;
+  padding:4px;
+  flex-shrink:0;
 }
 
-.settings-switch-track::after {
-  content:"";
-  position:absolute;
-  top:3px;
-  left:3px;
-  width:18px;
-  height:18px;
-  border-radius:50%;
-  background:var(--muted);
-  transition:transform .2s,background .2s;
+.onoff-btn {
+  border:0;
+  background:transparent;
+  color:var(--muted);
+  padding:7px 15px;
+  min-height:36px;
+  min-width:52px;
+  border-radius:7px;
+  font-size:calc(11.5px * var(--text-scale));
+  font-weight:800;
+  letter-spacing:.4px;
+  white-space:nowrap;
+  transition:background .15s,color .15s,box-shadow .15s;
 }
 
-.settings-switch input:checked + .settings-switch-track {
-  background:rgba(214,181,109,.28);
+.onoff-btn[data-value="on"].active {
+  background:var(--btn-grad);
+  color:var(--button-text);
+}
+
+.onoff-btn[data-value="off"].active {
+  background:var(--surface);
+  color:var(--white);
+  box-shadow:inset 0 0 0 1px var(--border);
+}
+
+.settings-select {
+  min-width:min(100%,250px);
+  max-width:100%;
+  min-height:44px;
+  padding:10px 14px;
+  border-radius:10px;
+  border:1px solid var(--input-border);
+  background:var(--input-bg);
+  color:var(--white);
+  font-family:var(--body);
+  font-size:calc(13px * var(--text-scale));
+  font-weight:600;
+  cursor:pointer;
+  outline:none;
+  transition:border-color .2s;
+}
+
+.settings-select:focus {
   border-color:var(--gold);
 }
 
-.settings-switch input:checked + .settings-switch-track::after {
-  transform:translateX(20px);
-  background:var(--gold);
+.font-preview-box {
+  margin-top:14px;
+  padding:14px 16px;
+  border-radius:12px;
+  background:var(--surface-alt);
+  border:1px solid var(--border);
+}
+
+.font-preview-heading {
+  font-family:var(--heading);
+  font-size:calc(20px * var(--text-scale));
+  font-weight:700;
+  color:var(--gold-light);
+  line-height:1.3;
+}
+
+.font-preview-body {
+  font-family:var(--body);
+  font-size:calc(12.5px * var(--text-scale));
+  color:var(--text-soft);
+  margin-top:6px;
+  line-height:1.65;
 }
 
 .settings-storage-summary {
@@ -3827,28 +4023,63 @@ footer strong {
     </div>
 
     <div class="settings-grid">
-      <!-- UI THEMES (DARK 15 + WHITE 15 SUB-OPTIONS) -->
+      <!-- UI THEMES OPTION (CLICK TO OPEN DARK 15 / WHITE 15 SUB-OPTIONS) -->
       <div class="settings-card" id="settingsThemesGroupCard">
-        <div class="theme-group-header" style="flex-wrap:wrap;gap:12px;">
+        <button type="button" class="settings-option-trigger" id="themesOptionToggleBtn" aria-expanded="false" aria-controls="themesDrawerBody">
           <div>
             <h2 class="settings-card-title" data-i18n="settingsThemeTitle" style="margin-bottom:2px;">Themes</h2>
-            <p class="settings-card-desc" data-i18n="settingsThemeDesc" style="margin-bottom:0;">Select Dark or White, then pick from 15 color sub-options.</p>
+            <p class="settings-card-desc" data-i18n="settingsThemeDesc" style="margin-bottom:0;">Tap to choose Dark (15) or White (15) color themes.</p>
           </div>
-          <div class="segmented-control" id="themeCategoryControl" role="group" aria-label="Theme Mode">
-            <button type="button" class="segment-btn active" data-theme-group="dark" data-i18n="themeGroupDark">🌙 Dark (15)</button>
-            <button type="button" class="segment-btn" data-theme-group="white" data-i18n="themeGroupWhite">☀️ White (15)</button>
-          </div>
-        </div>
+          <span class="settings-option-summary">
+            <span class="settings-option-summary-dots">
+              <span class="theme-swatch-dot" id="themesActiveDotBg" style="background:#090909;"></span>
+              <span class="theme-swatch-dot" id="themesActiveDotAccent" style="background:#D6B56D;"></span>
+            </span>
+            <span class="settings-option-summary-name" id="themesActiveLabel">Midnight Gold</span>
+            <span class="settings-option-chevron" aria-hidden="true">▾</span>
+          </span>
+        </button>
 
-        <div class="theme-swatch-grid" id="themeSwatchGrid" style="margin-top:16px;"></div>
+        <div class="themes-drawer-body" id="themesDrawerBody" hidden>
+          <div class="theme-group-header" style="flex-wrap:wrap;gap:12px;">
+            <span class="theme-group-label" data-i18n="settingsThemeSubLabel">Choose Mode</span>
+            <div class="segmented-control" id="themeCategoryControl" role="group" aria-label="Theme Mode">
+              <button type="button" class="segment-btn active" data-theme-group="dark" data-i18n="themeGroupDark">🌙 Dark (15)</button>
+              <button type="button" class="segment-btn" data-theme-group="white" data-i18n="themeGroupWhite">☀️ White (15)</button>
+            </div>
+          </div>
+
+          <div class="theme-swatch-grid" id="themeSwatchGrid" style="margin-top:14px;"></div>
+        </div>
       </div>
 
-      <!-- READING TEXT SIZE -->
-      <div class="settings-card">
-        <h2 class="settings-card-title" data-i18n="settingsDisplayTitle">Reading &amp; Text Size</h2>
-        <p class="settings-card-desc" data-i18n="settingsDisplayDesc">Resize titles, quotes, and descriptions across every page of the app.</p>
+      <!-- FONTS (DROPDOWN MENUS) & READING TEXT SIZE -->
+      <div class="settings-card" id="settingsDisplayCard">
+        <h2 class="settings-card-title" data-i18n="settingsDisplayTitle">Fonts &amp; Reading Size</h2>
+        <p class="settings-card-desc" data-i18n="settingsDisplayDesc">Pick an English or Telugu font from the dropdown menus, or resize text across the app.</p>
 
         <div class="settings-row">
+          <div class="settings-row-info">
+            <label class="settings-row-title" for="englishFontSelect" data-i18n="settingsEnFontTitle">English Font</label>
+            <div class="settings-row-sub" data-i18n="settingsEnFontSub">Choose from 10 curated English display &amp; reading fonts.</div>
+          </div>
+          <select id="englishFontSelect" class="settings-select" aria-label="English Font"></select>
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <label class="settings-row-title" for="teluguFontSelect" data-i18n="settingsTeFontTitle">Telugu Font</label>
+            <div class="settings-row-sub" data-i18n="settingsTeFontSub">Choose from 10 readable Telugu script fonts.</div>
+          </div>
+          <select id="teluguFontSelect" class="settings-select" aria-label="Telugu Font"></select>
+        </div>
+
+        <div class="font-preview-box" id="settingsFontPreview">
+          <div class="font-preview-heading" data-i18n="fontPreviewHeading">Shalom Tabernacle · షాలోమ్ టబర్నికల్</div>
+          <div class="font-preview-body" data-i18n="fontPreviewBody">Faith comes by hearing, and hearing by the Word of God. · దేవుని వాక్యము వినుటవలన విశ్వాసము కలుగును.</div>
+        </div>
+
+        <div class="settings-row" style="margin-top:14px;">
           <div class="settings-row-info">
             <div class="settings-row-title" data-i18n="settingsTextSizeTitle">Reading Text Size</div>
             <div class="settings-row-sub" data-i18n="settingsTextSizeSub">Adjust card titles, quotes, and descriptions for easier reading.</div>
@@ -3861,10 +4092,10 @@ footer strong {
         </div>
       </div>
 
-      <!-- LANGUAGE & PLAYBACK -->
-      <div class="settings-card">
-        <h2 class="settings-card-title" data-i18n="settingsPlaybackTitle">Language &amp; Playback</h2>
-        <p class="settings-card-desc" data-i18n="settingsPlaybackDesc">Personalize language, sermon audio listening, and watch tracking.</p>
+      <!-- LANGUAGE & FEATURES (ON / OFF BUTTONS) -->
+      <div class="settings-card" id="settingsFeaturesCard">
+        <h2 class="settings-card-title" data-i18n="settingsPlaybackTitle">Language &amp; Features</h2>
+        <p class="settings-card-desc" data-i18n="settingsPlaybackDesc">Personalize language, background listening in other apps, and watch tracking with ON/OFF controls.</p>
 
         <div class="settings-row">
           <div class="settings-row-info">
@@ -3879,13 +4110,24 @@ footer strong {
 
         <div class="settings-row">
           <div class="settings-row-info">
+            <div class="settings-row-title" data-i18n="settingsBgPlayTitle">Background Listening (Other Apps &amp; Screen-Off)</div>
+            <div class="settings-row-sub" data-i18n="settingsBgPlaySub">Keep sermon audio playing when switching to other apps, locking your screen, or browsing tabs.</div>
+          </div>
+          <div class="onoff-group" data-setting-toggle="bgPlay" role="group" aria-label="Background Listening">
+            <button type="button" class="onoff-btn active" data-value="on" data-i18n="toggleOn" aria-pressed="true">ON</button>
+            <button type="button" class="onoff-btn" data-value="off" data-i18n="toggleOff" aria-pressed="false">OFF</button>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
             <div class="settings-row-title" data-i18n="settingsAudioFirstTitle">Auto-Start Screen-Off Audio</div>
             <div class="settings-row-sub" data-i18n="settingsAudioFirstSub">Open sermons directly in Audio Mode whenever an MP3/audio link is available.</div>
           </div>
-          <label class="settings-switch">
-            <input type="checkbox" id="settingDefaultAudioFirst">
-            <span class="settings-switch-track"></span>
-          </label>
+          <div class="onoff-group" data-setting-toggle="audioFirst" role="group" aria-label="Auto-Start Screen-Off Audio">
+            <button type="button" class="onoff-btn" data-value="on" data-i18n="toggleOn" aria-pressed="false">ON</button>
+            <button type="button" class="onoff-btn active" data-value="off" data-i18n="toggleOff" aria-pressed="true">OFF</button>
+          </div>
         </div>
 
         <div class="settings-row">
@@ -3893,10 +4135,10 @@ footer strong {
             <div class="settings-row-title" data-i18n="settingsTrackHistoryTitle">Save Watch History</div>
             <div class="settings-row-sub" data-i18n="settingsTrackHistorySub">Remember recently opened messages in Continue Watching and History.</div>
           </div>
-          <label class="settings-switch">
-            <input type="checkbox" id="settingTrackHistory" checked>
-            <span class="settings-switch-track"></span>
-          </label>
+          <div class="onoff-group" data-setting-toggle="trackHistory" role="group" aria-label="Save Watch History">
+            <button type="button" class="onoff-btn active" data-value="on" data-i18n="toggleOn" aria-pressed="true">ON</button>
+            <button type="button" class="onoff-btn" data-value="off" data-i18n="toggleOff" aria-pressed="false">OFF</button>
+          </div>
         </div>
 
         <div class="settings-row">
@@ -3904,10 +4146,10 @@ footer strong {
             <div class="settings-row-title" data-i18n="settingsShowBadgesTitle">Show Watched Badges</div>
             <div class="settings-row-sub" data-i18n="settingsShowBadgesSub">Display a "✓ Watched" badge on video cards you have opened.</div>
           </div>
-          <label class="settings-switch">
-            <input type="checkbox" id="settingShowWatchedBadges" checked>
-            <span class="settings-switch-track"></span>
-          </label>
+          <div class="onoff-group" data-setting-toggle="showBadges" role="group" aria-label="Show Watched Badges">
+            <button type="button" class="onoff-btn active" data-value="on" data-i18n="toggleOn" aria-pressed="true">ON</button>
+            <button type="button" class="onoff-btn" data-value="off" data-i18n="toggleOff" aria-pressed="false">OFF</button>
+          </div>
         </div>
       </div>
 
@@ -4510,7 +4752,7 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- PUBLIC LIBRARY CONNECTION -->
-<script src="./app.js?v=26"></script>
+<script src="./app.js?v=27"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 

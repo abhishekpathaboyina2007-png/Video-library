@@ -20,6 +20,9 @@ const FAVORITES_KEY = "shalomFavorites";
 const WATCHED_KEY = "shalomWatchedItems";
 const THEME_KEY = "shalomTheme";
 const TEXT_SIZE_KEY = "shalomTextSize";
+const EN_FONT_KEY = "shalomEnglishFont";
+const TE_FONT_KEY = "shalomTeluguFont";
+const BG_PLAY_KEY = "shalomBackgroundPlay";
 const AUDIO_FIRST_KEY = "shalomDefaultAudioFirst";
 const TRACK_HISTORY_KEY = "shalomTrackHistory";
 const SHOW_BADGES_KEY = "shalomShowWatchedBadges";
@@ -61,6 +64,32 @@ const THEME_CONFIG = {
   peach: { group: "white", metaColor: "#FBF4EE", isLight: true, swatchBg: "#FBF4EE", swatchAccent: "#B85A33", nameEn: "Soft Peach", subEn: "Warm sunrise glow", nameTe: "సాఫ్ట్ పీచ్", subTe: "సూర్యోదయ కాంతి" },
   periwinkle: { group: "white", metaColor: "#F2F3FA", isLight: true, swatchBg: "#F2F3FA", swatchAccent: "#4453A6", nameEn: "Periwinkle Mist", subEn: "Soft cobalt white", nameTe: "పెరివింకిల్ మిస్ట్", subTe: "కోబాల్ట్ తెలుపు" },
   champagne: { group: "white", metaColor: "#F9F6EE", isLight: true, swatchBg: "#F9F6EE", swatchAccent: "#8A6F2E", nameEn: "Champagne Gold", subEn: "Light sunlit gold", nameTe: "షాంపేన్ గోల్డ్", subTe: "సన్లైట్ గోల్డ్" }
+};
+
+const ENGLISH_FONTS = {
+  default: { heading: "'Cormorant Garamond'", body: "'Manrope'", query: "", nameEn: "Default (Cormorant + Manrope)", nameTe: "డిఫాల్ట్ (Cormorant + Manrope)" },
+  jakarta: { heading: "'Plus Jakarta Sans'", body: "'Plus Jakarta Sans'", query: "Plus+Jakarta+Sans:wght@400;500;600;700;800", nameEn: "Plus Jakarta Sans (Modern)", nameTe: "Plus Jakarta Sans (మోడర్న్)" },
+  outfit: { heading: "'Outfit'", body: "'Outfit'", query: "Outfit:wght@400;500;600;700;800", nameEn: "Outfit (Geometric)", nameTe: "Outfit (జియోమెట్రిక్)" },
+  dmsans: { heading: "'DM Sans'", body: "'DM Sans'", query: "DM+Sans:wght@400;500;600;700", nameEn: "DM Sans (Clean Minimal)", nameTe: "DM Sans (క్లీన్ మినిమల్)" },
+  poppins: { heading: "'Poppins'", body: "'Poppins'", query: "Poppins:wght@400;500;600;700", nameEn: "Poppins (Soft Rounded)", nameTe: "Poppins (రౌండెడ్)" },
+  lora: { heading: "'Lora'", body: "'Lora'", query: "Lora:wght@400;500;600;700", nameEn: "Lora (Warm Serif)", nameTe: "Lora (వార్మ్ సెరిఫ్)" },
+  playfair: { heading: "'Playfair Display'", body: "'Manrope'", query: "Playfair+Display:wght@500;600;700", nameEn: "Playfair Display (Classic)", nameTe: "Playfair Display (క్లాసిక్)" },
+  merriweather: { heading: "'Merriweather'", body: "'Merriweather'", query: "Merriweather:wght@400;700", nameEn: "Merriweather (Book Serif)", nameTe: "Merriweather (బుక్ సెరిఫ్)" },
+  sourceserif: { heading: "'Source Serif 4'", body: "'Source Serif 4'", query: "Source+Serif+4:wght@400;600;700", nameEn: "Source Serif 4 (Editorial)", nameTe: "Source Serif 4 (ఎడిటోరియల్)" },
+  crimsonpro: { heading: "'Crimson Pro'", body: "'Crimson Pro'", query: "Crimson+Pro:wght@400;600;700", nameEn: "Crimson Pro (Literary)", nameTe: "Crimson Pro (లిటరరీ)" }
+};
+
+const TELUGU_FONTS = {
+  default: { heading: "'Noto Serif Telugu'", body: "'Noto Sans Telugu'", query: "", nameEn: "Default (Noto Sans + Serif Telugu)", nameTe: "డిఫాల్ట్ (నోటో తెలుగు)" },
+  notosans: { heading: "'Noto Sans Telugu'", body: "'Noto Sans Telugu'", query: "", nameEn: "Noto Sans Telugu (Modern)", nameTe: "నోటో శాన్స్ తెలుగు (మోడర్న్)" },
+  notoserif: { heading: "'Noto Serif Telugu'", body: "'Noto Serif Telugu'", query: "", nameEn: "Noto Serif Telugu (Classic)", nameTe: "నోటో సెరిఫ్ తెలుగు (క్లాసిక్)" },
+  anek: { heading: "'Anek Telugu'", body: "'Anek Telugu'", query: "Anek+Telugu:wght@400;500;600;700", nameEn: "Anek Telugu (Contemporary)", nameTe: "అనేక్ తెలుగు (ఆధునిక)" },
+  tiro: { heading: "'Tiro Telugu'", body: "'Tiro Telugu'", query: "Tiro+Telugu", nameEn: "Tiro Telugu (Print Book)", nameTe: "తిరో తెలుగు (పుస్తక శైలి)" },
+  mandali: { heading: "'Mandali'", body: "'Mandali'", query: "Mandali", nameEn: "Mandali (Soft Readable)", nameTe: "మండలి (మృదువైన)" },
+  ramabhadra: { heading: "'Ramabhadra'", body: "'Noto Sans Telugu'", query: "Ramabhadra", nameEn: "Ramabhadra (Bold Headlines)", nameTe: "రామభద్ర (బోల్డ్ శీర్షికలు)" },
+  ntr: { heading: "'NTR'", body: "'NTR'", query: "NTR", nameEn: "NTR (Smooth Rounded)", nameTe: "ఎన్టీఆర్ (స్మూత్ రౌండెడ్)" },
+  mallanna: { heading: "'Mallanna'", body: "'Mallanna'", query: "Mallanna", nameEn: "Mallanna (Friendly Script)", nameTe: "మల్లన్న (ఫ్రెండ్లీ)" },
+  tenali: { heading: "'Tenali Ramakrishna'", body: "'Tenali Ramakrishna'", query: "Tenali+Ramakrishna", nameEn: "Tenali Ramakrishna (Literary)", nameTe: "తెనాలి రామకృష్ణ (సాహిత్య)" }
 };
 
 let currentLanguage = "en";
@@ -270,28 +299,40 @@ const I18N = {
     settingsHeadingHtml: "App <span>Settings.</span>",
     settingsSubtitle: "Choose your preferred color theme, reading text size, listening preferences, and device storage options.",
     settingsThemeTitle: "Themes",
-    settingsThemeDesc: "Select Dark or White, then pick from 15 color sub-options.",
+    settingsThemeDesc: "Tap to choose Dark (15) or White (15) color themes.",
+    settingsThemeSubLabel: "Choose Mode",
     themeGroupDark: "🌙 Dark (15)",
     themeGroupWhite: "☀️ White (15)",
     themeActiveLabel: "✓ Active",
     themeAppliedToast: "{name} theme enabled",
-    settingsDisplayTitle: "Reading & Text Size",
-    settingsDisplayDesc: "Resize titles, quotes, and descriptions across every page of the app.",
+    settingsDisplayTitle: "Fonts & Reading Size",
+    settingsDisplayDesc: "Pick an English or Telugu font from the dropdown menus, or resize text across the app.",
+    settingsEnFontTitle: "English Font",
+    settingsEnFontSub: "Choose from 10 curated English display & reading fonts.",
+    settingsTeFontTitle: "Telugu Font",
+    settingsTeFontSub: "Choose from 10 readable Telugu script fonts.",
+    fontPreviewHeading: "Shalom Tabernacle · షాలోమ్ టబర్నికల్",
+    fontPreviewBody: "Faith comes by hearing, and hearing by the Word of God. · దేవుని వాక్యము వినుటవలన విశ్వాసము కలుగును.",
+    fontUpdatedToast: "Font updated: {name}",
     settingsTextSizeTitle: "Reading Text Size",
     settingsTextSizeSub: "Adjust card titles, quotes, and descriptions for easier reading.",
     textSizeCompact: "Compact",
     textSizeStandard: "Standard",
     textSizeLarge: "Large",
-    settingsPlaybackTitle: "Language & Playback",
-    settingsPlaybackDesc: "Personalize language, sermon audio listening, and watch tracking.",
+    settingsPlaybackTitle: "Language & Features",
+    settingsPlaybackDesc: "Personalize language, background listening in other apps, and watch tracking with ON/OFF controls.",
     settingsLangTitle: "App Language",
     settingsLangSub: "Switch interface language between English and Telugu.",
+    settingsBgPlayTitle: "Background Listening (Other Apps & Screen-Off)",
+    settingsBgPlaySub: "Keep sermon audio playing when switching to other apps, locking your screen, or browsing tabs.",
     settingsAudioFirstTitle: "Auto-Start Screen-Off Audio",
     settingsAudioFirstSub: "Open sermons directly in Audio Mode whenever an MP3/audio link is available.",
     settingsTrackHistoryTitle: "Save Watch History",
     settingsTrackHistorySub: "Remember recently opened messages in Continue Watching and History.",
     settingsShowBadgesTitle: "Show Watched Badges",
     settingsShowBadgesSub: "Display a \"✓ Watched\" badge on video cards you have opened.",
+    toggleOn: "ON",
+    toggleOff: "OFF",
     settingsDataTitle: "Library Sync & Device Data",
     settingsDataDesc: "Fetch newly uploaded messages or manage data stored on this phone or browser.",
     settingsRefreshBtn: "↻ Refresh Library Now",
@@ -484,28 +525,40 @@ const I18N = {
     settingsHeadingHtml: "యాప్ <span>సెట్టింగ్స్.</span>",
     settingsSubtitle: "మీకు నచ్చిన థీమ్, టెక్స్ట్ పరిమాణం, ఆడియో మరియు స్టోరేజ్ సెట్టింగ్‌లను ఎంచుకోండి.",
     settingsThemeTitle: "థీమ్స్",
-    settingsThemeDesc: "డార్క్ లేదా వైట్ ఎంచుకుని, 15 రంగు ఉప-ఎంపికలలో మీకు నచ్చినది ఎంచుకోండి.",
+    settingsThemeDesc: "డార్క్ (15) లేదా వైట్ (15) రంగు థీమ్‌లను ఎంచుకోవడానికి నొక్కండి.",
+    settingsThemeSubLabel: "మోడ్ ఎంచుకోండి",
     themeGroupDark: "🌙 డార్క్ (15)",
     themeGroupWhite: "☀️ వైట్ (15)",
     themeActiveLabel: "✓ యాక్టివ్",
     themeAppliedToast: "{name} థీమ్ ఆన్ చేయబడింది",
-    settingsDisplayTitle: "చదివే టెక్స్ట్ పరిమాణం",
-    settingsDisplayDesc: "యాప్ అంతటా శీర్షికలు, వాక్యాలు మరియు వివరాల పరిమాణాన్ని మార్చండి.",
+    settingsDisplayTitle: "ఫాంట్లు & టెక్స్ట్ పరిమాణం",
+    settingsDisplayDesc: "డ్రాప్‌డౌన్ మెనూ నుండి ఇంగ్లీష్ లేదా తెలుగు ఫాంట్‌ను ఎంచుకోండి లేదా టెక్స్ట్ పరిమాణాన్ని మార్చండి.",
+    settingsEnFontTitle: "ఇంగ్లీష్ ఫాంట్",
+    settingsEnFontSub: "10 ఇంగ్లీష్ ఫాంట్ల నుండి మీకు నచ్చినది ఎంచుకోండి.",
+    settingsTeFontTitle: "తెలుగు ఫాంట్",
+    settingsTeFontSub: "10 తెలుగు ఫాంట్ల నుండి మీకు నచ్చినది ఎంచుకోండి.",
+    fontPreviewHeading: "షాలోమ్ టబర్నికల్ · Shalom Tabernacle",
+    fontPreviewBody: "దేవుని వాక్యము వినుటవలన విశ్వాసము కలుగును. · Faith comes by hearing the Word of God.",
+    fontUpdatedToast: "ఫాంట్ మార్చబడింది: {name}",
     settingsTextSizeTitle: "చదివే టెక్స్ట్ పరిమాణం",
     settingsTextSizeSub: "కార్డు శీర్షికలు మరియు వివరాలను సులభంగా చదవడానికి పరిమాణాన్ని మార్చండి.",
     textSizeCompact: "చిన్నది",
     textSizeStandard: "సాధారణ",
     textSizeLarge: "పెద్దది",
-    settingsPlaybackTitle: "భాష & ప్లేబ్యాక్",
-    settingsPlaybackDesc: "భాష, ఆడియో వినే విధానం మరియు చరిత్ర సెట్టింగ్‌లను మార్చండి.",
+    settingsPlaybackTitle: "భాష & ఫీచర్లు",
+    settingsPlaybackDesc: "భాష, ఇతర యాప్స్‌లో బ్యాక్‌గ్రౌండ్ వినడం మరియు చరిత్రను ON/OFF బటన్లతో నియంత్రించండి.",
     settingsLangTitle: "యాప్ భాష",
     settingsLangSub: "ఇంగ్లీష్ మరియు తెలుగు మధ్య భాషను మార్చండి.",
+    settingsBgPlayTitle: "బ్యాక్‌గ్రౌండ్ వినడం (ఇతర యాప్స్ & స్క్రీన్-ఆఫ్)",
+    settingsBgPlaySub: "మీరు ఇతర యాప్స్ వాడుతున్నప్పుడు లేదా ఫోన్ స్క్రీన్ లాక్ చేసినప్పుడు ప్రసంగాన్ని వినడం కొనసాగించండి.",
     settingsAudioFirstTitle: "స్క్రీన్-ఆఫ్ ఆడియో ఆటో-స్టార్ట్",
     settingsAudioFirstSub: "ఆడియో లింక్ అందుబాటులో ఉన్నప్పుడు నేరుగా ఆడియో మోడ్‌లో ప్రారంభించండి.",
     settingsTrackHistoryTitle: "వీక్షణ చరిత్రను సేవ్ చేయండి",
     settingsTrackHistorySub: "మీరు చూసిన వీడియోలను 'చరిత్ర' మరియు 'చూడటం కొనసాగించండి'లో గుర్తుంచుకోండి.",
     settingsShowBadgesTitle: "'చూశారు' బ్యాడ్జ్‌లను చూపండి",
     settingsShowBadgesSub: "మీరు తెరిచిన వీడియో కార్డులపై '✓ చూశారు' బ్యాడ్జ్‌ను చూపండి.",
+    toggleOn: "ఆన్",
+    toggleOff: "ఆఫ్",
     settingsDataTitle: "లైబ్రరీ సింక్ & పరికర డేటా",
     settingsDataDesc: "కొత్త వీడియోలను తనిఖీ చేయండి లేదా ఈ పరికరంలో సేవ్ చేసిన డేటాను నిర్వహించండి.",
     settingsRefreshBtn: "↻ లైబ్రరీని ఇప్పుడే రిఫ్రెష్ చేయండి",
@@ -674,6 +727,97 @@ function setBoolSetting(key, value) {
   } catch {}
 }
 
+function getPreferredEnglishFont() {
+  try {
+    const saved = localStorage.getItem(EN_FONT_KEY);
+    if (saved && Object.prototype.hasOwnProperty.call(ENGLISH_FONTS, saved)) return saved;
+  } catch {}
+  return "default";
+}
+
+function getPreferredTeluguFont() {
+  try {
+    const saved = localStorage.getItem(TE_FONT_KEY);
+    if (saved && Object.prototype.hasOwnProperty.call(TELUGU_FONTS, saved)) return saved;
+  } catch {}
+  return "default";
+}
+
+function populateFontSelects() {
+  const enSelect = document.getElementById("englishFontSelect");
+  const teSelect = document.getElementById("teluguFontSelect");
+
+  if (enSelect) {
+    const activeEn = getPreferredEnglishFont();
+    enSelect.innerHTML = Object.entries(ENGLISH_FONTS)
+      .map(([key, cfg]) => {
+        const label = escapeHTML(currentLanguage === "te" ? cfg.nameTe : cfg.nameEn);
+        return `<option value="${escapeHTML(key)}"${key === activeEn ? " selected" : ""}>${label}</option>`;
+      })
+      .join("");
+    enSelect.value = activeEn;
+  }
+
+  if (teSelect) {
+    const activeTe = getPreferredTeluguFont();
+    teSelect.innerHTML = Object.entries(TELUGU_FONTS)
+      .map(([key, cfg]) => {
+        const label = escapeHTML(currentLanguage === "te" ? cfg.nameTe : cfg.nameEn);
+        return `<option value="${escapeHTML(key)}"${key === activeTe ? " selected" : ""}>${label}</option>`;
+      })
+      .join("");
+    teSelect.value = activeTe;
+  }
+}
+
+function applyFonts(enKey, teKey) {
+  const validEn = Object.prototype.hasOwnProperty.call(ENGLISH_FONTS, enKey) ? enKey : "default";
+  const validTe = Object.prototype.hasOwnProperty.call(TELUGU_FONTS, teKey) ? teKey : "default";
+  const enCfg = ENGLISH_FONTS[validEn];
+  const teCfg = TELUGU_FONTS[validTe];
+
+  const families = [];
+  if (enCfg.query) families.push(`family=${enCfg.query}`);
+  if (teCfg.query) families.push(`family=${teCfg.query}`);
+
+  const existingLink = document.getElementById("dynamicFontStylesheet");
+  if (families.length) {
+    const href = `https://fonts.googleapis.com/css2?${families.join("&")}&display=swap`;
+    if (existingLink) {
+      if (existingLink.getAttribute("href") !== href) {
+        existingLink.setAttribute("href", href);
+      }
+    } else {
+      const link = document.createElement("link");
+      link.id = "dynamicFontStylesheet";
+      link.rel = "stylesheet";
+      link.href = href;
+      document.head.appendChild(link);
+    }
+  } else if (existingLink) {
+    existingLink.remove();
+  }
+
+  const root = document.documentElement;
+  if (validEn === "default" && validTe === "default") {
+    root.style.removeProperty("--heading");
+    root.style.removeProperty("--body");
+  } else {
+    root.style.setProperty("--heading", `${enCfg.heading}, ${teCfg.heading}, Georgia, serif`);
+    root.style.setProperty("--body", `${enCfg.body}, ${teCfg.body}, Arial, sans-serif`);
+  }
+
+  try {
+    localStorage.setItem(EN_FONT_KEY, validEn);
+    localStorage.setItem(TE_FONT_KEY, validTe);
+  } catch {}
+
+  const enSelect = document.getElementById("englishFontSelect");
+  if (enSelect && enSelect.value !== validEn) enSelect.value = validEn;
+  const teSelect = document.getElementById("teluguFontSelect");
+  if (teSelect && teSelect.value !== validTe) teSelect.value = validTe;
+}
+
 function getThemeDisplayName(themeKey) {
   const cfg = THEME_CONFIG[themeKey] || THEME_CONFIG.dark;
   return currentLanguage === "te" ? cfg.nameTe : cfg.nameEn;
@@ -756,6 +900,13 @@ function applyTheme(theme) {
     }
   }
 
+  const activeDotBg = document.getElementById("themesActiveDotBg");
+  const activeDotAccent = document.getElementById("themesActiveDotAccent");
+  const activeThemeLabel = document.getElementById("themesActiveLabel");
+  if (activeDotBg && /^#[0-9a-fA-F]{3,8}$/.test(cfg.swatchBg)) activeDotBg.style.background = cfg.swatchBg;
+  if (activeDotAccent && /^#[0-9a-fA-F]{3,8}$/.test(cfg.swatchAccent)) activeDotAccent.style.background = cfg.swatchAccent;
+  if (activeThemeLabel) activeThemeLabel.textContent = getThemeDisplayName(mode);
+
   try {
     localStorage.setItem(THEME_KEY, mode);
   } catch {}
@@ -793,6 +944,21 @@ function updateSettingsStorageSummary() {
   }
 }
 
+function syncOnOffButtons(toggleName, enabled) {
+  const group = document.querySelector(`[data-setting-toggle="${toggleName}"]`);
+  if (!group) return;
+  const onBtn = group.querySelector('[data-value="on"]');
+  const offBtn = group.querySelector('[data-value="off"]');
+  if (onBtn) {
+    onBtn.classList.toggle("active", Boolean(enabled));
+    onBtn.setAttribute("aria-pressed", enabled ? "true" : "false");
+  }
+  if (offBtn) {
+    offBtn.classList.toggle("active", !enabled);
+    offBtn.setAttribute("aria-pressed", !enabled ? "true" : "false");
+  }
+}
+
 function syncSettingsView(preserveGroup = false) {
   const mode = getPreferredTheme();
   const groupToShow =
@@ -800,6 +966,8 @@ function syncSettingsView(preserveGroup = false) {
       ? activeThemeGroup
       : (THEME_CONFIG[mode]?.group || "dark");
   renderThemeSwatches(groupToShow);
+
+  populateFontSelects();
 
   const textSize = getPreferredTextSize();
   document.querySelectorAll("[data-text-size-choice]").forEach(btn => {
@@ -810,14 +978,10 @@ function syncSettingsView(preserveGroup = false) {
     btn.classList.toggle("active", btn.dataset.langChoice === currentLanguage);
   });
 
-  const audioCheck = document.getElementById("settingDefaultAudioFirst");
-  if (audioCheck) audioCheck.checked = getBoolSetting(AUDIO_FIRST_KEY, false);
-
-  const trackCheck = document.getElementById("settingTrackHistory");
-  if (trackCheck) trackCheck.checked = getBoolSetting(TRACK_HISTORY_KEY, true);
-
-  const badgeCheck = document.getElementById("settingShowWatchedBadges");
-  if (badgeCheck) badgeCheck.checked = getBoolSetting(SHOW_BADGES_KEY, true);
+  syncOnOffButtons("bgPlay", getBoolSetting(BG_PLAY_KEY, true));
+  syncOnOffButtons("audioFirst", getBoolSetting(AUDIO_FIRST_KEY, false));
+  syncOnOffButtons("trackHistory", getBoolSetting(TRACK_HISTORY_KEY, true));
+  syncOnOffButtons("showBadges", getBoolSetting(SHOW_BADGES_KEY, true));
 
   updateSettingsStorageSummary();
 }
@@ -825,6 +989,7 @@ function syncSettingsView(preserveGroup = false) {
 function initThemeSwitcher() {
   applyTheme(getPreferredTheme());
   applyTextSize(getPreferredTextSize());
+  applyFonts(getPreferredEnglishFont(), getPreferredTeluguFont());
 
   const toggleHandler = () => {
     const current = getPreferredTheme();
@@ -841,6 +1006,20 @@ function initThemeSwitcher() {
 function initAppSettings() {
   syncSettingsView();
 
+  const themesToggleBtn = document.getElementById("themesOptionToggleBtn");
+  const themesDrawerBody = document.getElementById("themesDrawerBody");
+  if (themesToggleBtn && themesDrawerBody) {
+    themesToggleBtn.addEventListener("click", () => {
+      const willOpen = themesDrawerBody.hidden;
+      themesDrawerBody.hidden = !willOpen;
+      themesToggleBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      if (willOpen) {
+        const mode = getPreferredTheme();
+        renderThemeSwatches(activeThemeGroup || THEME_CONFIG[mode]?.group || "dark");
+      }
+    });
+  }
+
   document.getElementById("themeCategoryControl")?.addEventListener("click", (event) => {
     const btn = event.target.closest("[data-theme-group]");
     if (!btn) return;
@@ -855,6 +1034,22 @@ function initAppSettings() {
     if (!Object.prototype.hasOwnProperty.call(THEME_CONFIG, choice)) return;
     applyTheme(choice);
     showToast(t("themeAppliedToast", { name: getThemeDisplayName(choice) }));
+  });
+
+  document.getElementById("englishFontSelect")?.addEventListener("change", (event) => {
+    const enChoice = event.target.value;
+    if (!Object.prototype.hasOwnProperty.call(ENGLISH_FONTS, enChoice)) return;
+    applyFonts(enChoice, getPreferredTeluguFont());
+    const cfg = ENGLISH_FONTS[enChoice];
+    showToast(t("fontUpdatedToast", { name: currentLanguage === "te" ? cfg.nameTe : cfg.nameEn }));
+  });
+
+  document.getElementById("teluguFontSelect")?.addEventListener("change", (event) => {
+    const teChoice = event.target.value;
+    if (!Object.prototype.hasOwnProperty.call(TELUGU_FONTS, teChoice)) return;
+    applyFonts(getPreferredEnglishFont(), teChoice);
+    const cfg = TELUGU_FONTS[teChoice];
+    showToast(t("fontUpdatedToast", { name: currentLanguage === "te" ? cfg.nameTe : cfg.nameEn }));
   });
 
   document.getElementById("textSizeControl")?.addEventListener("click", (event) => {
@@ -874,19 +1069,35 @@ function initAppSettings() {
     }
   });
 
-  document.getElementById("settingDefaultAudioFirst")?.addEventListener("change", (event) => {
-    setBoolSetting(AUDIO_FIRST_KEY, Boolean(event.target.checked));
-    showToast(t("settingSavedToast"));
-  });
+  const TOGGLE_STORAGE_MAP = {
+    bgPlay: BG_PLAY_KEY,
+    audioFirst: AUDIO_FIRST_KEY,
+    trackHistory: TRACK_HISTORY_KEY,
+    showBadges: SHOW_BADGES_KEY
+  };
 
-  document.getElementById("settingTrackHistory")?.addEventListener("change", (event) => {
-    setBoolSetting(TRACK_HISTORY_KEY, Boolean(event.target.checked));
-    showToast(t("settingSavedToast"));
-  });
+  document.getElementById("settingsFeaturesCard")?.addEventListener("click", (event) => {
+    const btn = event.target.closest(".onoff-btn[data-value]");
+    if (!btn) return;
+    const group = btn.closest("[data-setting-toggle]");
+    if (!group) return;
+    const toggleName = group.dataset.settingToggle;
+    const storageKey = TOGGLE_STORAGE_MAP[toggleName];
+    if (!storageKey) return;
 
-  document.getElementById("settingShowWatchedBadges")?.addEventListener("change", (event) => {
-    setBoolSetting(SHOW_BADGES_KEY, Boolean(event.target.checked));
-    syncWatchedBadges();
+    const enabled = btn.dataset.value === "on";
+    setBoolSetting(storageKey, enabled);
+    syncOnOffButtons(toggleName, enabled);
+
+    if (toggleName === "showBadges") {
+      syncWatchedBadges();
+    } else if (toggleName === "bgPlay" && !enabled) {
+      const activeView = document.querySelector(".view.active")?.id;
+      if (activeView !== "watch" && typeof closeVideoPlayer === "function" && activePlayerKey) {
+        closeVideoPlayer();
+      }
+    }
+
     showToast(t("settingSavedToast"));
   });
 
@@ -921,6 +1132,8 @@ function initAppSettings() {
     activeThemeGroup = "dark";
     applyTheme("dark");
     applyTextSize("normal");
+    applyFonts("default", "default");
+    setBoolSetting(BG_PLAY_KEY, true);
     setBoolSetting(AUDIO_FIRST_KEY, false);
     setBoolSetting(TRACK_HISTORY_KEY, true);
     setBoolSetting(SHOW_BADGES_KEY, true);
@@ -2667,6 +2880,19 @@ let activeEmbedUrl = "";
 let activePlayerMeta = null;
 let isAudioMode = false;
 
+function updateMediaSessionPosition() {
+  if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setPositionState !== "function") return;
+  const audio = document.getElementById("sermonAudioElement");
+  if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+  try {
+    navigator.mediaSession.setPositionState({
+      duration: audio.duration,
+      playbackRate: audio.playbackRate || 1,
+      position: Math.min(audio.duration, Math.max(0, audio.currentTime || 0))
+    });
+  } catch {}
+}
+
 function updateMediaSessionMetadata() {
   if (!("mediaSession" in navigator) || !activePlayerMeta) return;
   try {
@@ -2691,16 +2917,19 @@ function updateMediaSessionMetadata() {
       if (!audio) return;
       const offset = details?.seekOffset || 15;
       audio.currentTime = Math.max(0, audio.currentTime - offset);
+      updateMediaSessionPosition();
     });
     navigator.mediaSession.setActionHandler("seekforward", (details) => {
       if (!audio) return;
       const offset = details?.seekOffset || 15;
       const maxTime = Number.isFinite(audio.duration) ? audio.duration : audio.currentTime + offset;
       audio.currentTime = Math.min(maxTime, audio.currentTime + offset);
+      updateMediaSessionPosition();
     });
     navigator.mediaSession.setActionHandler("seekto", (details) => {
       if (!audio || typeof details?.seekTime !== "number") return;
       audio.currentTime = Math.max(0, details.seekTime);
+      updateMediaSessionPosition();
     });
   } catch {}
 }
@@ -2809,7 +3038,9 @@ function updateMiniPlayerUI(title, subtitle, thumbSrc) {
 
 window.onViewChanged = function(viewName) {
   const mini = document.getElementById("floatingMiniPlayer");
-  if (mini) {
+  if (viewName !== "watch" && activePlayerKey && !getBoolSetting(BG_PLAY_KEY, true)) {
+    closeVideoPlayer();
+  } else if (mini) {
     if (viewName === "watch" || viewName === "admin" || !activePlayerKey) {
       mini.hidden = true;
     } else {
@@ -3010,6 +3241,7 @@ function initCardAndHistoryInteractions() {
           navigator.mediaSession.playbackState = "playing";
         } catch {}
       }
+      updateMediaSessionPosition();
       syncMiniPlayerControls();
     });
     audioEl.addEventListener("pause", () => {
@@ -3018,8 +3250,12 @@ function initCardAndHistoryInteractions() {
           navigator.mediaSession.playbackState = "paused";
         } catch {}
       }
+      updateMediaSessionPosition();
       syncMiniPlayerControls();
     });
+    audioEl.addEventListener("loadedmetadata", updateMediaSessionPosition);
+    audioEl.addEventListener("timeupdate", updateMediaSessionPosition);
+    audioEl.addEventListener("ratechange", updateMediaSessionPosition);
     audioEl.addEventListener("ended", () => {
       if ("mediaSession" in navigator) {
         try {
@@ -3035,6 +3271,23 @@ function initCardAndHistoryInteractions() {
       }
     });
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!activePlayerKey) return;
+    const bgAllowed = getBoolSetting(BG_PLAY_KEY, true);
+
+    if (document.visibilityState === "hidden") {
+      if (bgAllowed) {
+        if (!isAudioMode && activeAudioUrl) {
+          switchWatchMode("audio");
+        } else if (isAudioMode) {
+          updateMediaSessionPosition();
+        }
+      } else if (isAudioMode && audioEl && !audioEl.paused) {
+        audioEl.pause();
+      }
+    }
+  });
 
   if (miniPlayBtn && audioEl) {
     miniPlayBtn.addEventListener("click", () => {
