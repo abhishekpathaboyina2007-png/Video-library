@@ -358,7 +358,52 @@ const I18N = {
     playlistQueuePosition: "Video {current} of {total}",
     playlistPrevBtn: "‹ Prev",
     playlistNextBtn: "Next ›",
-    playlistViewAllBtn: "All Videos"
+    playlistViewAllBtn: "All Videos",
+    liveNowBadge: "🔴 LIVE NOW",
+    liveServiceActiveLabel: "Live Church Service",
+    liveJoinWorshipBtn: "▶ Join Live Worship",
+    liveShareBtn: "💬 Share Live on WhatsApp",
+    liveLocationText: "Shalom Tabernacle, Visakhapatnam",
+    upcomingServiceLabel: "NEXT SERVICE",
+    viewScheduleBtn: "Weekly Timings ▾",
+    countdownDays: "Days",
+    countdownHours: "Hours",
+    countdownMins: "Mins",
+    countdownSecs: "Secs",
+    addToCalendarBtn: "Add to Calendar",
+    setReminderBtn: "Remind Me",
+    reminderActiveToast: "Reminder set! You will be alerted before service begins.",
+    reminderAlreadySetToast: "Reminder is already active for upcoming services.",
+    weeklyScheduleHeading: "Shalom Tabernacle Service Timetable (IST)",
+    schedSundayMorningDay: "Sunday Morning",
+    schedSundayMorningName: "Worship & Ministry Service",
+    schedSundayEveningDay: "Sunday Evening",
+    schedSundayEveningName: "Evening Praise & Word",
+    schedWednesdayDay: "Wednesday",
+    schedWednesdayName: "Fasting & Intercession Prayer",
+    schedFridayDay: "Friday",
+    schedFridayName: "Cottage Prayer & Fellowship",
+    liveShareSubject: "🕊️ Shalom Tabernacle Live Worship",
+    liveShareMessage: "Join the Live Service at Shalom Tabernacle, Visakhapatnam with Pas. Joel. P! Watch live now:",
+    churchDirectionsBtn: "Get Directions",
+    shareInviteBtn: "WhatsApp Invite",
+    tabAutoUpcoming: "Next Service",
+    tabSunMorning: "Sun 9:30 AM",
+    tabSunEvening: "Sun 6:30 PM",
+    tabWedFasting: "Wed 10:30 AM",
+    tabFriCottage: "Fri 7:00 PM",
+    selectedServiceLabel: "SERVICE SCHEDULE",
+    scheduleDrawerOpen: "Weekly Timetable & Info ▾",
+    scheduleDrawerClose: "Close Timetable ▴",
+    liveBadgeActive: "LIVE NOW",
+    liveEqStatus: "Broadcasting Sanctuary Worship Live",
+    istTimezoneNote: "Live countdown in Indian Standard Time (IST, UTC+5:30)",
+    reminderActiveBtn: "✓ Reminder Active",
+    copyInviteBtn: "Copy Invite",
+    inviteCopiedToast: "Church service invite copied to clipboard!",
+    selectServiceBtn: "View Countdown",
+    liveSyncTag: "COUNTDOWN TO WORSHIP",
+    liveTimezoneTag: "IST · UTC+5:30"
   },
   te: {
     pageTitle: "షాలోమ్ టబర్నికల్ | విశాఖపట్నం",
@@ -601,7 +646,52 @@ const I18N = {
     playlistQueuePosition: "వీడియో {current} / {total}",
     playlistPrevBtn: "‹ మునుపటిది",
     playlistNextBtn: "తదుపరి ›",
-    playlistViewAllBtn: "అన్ని వీడియోలు"
+    playlistViewAllBtn: "అన్ని వీడియోలు",
+    liveNowBadge: "🔴 ప్రత్యక్ష ప్రసారం",
+    liveServiceActiveLabel: "ప్రత్యక్ష ఆరాధన",
+    liveJoinWorshipBtn: "▶ ప్రత్యక్ష ఆరాధనలో చేరండి",
+    liveShareBtn: "💬 వాట్సాప్‌లో షేర్ చేయండి",
+    liveLocationText: "షాలోమ్ టబర్నికల్, విశాఖపట్నం",
+    upcomingServiceLabel: "తదుపరి ఆరాధన",
+    viewScheduleBtn: "వారపు సమయాలు ▾",
+    countdownDays: "రోజులు",
+    countdownHours: "గంటలు",
+    countdownMins: "నిమిషాలు",
+    countdownSecs: "సెకన్లు",
+    addToCalendarBtn: "క్యాలెండర్‌కు జోడించండి",
+    setReminderBtn: "గుర్తు చేయండి",
+    reminderActiveToast: "రిమైండర్ సెట్ చేయబడింది! ఆరాధనకు ముందు మీకు తెలియజేయబడుతుంది.",
+    reminderAlreadySetToast: "ఆరాధనల కోసం రిమైండర్ ఇప్పటికే ఆన్‌లో ఉంది.",
+    weeklyScheduleHeading: "షాలోమ్ టబర్నికల్ ఆరాధనల సమయాలు (IST)",
+    schedSundayMorningDay: "ఆదివారం ఉదయం",
+    schedSundayMorningName: "ఉదయకాల ఆరాధన & వాక్య పరిచర్య",
+    schedSundayEveningDay: "ఆదివారం సాయంత్రం",
+    schedSundayEveningName: "సాయంకాల స్తుతి & వాక్యం",
+    schedWednesdayDay: "బుధవారం",
+    schedWednesdayName: "ఉపవాస & మధ్యవర్తిత్వ ప్రార్థన",
+    schedFridayDay: "శుక్రవారం",
+    schedFridayName: "కాటేజ్ కూటం & సహవాసం",
+    liveShareSubject: "🕊️ షాలోమ్ టబర్నికల్ ప్రత్యక్ష ఆరాధన",
+    liveShareMessage: "షాలోమ్ టబర్నికల్, విశాఖపట్నం - పాస్టర్ జోయెల్. పి గారితో జరుగుతున్న ప్రత్యక్ష ప్రసారంలో పాల్గొనండి! ఇప్పుడే చూడండి:",
+    churchDirectionsBtn: "మార్గదర్శకాలు",
+    shareInviteBtn: "వాట్సాప్ ఆహ్వానం",
+    tabAutoUpcoming: "తదుపరి ఆరాధన",
+    tabSunMorning: "ఆదివారం ఉదయం",
+    tabSunEvening: "ఆదివారం సాయంత్రం",
+    tabWedFasting: "బుధవారం ఉపవాసం",
+    tabFriCottage: "శుక్రవారం కాటేజ్",
+    selectedServiceLabel: "ఆరాధన సమయ పట్టిక",
+    scheduleDrawerOpen: "వారపు సమయాలు & వివరాలు ▾",
+    scheduleDrawerClose: "సమయాలు మూసివేయండి ▴",
+    liveBadgeActive: "ప్రత్యక్ష ప్రసారం",
+    liveEqStatus: "ప్రత్యక్ష ఆరాధన ప్రసారమవుతోంది",
+    istTimezoneNote: "భారతీయ ప్రామాణిక సమయం (IST, UTC+5:30) లో లైవ్ కౌంట్‌డౌన్",
+    reminderActiveBtn: "✓ రిమైండర్ ఆక్టివ్",
+    copyInviteBtn: "ఆహ్వానం కాపీ చేయండి",
+    inviteCopiedToast: "ఆరాధన ఆహ్వానం క్లిప్‌బోర్డ్‌కి కాపీ చేయబడింది!",
+    selectServiceBtn: "కౌంట్‌డౌన్ చూడండి",
+    liveSyncTag: "ఆరాధన కౌంట్‌డౌన్",
+    liveTimezoneTag: "IST · UTC+5:30"
   }
 };
 
@@ -683,12 +773,25 @@ function applyLanguage(lang, { rerenderDynamic = true } = {}) {
   if (typeof syncAudioModeButton === "function") syncAudioModeButton();
   if (typeof syncSettingsView === "function") syncSettingsView(true);
 
+  const schedToggleText = document.getElementById("liveScheduleToggleText");
+  const drawer = document.getElementById("liveScheduleDrawer");
+  if (schedToggleText && drawer) {
+    schedToggleText.textContent = drawer.hidden ? t("scheduleDrawerOpen") : t("scheduleDrawerClose");
+  }
+  const reminderText = document.getElementById("liveReminderBtnText");
+  if (reminderText) {
+    const isReminded = localStorage.getItem("shalom_live_reminder_enabled") === "1";
+    reminderText.textContent = isReminded ? t("reminderActiveBtn") : t("setReminderBtn");
+  }
+
   if (rerenderDynamic) {
     if (typeof renderHistory === "function") renderHistory();
     renderContinueWatching();
     if (typeof syncPlaylistDetailFavButton === "function") syncPlaylistDetailFavButton();
     if (typeof renderPlaylistDetailTracks === "function") renderPlaylistDetailTracks();
     if (typeof renderWatchPlaylistQueue === "function") renderWatchPlaylistQueue();
+    if (typeof renderLiveServicesUI === "function") renderLiveServicesUI();
+    if (typeof updateLiveBannerUI === "function") updateLiveBannerUI();
     if (libraryData) {
       renderLibrary(libraryData);
     } else {
@@ -919,6 +1022,7 @@ function applyTheme(theme) {
   } else {
     root.setAttribute("data-theme", mode);
   }
+  root.setAttribute("data-theme-mode", cfg.isLight ? "light" : "dark");
   if (metaTheme) metaTheme.setAttribute("content", cfg.metaColor);
 
   if (cfg.isLight) {
@@ -4195,6 +4299,7 @@ async function loadAdminLibrary(forceRefresh = false) {
   };
   renderAdminStats();
   renderAdminItems();
+  loadAdminLiveSettingsInApp();
 }
 
 function renderAdminStats() {
@@ -4350,6 +4455,23 @@ function openVideoEditor(video = null) {
   }
 }
 
+function updateAdminVideoPreview() {
+  const urlVal = document.getElementById("adminVideoUrl")?.value.trim() || "";
+  const preview = document.getElementById("adminVideoPreview");
+  const img = document.getElementById("adminVideoPreviewImg");
+  const text = document.getElementById("adminVideoPreviewText");
+  if (!preview || !img || !text) return;
+
+  const vid = extractAnyYouTubeVideoId(urlVal);
+  if (vid) {
+    img.src = getPreferredThumbnail(vid);
+    text.textContent = `YouTube Video ID: ${vid}`;
+    preview.hidden = false;
+  } else {
+    preview.hidden = true;
+  }
+}
+
 function openPlaylistEditor(playlist = null) {
   document.getElementById("adminVideoEditorPanel").hidden = true;
   const panel = document.getElementById("adminPlaylistEditorPanel");
@@ -4378,48 +4500,909 @@ function openPlaylistEditor(playlist = null) {
   }
 }
 
-function updateAdminVideoPreview() {
-  const urlVal = document.getElementById("adminVideoUrl")?.value.trim() || "";
-  const preview = document.getElementById("adminVideoPreview");
-  const img = document.getElementById("adminVideoPreviewImg");
-  const text = document.getElementById("adminVideoPreviewText");
+function updateAdminPlaylistPreview() {
+  const urlVal = document.getElementById("adminPlaylistUrl")?.value.trim() || "";
+  const firstVidVal = document.getElementById("adminPlaylistFirstVideo")?.value.trim() || "";
+  const thumbVal = document.getElementById("adminPlaylistThumb")?.value.trim() || "";
+  const preview = document.getElementById("adminPlaylistPreview");
+  const img = document.getElementById("adminPlaylistPreviewImg");
+  const text = document.getElementById("adminPlaylistPreviewText");
   if (!preview || !img || !text) return;
 
-  const vid = extractAnyYouTubeVideoId(urlVal);
-  if (vid) {
-    img.src = getPreferredThumbnail(vid);
-    text.textContent = `YouTube Video ID: ${vid}`;
+  const customThumb = safeImageURL(thumbVal);
+  const sampleVid = extractAnyYouTubeVideoId(firstVidVal) || extractAnyYouTubeVideoId(urlVal);
+  const listId = extractYouTubeListIdFromUrl(urlVal);
+
+  if (customThumb) {
+    img.src = customThumb;
+    text.textContent = listId ? `Playlist ID: ${listId} (custom thumbnail)` : "Custom playlist thumbnail";
+    preview.hidden = false;
+  } else if (sampleVid) {
+    img.src = getPreferredThumbnail(sampleVid);
+    text.textContent = listId ? `Playlist ID: ${listId} · Sample video: ${sampleVid}` : `Sample video ID: ${sampleVid}`;
     preview.hidden = false;
   } else {
     preview.hidden = true;
   }
 }
 
-function updateAdminPlaylistPreview() {
-  const thumbVal = document.getElementById("adminPlaylistThumb")?.value.trim() || "";
-  const sampleVal = document.getElementById("adminPlaylistFirstVideo")?.value.trim() || "";
-  const urlVal = document.getElementById("adminPlaylistUrl")?.value.trim() || "";
-  const preview = document.getElementById("adminPlaylistPreview");
-  const img = document.getElementById("adminPlaylistPreviewImg");
-  const text = document.getElementById("adminPlaylistPreviewText");
-  if (!preview || !img || !text) return;
+/* ==========================================================
+   LIVE SERVICE BROADCAST & COUNTDOWN BANNER (SHALOM TABERNACLE)
+========================================================== */
 
-  const safeCustom = safeImageURL(thumbVal);
-  const sampleId =
-    (/^[A-Za-z0-9_-]{11}$/.test(sampleVal) ? sampleVal : extractAnyYouTubeVideoId(sampleVal)) ||
-    extractAnyYouTubeVideoId(urlVal);
-
-  if (safeCustom) {
-    img.src = safeCustom;
-    text.textContent = "Custom thumbnail preview";
-    preview.hidden = false;
-  } else if (sampleId) {
-    img.src = getPreferredThumbnail(sampleId);
-    text.textContent = `Playlist thumbnail from video ID: ${sampleId}`;
-    preview.hidden = false;
-  } else {
-    preview.hidden = true;
+const DEFAULT_CHURCH_SERVICES = [
+  {
+    id: "sunday_morning",
+    scheduleType: "weekly",
+    specificDate: "",
+    day: 0,
+    startTime: "09:30",
+    endTime: "13:00",
+    startHour: 9,
+    startMin: 30,
+    endHour: 13,
+    endMin: 0,
+    tabLabel: "Sun 9:30 AM",
+    nameEn: "Sunday Morning Service",
+    nameTe: "ఆదివారం ఉదయకాల ఆరాధన",
+    descEn: "Worship & Ministry Service",
+    descTe: "ఉదయకాల ఆరాధన & వాక్య పరిచర్య",
+    preacher: "",
+    visible: true
+  },
+  {
+    id: "sunday_evening",
+    scheduleType: "weekly",
+    specificDate: "",
+    day: 0,
+    startTime: "18:30",
+    endTime: "20:30",
+    startHour: 18,
+    startMin: 30,
+    endHour: 20,
+    endMin: 30,
+    tabLabel: "Sun 6:30 PM",
+    nameEn: "Sunday Evening Service",
+    nameTe: "ఆదివారం సాయంకాల ఆరాధన",
+    descEn: "Evening Praise & Word",
+    descTe: "సాయంకాల స్తుతి & వాక్యం",
+    preacher: "",
+    visible: true
+  },
+  {
+    id: "wednesday_fasting",
+    scheduleType: "weekly",
+    specificDate: "",
+    day: 3,
+    startTime: "10:30",
+    endTime: "13:00",
+    startHour: 10,
+    startMin: 30,
+    endHour: 13,
+    endMin: 0,
+    tabLabel: "Wed 10:30 AM",
+    nameEn: "Wednesday Fasting & Prayer",
+    nameTe: "బుధవారం ఉపవాస ప్రార్థన",
+    descEn: "Fasting & Intercession Prayer",
+    descTe: "ఉపవాస & మధ్యవర్తిత్వ ప్రార్థన",
+    preacher: "",
+    visible: true
+  },
+  {
+    id: "friday_cottage",
+    scheduleType: "weekly",
+    specificDate: "",
+    day: 5,
+    startTime: "19:00",
+    endTime: "21:00",
+    startHour: 19,
+    startMin: 0,
+    endHour: 21,
+    endMin: 0,
+    tabLabel: "Fri 7:00 PM",
+    nameEn: "Friday Cottage Meeting",
+    nameTe: "శుక్రవారం ప్రార్థన కూటం",
+    descEn: "Cottage Prayer & Fellowship",
+    descTe: "కాటేజ్ కూటం & సహవాసం",
+    preacher: "",
+    visible: true
   }
+];
+
+const SERVICE_DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const SERVICE_DAYS_SHORT_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const SERVICE_DAYS_TE = ["ఆదివారం", "సోమవారం", "మంగళవారం", "బుధవారం", "గురువారం", "శుక్రవారం", "శనివారం"];
+const SERVICE_MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+let selectedServiceTab = "auto";
+let adminServiceConfirmDeleteId = "";
+let liveSettingsState = {
+  mode: "auto",
+  liveUrl: "",
+  liveTitle: "Sunday Morning Worship & Ministry Service",
+  preacher: "Pas. Joel. P",
+  location: "Visakhapatnam",
+  services: DEFAULT_CHURCH_SERVICES.map(s => ({ ...s }))
+};
+
+let liveTickerInterval = null;
+
+function getAllServicesList() {
+  if (Array.isArray(liveSettingsState.services)) {
+    return liveSettingsState.services;
+  }
+  return DEFAULT_CHURCH_SERVICES;
+}
+
+function getVisibleServicesList() {
+  return getAllServicesList().filter(s => s && s.visible !== false);
+}
+
+function formatServiceTime12h(hour, min) {
+  const h = Number(hour) || 0;
+  const m = Number(min) || 0;
+  const ampm = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 || 12;
+  return `${String(h12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${ampm}`;
+}
+
+function formatSpecificDateLabel(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ""))) return dateStr || "";
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const dayShort = SERVICE_DAYS_SHORT_EN[dt.getUTCDay()] || "";
+  const monShort = SERVICE_MONTHS_EN[m - 1] || "";
+  return `${dayShort}, ${monShort} ${d}, ${y}`;
+}
+
+function formatServiceDayHeading(svc, isTe = false) {
+  if (svc.scheduleType === "date" && svc.specificDate) {
+    const [, m, d] = svc.specificDate.split("-").map(Number);
+    const monShort = SERVICE_MONTHS_EN[(m || 1) - 1] || "";
+    return `${monShort} ${d || ""}`;
+  }
+  const dayIdx = Number.isInteger(svc.day) ? svc.day : Number(svc.day) || 0;
+  return isTe ? (SERVICE_DAYS_TE[dayIdx] || SERVICE_DAYS_TE[0]) : (SERVICE_DAYS_EN[dayIdx] || SERVICE_DAYS_EN[0]);
+}
+
+function getServiceTimeDisplay(svc, isTe = false) {
+  const startLabel = formatServiceTime12h(svc.startHour, svc.startMin);
+  if (svc.scheduleType === "date" && svc.specificDate) {
+    return `${formatSpecificDateLabel(svc.specificDate)} at ${startLabel} IST`;
+  }
+  const dayIdx = Number.isInteger(svc.day) ? svc.day : Number(svc.day) || 0;
+  if (isTe) {
+    return `${SERVICE_DAYS_TE[dayIdx] || SERVICE_DAYS_TE[0]} ${startLabel} IST`;
+  }
+  return `${SERVICE_DAYS_EN[dayIdx] || SERVICE_DAYS_EN[0]} at ${startLabel} IST`;
+}
+
+function getServiceTabLabel(svc, isTe = false) {
+  if (svc.tabLabel && svc.tabLabel.trim()) {
+    if (isTe && svc.id === "sunday_morning" && svc.tabLabel === "Sun 9:30 AM") return t("tabSunMorning");
+    if (isTe && svc.id === "sunday_evening" && svc.tabLabel === "Sun 6:30 PM") return t("tabSunEvening");
+    if (isTe && svc.id === "wednesday_fasting" && svc.tabLabel === "Wed 10:30 AM") return t("tabWedFasting");
+    if (isTe && svc.id === "friday_cottage" && svc.tabLabel === "Fri 7:00 PM") return t("tabFriCottage");
+    return svc.tabLabel.trim();
+  }
+  const startLabel = formatServiceTime12h(svc.startHour, svc.startMin);
+  if (svc.scheduleType === "date" && svc.specificDate) {
+    const [, m, d] = svc.specificDate.split("-").map(Number);
+    return `${SERVICE_MONTHS_EN[(m || 1) - 1] || ""} ${d} · ${startLabel}`;
+  }
+  const dayShort = SERVICE_DAYS_SHORT_EN[svc.day] || "Sun";
+  return `${dayShort} ${startLabel}`;
+}
+
+function getIndianStandardTime(date = new Date()) {
+  const utcMs = date.getTime() + date.getTimezoneOffset() * 60000;
+  return new Date(utcMs + 330 * 60000);
+}
+
+function getIstDateKey(istDate) {
+  const y = istDate.getFullYear();
+  const m = String(istDate.getMonth() + 1).padStart(2, "0");
+  const d = String(istDate.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function checkCurrentServiceWindow(istNow) {
+  const services = getVisibleServicesList();
+  const currentDay = istNow.getDay();
+  const currentDateKey = getIstDateKey(istNow);
+  const currentTotalMin = istNow.getHours() * 60 + istNow.getMinutes();
+
+  for (const svc of services) {
+    const startTotalMin = (Number(svc.startHour) || 0) * 60 + (Number(svc.startMin) || 0);
+    const endTotalMin = (Number(svc.endHour) || 0) * 60 + (Number(svc.endMin) || 0);
+    if (currentTotalMin < startTotalMin || currentTotalMin >= endTotalMin) continue;
+
+    if (svc.scheduleType === "date") {
+      if (svc.specificDate === currentDateKey) return svc;
+    } else if (Number(svc.day) === currentDay) {
+      return svc;
+    }
+  }
+  return null;
+}
+
+function getTimeUntilService(svc, istNow) {
+  if (svc.scheduleType === "date" && /^\d{4}-\d{2}-\d{2}$/.test(svc.specificDate || "")) {
+    const [y, m, d] = svc.specificDate.split("-").map(Number);
+    const target = new Date(y, m - 1, d, Number(svc.startHour) || 0, Number(svc.startMin) || 0, 0, 0);
+    const diffMs = target.getTime() - istNow.getTime();
+    if (diffMs <= 0) {
+      return {
+        service: svc,
+        diffMs: 0,
+        isPast: true,
+        days: 0,
+        hours: 0,
+        mins: 0,
+        secs: 0
+      };
+    }
+    const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((diffMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+    const secs = Math.floor((diffMs % (1000 * 60)) / 1000);
+    return {
+      service: svc,
+      diffMs,
+      isPast: false,
+      days: Math.max(0, days),
+      hours: Math.max(0, hours),
+      mins: Math.max(0, mins),
+      secs: Math.max(0, secs)
+    };
+  }
+
+  const currentDay = istNow.getDay();
+  const currentTotalMin = istNow.getHours() * 60 + istNow.getMinutes();
+  const currentSec = istNow.getSeconds();
+
+  let dayDiff = (Number(svc.day) || 0) - currentDay;
+  const startTotalMin = (Number(svc.startHour) || 0) * 60 + (Number(svc.startMin) || 0);
+
+  if (dayDiff < 0 || (dayDiff === 0 && currentTotalMin >= startTotalMin)) {
+    dayDiff += 7;
+  }
+
+  const diffMin = dayDiff * 24 * 60 + (startTotalMin - currentTotalMin);
+  const diffMs = (diffMin * 60 - currentSec) * 1000;
+
+  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((diffMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+  const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+  const secs = Math.floor((diffMs % (1000 * 60)) / 1000);
+
+  return {
+    service: svc,
+    diffMs,
+    isPast: false,
+    days: Math.max(0, days),
+    hours: Math.max(0, hours),
+    mins: Math.max(0, mins),
+    secs: Math.max(0, secs)
+  };
+}
+
+function findNextUpcomingService(istNow) {
+  const services = getVisibleServicesList();
+  if (!services.length) {
+    return null;
+  }
+
+  let minDiffMs = Infinity;
+  let bestCandidate = null;
+
+  for (const svc of services) {
+    const res = getTimeUntilService(svc, istNow);
+    if (!res.isPast && res.diffMs > 0 && res.diffMs < minDiffMs) {
+      minDiffMs = res.diffMs;
+      bestCandidate = res;
+    }
+  }
+
+  if (!bestCandidate) {
+    bestCandidate = getTimeUntilService(services[0], istNow);
+  }
+
+  return bestCandidate;
+}
+
+function playSacredChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = "sine";
+    osc1.frequency.setValueAtTime(659.25, now);
+    gain1.gain.setValueAtTime(0, now);
+    gain1.gain.linearRampToValueAtTime(0.18, now + 0.04);
+    gain1.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
+    osc1.connect(gain1);
+    gain1.connect(ctx.destination);
+    osc1.start(now);
+    osc1.stop(now + 1.2);
+
+    const osc2 = ctx.createOscillator();
+    const gain2 = ctx.createGain();
+    osc2.type = "sine";
+    osc2.frequency.setValueAtTime(830.61, now + 0.14);
+    gain2.gain.setValueAtTime(0, now + 0.14);
+    gain2.gain.linearRampToValueAtTime(0.15, now + 0.18);
+    gain2.gain.exponentialRampToValueAtTime(0.0001, now + 1.5);
+    osc2.connect(gain2);
+    gain2.connect(ctx.destination);
+    osc2.start(now + 0.14);
+    osc2.stop(now + 1.5);
+  } catch {}
+}
+
+function getNextServiceOccurrenceWindow(svc) {
+  const istNow = getIndianStandardTime();
+  let targetStart;
+  if (svc.scheduleType === "date" && /^\d{4}-\d{2}-\d{2}$/.test(svc.specificDate || "")) {
+    const [y, m, d] = svc.specificDate.split("-").map(Number);
+    targetStart = new Date(y, m - 1, d, Number(svc.startHour) || 0, Number(svc.startMin) || 0, 0, 0);
+  } else {
+    const countdown = getTimeUntilService(svc, istNow);
+    targetStart = new Date(istNow.getTime() + countdown.diffMs);
+  }
+  const startTotalMin = (Number(svc.startHour) || 0) * 60 + (Number(svc.startMin) || 0);
+  const endTotalMin = (Number(svc.endHour) || 0) * 60 + (Number(svc.endMin) || 0);
+  const durationMin = Math.max(30, endTotalMin - startTotalMin);
+  const targetEnd = new Date(targetStart.getTime() + durationMin * 60000);
+
+  const fmt = (dt) =>
+    `${dt.getFullYear()}${String(dt.getMonth() + 1).padStart(2, "0")}${String(dt.getDate()).padStart(2, "0")}T${String(dt.getHours()).padStart(2, "0")}${String(dt.getMinutes()).padStart(2, "0")}00`;
+
+  return `${fmt(targetStart)}/${fmt(targetEnd)}`;
+}
+
+function openGoogleCalendarForService(svc) {
+  if (!svc) return;
+  const isTe = getPreferredLanguage() === "te";
+  const svcName = isTe ? (svc.nameTe || svc.nameEn) : svc.nameEn;
+  const preacher = svc.preacher || liveSettingsState.preacher || "Pas. Joel. P";
+  const location = liveSettingsState.location || "Visakhapatnam";
+  const title = `Shalom Tabernacle — ${svcName}`;
+  const desc = `${svc.descEn || "Church service"} with ${preacher} at Shalom Tabernacle, ${location}. Everyone is warmly welcome to attend in person or watch online!`;
+  const loc = `Shalom Tabernacle, ${location}, Andhra Pradesh`;
+  const dates = getNextServiceOccurrenceWindow(svc);
+
+  const calUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${encodeURIComponent(dates)}&ctz=Asia/Kolkata&details=${encodeURIComponent(desc)}&location=${encodeURIComponent(loc)}`;
+  window.open(calUrl, "_blank", "noopener");
+}
+
+function renderLiveServicesUI() {
+  const tabsContainer = document.getElementById("liveTabsContainer");
+  const schedGrid = document.getElementById("liveSchedGrid");
+  const visibleServices = getVisibleServicesList();
+  const isTelugu = getPreferredLanguage() === "te";
+
+  if (
+    selectedServiceTab !== "auto" &&
+    !visibleServices.some(s => s.id === selectedServiceTab)
+  ) {
+    selectedServiceTab = "auto";
+  }
+
+  if (tabsContainer) {
+    const autoTab = `
+      <button type="button" class="live-tab-btn${selectedServiceTab === "auto" ? " active" : ""}" data-service-tab="auto" id="liveTabAuto">
+        <span data-i18n="tabAutoUpcoming">${escapeHTML(t("tabAutoUpcoming"))}</span>
+      </button>
+    `;
+    const serviceTabs = visibleServices.map((svc) => {
+      const activeClass = selectedServiceTab === svc.id ? " active" : "";
+      const label = getServiceTabLabel(svc, isTelugu);
+      return `
+        <button type="button" class="live-tab-btn${activeClass}" data-service-tab="${escapeHTML(svc.id)}">
+          <span>${escapeHTML(label)}</span>
+        </button>
+      `;
+    }).join("");
+    tabsContainer.innerHTML = autoTab + serviceTabs;
+  }
+
+  if (schedGrid) {
+    if (!visibleServices.length) {
+      schedGrid.innerHTML = `<p class="empty">${escapeHTML(isTelugu ? "సేవల సమయాలు ఇంకా అందుబాటులో లేవు." : "No services scheduled right now.")}</p>`;
+    } else {
+      const selectLabel = t("selectServiceBtn");
+      const calLabel = isTelugu ? "📅 క్యాలెండర్" : "📅 Calendar";
+      schedGrid.innerHTML = visibleServices.map((svc) => {
+        const dayTitle = formatServiceDayHeading(svc, isTelugu);
+        const startText = `${formatServiceTime12h(svc.startHour, svc.startMin)} IST`;
+        const endText = `${formatServiceTime12h(svc.endHour, svc.endMin)} IST`;
+        const title = isTelugu ? (svc.nameTe || svc.nameEn) : svc.nameEn;
+        const desc = isTelugu ? (svc.descTe || svc.descEn) : svc.descEn;
+        return `
+          <div class="live-sched-card" data-card-service="${escapeHTML(svc.id)}">
+            <div class="live-sched-card-top">
+              <span class="live-sched-card-day">${escapeHTML(dayTitle)}</span>
+              <span class="live-sched-card-badge">${escapeHTML(startText)}</span>
+            </div>
+            <h5 class="live-sched-card-title">${escapeHTML(title)}</h5>
+            <p class="live-sched-card-desc">${escapeHTML(desc || "Worship & Ministry Service")}</p>
+            <div class="live-sched-card-time">⏱ ${escapeHTML(formatServiceTime12h(svc.startHour, svc.startMin))} – ${escapeHTML(endText)}</div>
+            <div class="live-sched-card-actions">
+              <button type="button" class="live-sched-btn-sm btn-quick-select" data-select-svc="${escapeHTML(svc.id)}">${escapeHTML(selectLabel)}</button>
+              <button type="button" class="live-sched-btn-sm btn-quick-cal" data-cal-svc="${escapeHTML(svc.id)}">${escapeHTML(calLabel)}</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+  }
+}
+
+async function fetchLiveStatus() {
+  try {
+    const res = await fetch("./api/live-status", { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.success && data.settings) {
+        liveSettingsState = {
+          ...liveSettingsState,
+          ...data.settings,
+          services: Array.isArray(data.settings.services)
+            ? data.settings.services
+            : liveSettingsState.services
+        };
+        renderLiveServicesUI();
+        updateLiveBannerUI();
+      }
+    }
+  } catch {}
+}
+
+function updateLiveBannerUI() {
+  const cardInner = document.getElementById("liveCardInner");
+  const badgeLive = document.getElementById("liveStatusBadgeLive");
+  const badgeUpcoming = document.getElementById("liveStatusBadgeUpcoming");
+  const badgeText = document.getElementById("liveStatusBadgeText");
+  const joinBtn = document.getElementById("liveJoinStreamBtn");
+  const calBtn = document.getElementById("liveAddToCalendarBtn");
+  const radarConsole = document.getElementById("liveRadarConsole");
+  const countdownBlock = document.getElementById("liveCountdownBlock");
+  if (!cardInner) return;
+
+  const istNow = getIndianStandardTime();
+  const isTelugu = getPreferredLanguage() === "te";
+  const visibleServices = getVisibleServicesList();
+
+  let isLiveNow = false;
+  let activeWindowService = null;
+
+  if (liveSettingsState.mode === "live") {
+    isLiveNow = true;
+  } else if (liveSettingsState.mode === "off") {
+    isLiveNow = false;
+  } else {
+    activeWindowService = checkCurrentServiceWindow(istNow);
+    if (activeWindowService) {
+      isLiveNow = true;
+    }
+  }
+
+  let currentDisplayService = null;
+  let currentCountdown = null;
+
+  if (selectedServiceTab !== "auto") {
+    const found = visibleServices.find(s => s.id === selectedServiceTab);
+    if (found) {
+      currentDisplayService = found;
+      currentCountdown = getTimeUntilService(found, istNow);
+    } else {
+      selectedServiceTab = "auto";
+    }
+  }
+
+  if (!currentDisplayService) {
+    const upcoming = findNextUpcomingService(istNow);
+    if (upcoming) {
+      currentDisplayService = upcoming.service;
+      currentCountdown = upcoming;
+    }
+  }
+
+  const activePreacher =
+    (currentDisplayService && currentDisplayService.preacher) ||
+    liveSettingsState.preacher ||
+    "Pas. Joel. P";
+
+  document.querySelectorAll("[data-service-tab]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.serviceTab === selectedServiceTab);
+  });
+
+  document.querySelectorAll(".live-sched-card").forEach(card => {
+    const svcId = card.dataset.cardService;
+    card.classList.toggle("is-active-target", Boolean(currentDisplayService && svcId === currentDisplayService.id));
+  });
+
+  const titleEl = document.getElementById("liveBannerTitle");
+  const preacherEl = document.getElementById("liveBannerPreacher");
+  const timeEl = document.getElementById("liveBannerTime");
+  const descEl = document.getElementById("liveBannerDesc");
+
+  if (preacherEl) preacherEl.textContent = activePreacher;
+
+  if (isLiveNow) {
+    cardInner.classList.add("is-live");
+    if (badgeLive) badgeLive.hidden = false;
+    if (badgeUpcoming) badgeUpcoming.hidden = true;
+    if (joinBtn) joinBtn.hidden = false;
+    if (calBtn) calBtn.hidden = true;
+    if (radarConsole) radarConsole.hidden = false;
+    if (countdownBlock) countdownBlock.hidden = true;
+
+    const liveName = activeWindowService
+      ? (isTelugu ? (activeWindowService.nameTe || activeWindowService.nameEn) : activeWindowService.nameEn)
+      : (isTelugu ? "ప్రత్యక్ష ఆరాధన" : "Live Church Service");
+    const liveTitle = liveSettingsState.liveTitle || (isTelugu ? `${liveName} - ప్రత్యక్ష ప్రసారం` : `${liveName} - Live Broadcast`);
+
+    if (titleEl) titleEl.textContent = liveTitle;
+    if (timeEl) timeEl.textContent = isTelugu ? "ఇప్పుడు ప్రసారమవుతోంది · ప్రత్యక్షం" : "Broadcasting Live from Sanctuary";
+    if (descEl) descEl.textContent = isTelugu ? "వాక్య పరిచర్య & ఆరాధన" : "Worship & Ministry in progress";
+  } else {
+    cardInner.classList.remove("is-live");
+    if (badgeLive) badgeLive.hidden = true;
+    if (badgeUpcoming) badgeUpcoming.hidden = false;
+    if (joinBtn) joinBtn.hidden = true;
+    if (calBtn) calBtn.hidden = !currentDisplayService;
+    if (radarConsole) radarConsole.hidden = true;
+    if (countdownBlock) countdownBlock.hidden = false;
+
+    if (badgeText) {
+      badgeText.textContent = selectedServiceTab === "auto"
+        ? t("upcomingServiceLabel")
+        : t("selectedServiceLabel");
+    }
+
+    if (currentDisplayService) {
+      if (titleEl) titleEl.textContent = isTelugu ? (currentDisplayService.nameTe || currentDisplayService.nameEn) : currentDisplayService.nameEn;
+      if (timeEl) timeEl.textContent = getServiceTimeDisplay(currentDisplayService, isTelugu);
+      if (descEl) descEl.textContent = isTelugu ? (currentDisplayService.descTe || currentDisplayService.descEn) : currentDisplayService.descEn;
+    } else {
+      if (titleEl) titleEl.textContent = isTelugu ? "షాలోమ్ టబర్నికల్ ఆరాధన" : "Shalom Tabernacle Worship";
+      if (timeEl) timeEl.textContent = isTelugu ? "సమయాలు త్వరలో ప్రకటించబడతాయి" : "Service timings will be updated soon";
+      if (descEl) descEl.textContent = isTelugu ? "విశాఖపట్నం" : "Visakhapatnam";
+    }
+
+    const daysEl = document.getElementById("countdownDays");
+    const hoursEl = document.getElementById("countdownHours");
+    const minsEl = document.getElementById("countdownMins");
+    const secsEl = document.getElementById("countdownSecs");
+
+    if (currentCountdown) {
+      if (daysEl) daysEl.textContent = String(currentCountdown.days).padStart(2, "0");
+      if (hoursEl) hoursEl.textContent = String(currentCountdown.hours).padStart(2, "0");
+      if (minsEl) minsEl.textContent = String(currentCountdown.mins).padStart(2, "0");
+      if (secsEl) secsEl.textContent = String(currentCountdown.secs).padStart(2, "0");
+    } else {
+      if (daysEl) daysEl.textContent = "00";
+      if (hoursEl) hoursEl.textContent = "00";
+      if (minsEl) minsEl.textContent = "00";
+      if (secsEl) secsEl.textContent = "00";
+    }
+  }
+}
+
+function initLiveBroadcastFeature() {
+  const joinBtn = document.getElementById("liveJoinStreamBtn");
+  const schedToggleBtn = document.getElementById("liveScheduleToggleBtn");
+  const schedToggleText = document.getElementById("liveScheduleToggleText");
+  const drawer = document.getElementById("liveScheduleDrawer");
+  const calendarBtn = document.getElementById("liveAddToCalendarBtn");
+  const reminderBtn = document.getElementById("liveNotifyReminderBtn");
+  const reminderText = document.getElementById("liveReminderBtnText");
+  const tabsContainer = document.getElementById("liveTabsContainer");
+  const schedGrid = document.getElementById("liveSchedGrid");
+
+  const isReminded = localStorage.getItem("shalom_live_reminder_enabled") === "1";
+  if (reminderText && isReminded) {
+    reminderText.textContent = t("reminderActiveBtn");
+  }
+
+  renderLiveServicesUI();
+
+  // Delegated click handler for dynamic service selector tabs
+  tabsContainer?.addEventListener("click", (e) => {
+    const tabBtn = e.target.closest("[data-service-tab]");
+    if (!tabBtn) return;
+    selectedServiceTab = tabBtn.dataset.serviceTab || "auto";
+    updateLiveBannerUI();
+  });
+
+  // Delegated click handler for dynamic timetable drawer cards
+  schedGrid?.addEventListener("click", (e) => {
+    const selectBtn = e.target.closest(".btn-quick-select");
+    if (selectBtn) {
+      e.stopPropagation();
+      const svcId = selectBtn.dataset.selectSvc;
+      if (svcId) {
+        selectedServiceTab = svcId;
+        updateLiveBannerUI();
+        document.getElementById("liveBroadcastCard")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      return;
+    }
+
+    const calActionBtn = e.target.closest(".btn-quick-cal");
+    if (calActionBtn) {
+      e.stopPropagation();
+      const svcId = calActionBtn.dataset.calSvc;
+      const svc = getVisibleServicesList().find(s => s.id === svcId);
+      if (svc) openGoogleCalendarForService(svc);
+      return;
+    }
+
+    const card = e.target.closest(".live-sched-card[data-card-service]");
+    if (card) {
+      selectedServiceTab = card.dataset.cardService || "auto";
+      updateLiveBannerUI();
+      document.getElementById("liveBroadcastCard")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
+
+  // Join Live Button
+  joinBtn?.addEventListener("click", () => {
+    const liveUrl = liveSettingsState.liveUrl;
+    const title = liveSettingsState.liveTitle || "Shalom Tabernacle Live Service";
+    if (liveUrl) {
+      const vid = extractAnyYouTubeVideoId(liveUrl);
+      openVideoPlayer({
+        title,
+        subtitle: `${liveSettingsState.preacher || "Pas. Joel. P"} · Visakhapatnam`,
+        url: liveUrl,
+        type: "video",
+        videoId: vid || "",
+        thumbnail: vid ? getPreferredThumbnail(vid) : "./logo.png"
+      });
+    } else {
+      const firstVid = libraryData?.videos?.[0];
+      if (firstVid) {
+        openVideoPlayer({
+          title: `🔴 Live: ${firstVid.title}`,
+          subtitle: firstVid.subtitle,
+          url: firstVid.url,
+          type: "video",
+          videoId: firstVid.videoId || "",
+          thumbnail: firstVid.thumbnail || "./logo.png"
+        });
+      } else {
+        window.open("https://www.youtube.com", "_blank", "noopener");
+      }
+    }
+  });
+
+  // Schedule Drawer Toggle
+  schedToggleBtn?.addEventListener("click", () => {
+    if (!drawer) return;
+    drawer.hidden = !drawer.hidden;
+    const isTe = getPreferredLanguage() === "te";
+    if (schedToggleText) {
+      schedToggleText.textContent = drawer.hidden
+        ? (isTe ? "వారపు సమయాలు & వివరాలు ▾" : "Weekly Timetable & Info ▾")
+        : (isTe ? "సమయాలు మూసివేయండి ▴" : "Close Timetable ▴");
+    }
+  });
+
+  // Add to Calendar Button
+  calendarBtn?.addEventListener("click", () => {
+    const istNow = getIndianStandardTime();
+    const visibleServices = getVisibleServicesList();
+    let targetSvc = visibleServices[0] || null;
+    if (selectedServiceTab !== "auto") {
+      targetSvc = visibleServices.find(s => s.id === selectedServiceTab) || targetSvc;
+    } else {
+      const next = findNextUpcomingService(istNow);
+      if (next) targetSvc = next.service;
+    }
+    if (targetSvc) {
+      openGoogleCalendarForService(targetSvc);
+    }
+  });
+
+  // Reminder Toggle Button with Harmonic Sacred Chime
+  reminderBtn?.addEventListener("click", async () => {
+    const active = localStorage.getItem("shalom_live_reminder_enabled") === "1";
+    if (active) {
+      localStorage.removeItem("shalom_live_reminder_enabled");
+      if (reminderText) reminderText.textContent = t("setReminderBtn");
+      showToast(getPreferredLanguage() === "te" ? "రిమైండర్ తీసివేయబడింది" : "Reminder removed");
+    } else {
+      localStorage.setItem("shalom_live_reminder_enabled", "1");
+      if (reminderText) reminderText.textContent = t("reminderActiveBtn");
+      playSacredChime();
+      if ("Notification" in window && Notification.permission === "default") {
+        try {
+          await Notification.requestPermission();
+        } catch {}
+      }
+      showToast(t("reminderActiveToast"));
+    }
+  });
+
+  fetchLiveStatus();
+  updateLiveBannerUI();
+
+  if (liveTickerInterval) clearInterval(liveTickerInterval);
+  liveTickerInterval = setInterval(() => {
+    updateLiveBannerUI();
+  }, 1000);
+
+  setInterval(() => {
+    fetchLiveStatus();
+  }, 60000);
+}
+
+function toggleAdminServiceScheduleFields() {
+  const typeEl = document.getElementById("adminSvcScheduleType");
+  const dayWrap = document.getElementById("adminSvcDayWrap");
+  const dateWrap = document.getElementById("adminSvcDateWrap");
+  const dateInput = document.getElementById("adminSvcDateInput");
+  const isDate = typeEl && typeEl.value === "date";
+  if (dayWrap) dayWrap.hidden = isDate;
+  if (dateWrap) dateWrap.hidden = !isDate;
+  if (dateInput) dateInput.required = Boolean(isDate);
+}
+
+function openAdminServiceForm(service = null) {
+  const wrap = document.getElementById("adminServiceFormWrap");
+  const titleEl = document.getElementById("adminServiceFormTitle");
+  const editIdEl = document.getElementById("adminServiceEditId");
+  const nameEnEl = document.getElementById("adminSvcNameEn");
+  const nameTeEl = document.getElementById("adminSvcNameTe");
+  const tabLabelEl = document.getElementById("adminSvcTabLabel");
+  const typeEl = document.getElementById("adminSvcScheduleType");
+  const dayEl = document.getElementById("adminSvcDaySelect");
+  const dateEl = document.getElementById("adminSvcDateInput");
+  const startEl = document.getElementById("adminSvcStartTime");
+  const endEl = document.getElementById("adminSvcEndTime");
+  const preacherEl = document.getElementById("adminSvcPreacher");
+  const descEl = document.getElementById("adminSvcDescEn");
+  const visEl = document.getElementById("adminSvcVisible");
+
+  showAdminBoxError("adminServicesError", "");
+  if (!wrap) return;
+
+  if (service) {
+    if (titleEl) titleEl.textContent = "Edit Service Option";
+    if (editIdEl) editIdEl.value = service.id || "";
+    if (nameEnEl) nameEnEl.value = service.nameEn || "";
+    if (nameTeEl) nameTeEl.value = service.nameTe && service.nameTe !== service.nameEn ? service.nameTe : "";
+    if (tabLabelEl) tabLabelEl.value = service.tabLabel || "";
+    if (typeEl) typeEl.value = service.scheduleType === "date" ? "date" : "weekly";
+    if (dayEl) dayEl.value = String(Number.isInteger(service.day) ? service.day : 0);
+    if (dateEl) dateEl.value = service.specificDate || "";
+    if (startEl) startEl.value = service.startTime || `${String(service.startHour || 9).padStart(2, "0")}:${String(service.startMin || 0).padStart(2, "0")}`;
+    if (endEl) endEl.value = service.endTime || `${String(service.endHour || 11).padStart(2, "0")}:${String(service.endMin || 30).padStart(2, "0")}`;
+    if (preacherEl) preacherEl.value = service.preacher || "";
+    if (descEl) descEl.value = service.descEn || "";
+    if (visEl) visEl.checked = service.visible !== false;
+  } else {
+    if (titleEl) titleEl.textContent = "Add New Service Option";
+    if (editIdEl) editIdEl.value = "";
+    if (nameEnEl) nameEnEl.value = "";
+    if (nameTeEl) nameTeEl.value = "";
+    if (tabLabelEl) tabLabelEl.value = "";
+    if (typeEl) typeEl.value = "weekly";
+    if (dayEl) dayEl.value = "0";
+    if (dateEl) dateEl.value = "";
+    if (startEl) startEl.value = "09:30";
+    if (endEl) endEl.value = "11:30";
+    if (preacherEl) preacherEl.value = "";
+    if (descEl) descEl.value = "";
+    if (visEl) visEl.checked = true;
+  }
+
+  toggleAdminServiceScheduleFields();
+  wrap.hidden = false;
+  wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function closeAdminServiceForm() {
+  const wrap = document.getElementById("adminServiceFormWrap");
+  if (wrap) wrap.hidden = true;
+  showAdminBoxError("adminServicesError", "");
+}
+
+function renderAdminServicesList() {
+  const listEl = document.getElementById("adminServicesList");
+  if (!listEl) return;
+  const services = getAllServicesList();
+  if (!services.length) {
+    listEl.innerHTML = `<p class="empty">No service options configured yet. Click "+ Add Service" above to add one for the Home tab.</p>`;
+    return;
+  }
+
+  listEl.innerHTML = services.map((svc) => {
+    const isVisible = svc.visible !== false;
+    const scheduleBadge = svc.scheduleType === "date" && svc.specificDate
+      ? formatSpecificDateLabel(svc.specificDate)
+      : `Every ${SERVICE_DAYS_EN[svc.day] || "Sunday"}`;
+    const timeRange = `${formatServiceTime12h(svc.startHour, svc.startMin)} – ${formatServiceTime12h(svc.endHour, svc.endMin)} IST`;
+    const isArmed = adminServiceConfirmDeleteId === svc.id;
+    return `
+      <div class="admin-service-card${isVisible ? "" : " is-hidden-service"}" data-service-id="${escapeHTML(svc.id)}">
+        <div class="admin-service-info">
+          <div class="admin-service-title-row">
+            <span class="admin-service-title">${escapeHTML(svc.nameEn)}</span>
+            <span class="admin-badge ${isVisible ? "visible" : "hidden-badge"}">${isVisible ? "On Home Tab" : "Hidden"}</span>
+          </div>
+          <div class="admin-service-meta">
+            ${escapeHTML(scheduleBadge)} · ${escapeHTML(timeRange)}${svc.preacher ? ` · ${escapeHTML(svc.preacher)}` : ""}
+            ${svc.tabLabel ? ` · Tab: "${escapeHTML(svc.tabLabel)}"` : ""}
+          </div>
+        </div>
+        <div class="admin-service-actions">
+          <button type="button" class="admin-btn-sm" data-admin-svc-action="edit" data-svc-id="${escapeHTML(svc.id)}">Edit</button>
+          <button type="button" class="admin-btn-sm" data-admin-svc-action="toggle-visible" data-svc-id="${escapeHTML(svc.id)}">${isVisible ? "Hide" : "Show"}</button>
+          ${isArmed
+            ? `<button type="button" class="admin-btn-sm danger-solid" data-admin-svc-action="confirm-delete" data-svc-id="${escapeHTML(svc.id)}">Confirm Delete</button>`
+            : `<button type="button" class="admin-btn-sm danger" data-admin-svc-action="ask-delete" data-svc-id="${escapeHTML(svc.id)}">Delete</button>`
+          }
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function applyAdminSettingsToHomeAndList(settings) {
+  if (!settings) return;
+  liveSettingsState = {
+    ...liveSettingsState,
+    ...settings,
+    services: Array.isArray(settings.services) ? settings.services : liveSettingsState.services
+  };
+  renderLiveServicesUI();
+  updateLiveBannerUI();
+  renderAdminServicesList();
+}
+
+async function loadAdminLiveSettingsInApp() {
+  const { ok, data } = await adminApiFetch("./api/live-status");
+  if (!ok || !data?.settings) return;
+  const s = data.settings;
+  liveSettingsState = {
+    ...liveSettingsState,
+    ...s,
+    services: Array.isArray(s.services) ? s.services : liveSettingsState.services
+  };
+
+  const modeEl = document.getElementById("adminLiveModeSelect");
+  const urlEl = document.getElementById("adminLiveUrlInput");
+  const titleEl = document.getElementById("adminLiveTitleInput");
+  const preacherEl = document.getElementById("adminLivePreacherInput");
+  const locEl = document.getElementById("adminLiveLocationInput");
+  const statusBox = document.getElementById("adminLiveStatusBox");
+
+  if (modeEl) modeEl.value = s.mode || "auto";
+  if (urlEl) urlEl.value = s.liveUrl || "";
+  if (titleEl) titleEl.value = s.liveTitle || "";
+  if (preacherEl) preacherEl.value = s.preacher || "";
+  if (locEl) locEl.value = s.location || "";
+
+  if (statusBox) {
+    statusBox.textContent =
+      s.mode === "live"
+        ? "🔴 Broadcast Status: LIVE NOW is currently active on the Home screen."
+        : s.mode === "off"
+        ? "⏸ Broadcast Status: Standby / Countdown is forced."
+        : "⏱ Broadcast Status: Auto-Schedule (Live during church service hours).";
+  }
+
+  renderLiveServicesUI();
+  updateLiveBannerUI();
+  renderAdminServicesList();
 }
 
 function initPastorAdmin() {
@@ -4577,6 +5560,8 @@ function initPastorAdmin() {
     document.getElementById("adminPlaylistEditorPanel").hidden = true;
     document.getElementById("adminChangePwPanel").hidden = true;
     document.getElementById("adminSheetSyncPanel").hidden = true;
+    const adminLivePanelEl = document.getElementById("adminLivePanel");
+    if (adminLivePanelEl) adminLivePanelEl.hidden = true;
     setAdminScreen("login");
     loadLibrary(true);
     showToast("Signed out of Pastor Admin");
@@ -4604,6 +5589,212 @@ function initPastorAdmin() {
   document.getElementById("adminCloseSheetSyncBtn")?.addEventListener("click", () => {
     const panel = document.getElementById("adminSheetSyncPanel");
     if (panel) panel.hidden = true;
+  });
+
+  // Pastor Admin Live Broadcast Controls
+  document.getElementById("adminLiveToggleBtn")?.addEventListener("click", () => {
+    const panel = document.getElementById("adminLivePanel");
+    if (panel) {
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) {
+        loadAdminLiveSettingsInApp();
+      }
+    }
+    showAdminBoxError("adminLiveError", "");
+  });
+
+  document.getElementById("adminCloseLivePanelBtn")?.addEventListener("click", () => {
+    const panel = document.getElementById("adminLivePanel");
+    if (panel) panel.hidden = true;
+  });
+
+  document.getElementById("adminTestLiveBtn")?.addEventListener("click", () => {
+    const liveUrl = document.getElementById("adminLiveUrlInput")?.value.trim();
+    if (!liveUrl) {
+      showAdminBoxError("adminLiveError", "Please enter a YouTube video or live URL to test.");
+      return;
+    }
+    const vid = extractAnyYouTubeVideoId(liveUrl);
+    if (!vid) {
+      showAdminBoxError("adminLiveError", "Could not extract a valid YouTube video ID from this URL.");
+      return;
+    }
+    openVideoPlayer({
+      title: document.getElementById("adminLiveTitleInput")?.value.trim() || "Live Worship Service",
+      subtitle: `${document.getElementById("adminLivePreacherInput")?.value.trim() || "Pas. Joel. P"} · Visakhapatnam`,
+      url: liveUrl,
+      type: "video",
+      videoId: vid,
+      thumbnail: getPreferredThumbnail(vid)
+    });
+  });
+
+  document.getElementById("adminLiveForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAdminBoxError("adminLiveError", "");
+    const saveBtn = document.getElementById("adminSaveLiveBtn");
+    const payload = {
+      mode: document.getElementById("adminLiveModeSelect")?.value || "auto",
+      liveUrl: document.getElementById("adminLiveUrlInput")?.value.trim() || "",
+      liveTitle: document.getElementById("adminLiveTitleInput")?.value.trim() || "",
+      preacher: document.getElementById("adminLivePreacherInput")?.value.trim() || "",
+      location: document.getElementById("adminLiveLocationInput")?.value.trim() || ""
+    };
+
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      const { ok, data } = await adminApiFetch("./api/admin/live-status", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+
+      if (ok && data?.success) {
+        showToast("Live broadcast settings saved");
+        if (data.settings) {
+          applyAdminSettingsToHomeAndList(data.settings);
+        }
+        await loadAdminLiveSettingsInApp();
+      } else {
+        showAdminBoxError("adminLiveError", data?.message || "Failed to save live settings.");
+      }
+    } catch {
+      showAdminBoxError("adminLiveError", "Network error while saving live settings.");
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  });
+
+  // Pastor Admin: Customize Home Service Options CRUD
+  document.getElementById("adminAddServiceBtn")?.addEventListener("click", () => {
+    openAdminServiceForm(null);
+  });
+
+  document.getElementById("adminCancelServiceBtn")?.addEventListener("click", () => {
+    closeAdminServiceForm();
+  });
+
+  document.getElementById("adminSvcScheduleType")?.addEventListener("change", toggleAdminServiceScheduleFields);
+
+  document.getElementById("adminResetServicesBtn")?.addEventListener("click", async () => {
+    showAdminBoxError("adminServicesError", "");
+    const resetBtn = document.getElementById("adminResetServicesBtn");
+    if (resetBtn) resetBtn.disabled = true;
+    try {
+      const { ok, data } = await adminApiFetch("./api/admin/services/reset", { method: "POST" });
+      if (ok && data?.success) {
+        adminServiceConfirmDeleteId = "";
+        closeAdminServiceForm();
+        applyAdminSettingsToHomeAndList(data.settings);
+        showToast("Default service options restored");
+      } else {
+        showAdminBoxError("adminServicesError", data?.message || "Could not restore default services.");
+      }
+    } catch {
+      showAdminBoxError("adminServicesError", "Network error while resetting services.");
+    } finally {
+      if (resetBtn) resetBtn.disabled = false;
+    }
+  });
+
+  document.getElementById("adminServiceForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAdminBoxError("adminServicesError", "");
+    const saveBtn = document.getElementById("adminSaveServiceBtn");
+    const editId = document.getElementById("adminServiceEditId")?.value.trim() || "";
+    const scheduleType = document.getElementById("adminSvcScheduleType")?.value === "date" ? "date" : "weekly";
+
+    const payload = {
+      nameEn: document.getElementById("adminSvcNameEn")?.value.trim() || "",
+      nameTe: document.getElementById("adminSvcNameTe")?.value.trim() || "",
+      tabLabel: document.getElementById("adminSvcTabLabel")?.value.trim() || "",
+      scheduleType,
+      day: Number(document.getElementById("adminSvcDaySelect")?.value || 0),
+      specificDate: scheduleType === "date" ? (document.getElementById("adminSvcDateInput")?.value || "") : "",
+      startTime: document.getElementById("adminSvcStartTime")?.value || "09:30",
+      endTime: document.getElementById("adminSvcEndTime")?.value || "11:30",
+      preacher: document.getElementById("adminSvcPreacher")?.value.trim() || "",
+      descEn: document.getElementById("adminSvcDescEn")?.value.trim() || "",
+      visible: document.getElementById("adminSvcVisible")?.checked !== false
+    };
+
+    const endpoint = editId
+      ? `./api/admin/services/${encodeURIComponent(editId)}`
+      : "./api/admin/services";
+    const method = editId ? "PUT" : "POST";
+
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      const { ok, data } = await adminApiFetch(endpoint, {
+        method,
+        body: JSON.stringify(payload)
+      });
+      if (ok && data?.success) {
+        closeAdminServiceForm();
+        if (data.settings) {
+          applyAdminSettingsToHomeAndList(data.settings);
+        } else {
+          await loadAdminLiveSettingsInApp();
+        }
+        showToast(editId ? "Service updated on Home tab" : "Service added to Home tab");
+      } else {
+        showAdminBoxError("adminServicesError", data?.message || "Could not save service option.");
+      }
+    } catch {
+      showAdminBoxError("adminServicesError", "Network error while saving service.");
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  });
+
+  document.getElementById("adminServicesList")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-admin-svc-action]");
+    if (!btn) return;
+    const action = btn.dataset.adminSvcAction;
+    const svcId = btn.dataset.svcId || "";
+    const services = getAllServicesList();
+    const svc = services.find(s => s.id === svcId);
+
+    if (action === "edit" && svc) {
+      openAdminServiceForm(svc);
+      return;
+    }
+
+    if (action === "toggle-visible" && svc) {
+      showAdminBoxError("adminServicesError", "");
+      const nextVisible = svc.visible === false;
+      const { ok, data } = await adminApiFetch(`./api/admin/services/${encodeURIComponent(svcId)}`, {
+        method: "PUT",
+        body: JSON.stringify({ visible: nextVisible })
+      });
+      if (ok && data?.success) {
+        if (data.settings) applyAdminSettingsToHomeAndList(data.settings);
+        showToast(nextVisible ? "Service shown on Home tab" : "Service hidden from Home tab");
+      } else {
+        showAdminBoxError("adminServicesError", data?.message || "Could not update service visibility.");
+      }
+      return;
+    }
+
+    if (action === "ask-delete") {
+      adminServiceConfirmDeleteId = svcId;
+      renderAdminServicesList();
+      return;
+    }
+
+    if (action === "confirm-delete") {
+      showAdminBoxError("adminServicesError", "");
+      const { ok, data } = await adminApiFetch(`./api/admin/services/${encodeURIComponent(svcId)}`, {
+        method: "DELETE"
+      });
+      adminServiceConfirmDeleteId = "";
+      if (ok && data?.success) {
+        if (data.settings) applyAdminSettingsToHomeAndList(data.settings);
+        showToast("Service option deleted");
+      } else {
+        showAdminBoxError("adminServicesError", data?.message || "Could not delete service.");
+        renderAdminServicesList();
+      }
+    }
   });
 
   document.getElementById("adminCopyScriptBtn")?.addEventListener("click", async () => {
@@ -4778,6 +5969,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initThemeSwitcher();
   initAppSettings();
   initOfflineIndicator();
+  initLiveBroadcastFeature();
   initThumbnailDelegation();
   initLoadMoreControls();
   initCardAndHistoryInteractions();

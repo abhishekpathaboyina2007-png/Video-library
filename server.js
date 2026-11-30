@@ -20,6 +20,7 @@ const UPSTREAM_CACHE_MS = 60 * 1000;
 const DATA_DIR = path.join(__dirname, ".data");
 const AUTH_STORE_PATH = path.join(DATA_DIR, "admin-auth.json");
 const LIBRARY_STORE_PATH = path.join(DATA_DIR, "library-store.json");
+const LIVE_SETTINGS_PATH = path.join(DATA_DIR, "live-settings.json");
 
 const SESSION_SECRET =
   process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
@@ -98,6 +99,283 @@ async function getLibraryStore() {
         ? store.videoOverrides
         : {},
     deletedVideoIds: Array.isArray(store.deletedVideoIds) ? store.deletedVideoIds : []
+  };
+}
+
+const DAY_NAMES_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAY_SHORT_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAY_NAMES_TE = ["ఆదివారం", "సోమవారం", "మంగళవారం", "బుధవారం", "గురువారం", "శుక్రవారం", "శనివారం"];
+
+function formatTime12h(hhmm) {
+  const [hStr, mStr] = String(hhmm || "09:30").split(":");
+  let h = Number(hStr);
+  const m = Number(mStr);
+  if (!Number.isInteger(h) || !Number.isInteger(m)) return "09:30 AM";
+  const period = h >= 12 ? "PM" : "AM";
+  h = h % 12 || 12;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")} ${period}`;
+}
+
+function formatTime12hCompact(hhmm) {
+  const [hStr, mStr] = String(hhmm || "09:30").split(":");
+  let h = Number(hStr);
+  const m = Number(mStr);
+  if (!Number.isInteger(h) || !Number.isInteger(m)) return "9:30 AM";
+  const period = h >= 12 ? "PM" : "AM";
+  h = h % 12 || 12;
+  return `${h}:${String(m).padStart(2, "0")} ${period}`;
+}
+
+function formatTeluguTimePhrase(hhmm) {
+  const [hStr] = String(hhmm || "09:30").split(":");
+  const h = Number(hStr);
+  const time12 = formatTime12h(hhmm).replace(/\s*(AM|PM)$/, "");
+  if (h < 12) return `ఉదయం ${time12} IST`;
+  if (h < 16) return `మధ్యాహ్నం ${time12} IST`;
+  if (h < 20) return `సాయంత్రం ${time12} IST`;
+  return `రాత్రి ${time12} IST`;
+}
+
+function buildDefaultServices() {
+  return [
+    {
+      id: "sunday_morning",
+      scheduleType: "weekly",
+      specificDate: "",
+      day: 0,
+      startTime: "09:30",
+      endTime: "13:00",
+      startHour: 9,
+      startMin: 30,
+      endHour: 13,
+      endMin: 0,
+      tabLabel: "Sun 9:30 AM",
+      nameEn: "Sunday Morning Service",
+      nameTe: "ఆదివారం ఉదయకాల ఆరాధన",
+      descEn: "Worship & Ministry Service",
+      descTe: "ఉదయకాల ఆరాధన & వాక్య పరిచర్య",
+      preacher: "",
+      visible: true
+    },
+    {
+      id: "sunday_evening",
+      scheduleType: "weekly",
+      specificDate: "",
+      day: 0,
+      startTime: "18:30",
+      endTime: "20:30",
+      startHour: 18,
+      startMin: 30,
+      endHour: 20,
+      endMin: 30,
+      tabLabel: "Sun 6:30 PM",
+      nameEn: "Sunday Evening Service",
+      nameTe: "ఆదివారం సాయంకాల ఆరాధన",
+      descEn: "Evening Praise & Word",
+      descTe: "సాయంకాల స్తుతి & వాక్యం",
+      preacher: "",
+      visible: true
+    },
+    {
+      id: "wednesday_fasting",
+      scheduleType: "weekly",
+      specificDate: "",
+      day: 3,
+      startTime: "10:30",
+      endTime: "13:00",
+      startHour: 10,
+      startMin: 30,
+      endHour: 13,
+      endMin: 0,
+      tabLabel: "Wed 10:30 AM",
+      nameEn: "Wednesday Fasting & Prayer",
+      nameTe: "బుధవారం ఉపవాస ప్రార్థన",
+      descEn: "Fasting & Intercession Prayer",
+      descTe: "ఉపవాస & మధ్యవర్తిత్వ ప్రార్థన",
+      preacher: "",
+      visible: true
+    },
+    {
+      id: "friday_cottage",
+      scheduleType: "weekly",
+      specificDate: "",
+      day: 5,
+      startTime: "19:00",
+      endTime: "21:00",
+      startHour: 19,
+      startMin: 0,
+      endHour: 21,
+      endMin: 0,
+      tabLabel: "Fri 7:00 PM",
+      nameEn: "Friday Cottage Meeting",
+      nameTe: "శుక్రవారం ప్రార్థన కూటం",
+      descEn: "Cottage Prayer & Fellowship",
+      descTe: "కాటేజ్ కూటం & సహవాసం",
+      preacher: "",
+      visible: true
+    }
+  ];
+}
+
+function parseTimeHHMM(raw) {
+  if (typeof raw !== "string") return null;
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(raw.trim());
+  if (!m) return null;
+  const hour = Number(m[1]);
+  const min = Number(m[2]);
+  return {
+    hour,
+    min,
+    hhmm: `${String(hour).padStart(2, "0")}:${String(min).padStart(2, "0")}`
+  };
+}
+
+function validateServicePayload(body, existingId = "") {
+  if (!body || typeof body !== "object") {
+    return { error: "Invalid service payload." };
+  }
+  const nameEn = sanitizeShortText(body.nameEn, 120);
+  if (!nameEn) {
+    return { error: "Service title is required." };
+  }
+  const nameTe = sanitizeShortText(body.nameTe, 120) || nameEn;
+  const descEn = sanitizeShortText(body.descEn, 200) || "Worship & Ministry Service";
+  const descTe = sanitizeShortText(body.descTe, 200) || descEn;
+  const preacher = sanitizeShortText(body.preacher, 100);
+
+  const startParsed = parseTimeHHMM(body.startTime);
+  if (!startParsed) {
+    return { error: "Valid start time (HH:MM) is required." };
+  }
+  let endParsed = parseTimeHHMM(body.endTime);
+  if (!endParsed) {
+    const fallbackHour = Math.min(23, startParsed.hour + 2);
+    endParsed = {
+      hour: fallbackHour,
+      min: startParsed.min,
+      hhmm: `${String(fallbackHour).padStart(2, "0")}:${String(startParsed.min).padStart(2, "0")}`
+    };
+  }
+  if (endParsed.hour * 60 + endParsed.min <= startParsed.hour * 60 + startParsed.min) {
+    const adjHour = Math.min(23, startParsed.hour + 1);
+    const adjMin = adjHour === startParsed.hour ? 59 : startParsed.min;
+    endParsed = {
+      hour: adjHour,
+      min: adjMin,
+      hhmm: `${String(adjHour).padStart(2, "0")}:${String(adjMin).padStart(2, "0")}`
+    };
+  }
+
+  const scheduleType = body.scheduleType === "date" ? "date" : "weekly";
+  let specificDate = "";
+  let day = Number(body.day);
+
+  if (scheduleType === "date") {
+    const rawDate = sanitizeShortText(body.specificDate, 20);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+      return { error: "Please choose a valid service date." };
+    }
+    const [y, m, d] = rawDate.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) {
+      return { error: "Invalid calendar date." };
+    }
+    specificDate = rawDate;
+    day = dt.getUTCDay();
+  } else {
+    if (!Number.isInteger(day) || day < 0 || day > 6) {
+      day = 0;
+    }
+  }
+
+  let tabLabel = sanitizeShortText(body.tabLabel, 32);
+  if (!tabLabel) {
+    if (scheduleType === "date") {
+      const [, mStr, dStr] = specificDate.split("-");
+      const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const mon = months[Number(mStr) - 1] || mStr;
+      tabLabel = `${mon} ${Number(dStr)} · ${formatTime12hCompact(startParsed.hhmm)}`;
+    } else {
+      tabLabel = `${DAY_SHORT_EN[day]} ${formatTime12hCompact(startParsed.hhmm)}`;
+    }
+  }
+
+  const id = existingId && isSafeRecordId(existingId)
+    ? existingId
+    : `svc_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+
+  return {
+    data: {
+      id,
+      scheduleType,
+      specificDate,
+      day,
+      startTime: startParsed.hhmm,
+      endTime: endParsed.hhmm,
+      startHour: startParsed.hour,
+      startMin: startParsed.min,
+      endHour: endParsed.hour,
+      endMin: endParsed.min,
+      tabLabel,
+      nameEn,
+      nameTe,
+      descEn,
+      descTe,
+      preacher,
+      visible: body.visible === undefined ? true : Boolean(body.visible)
+    }
+  };
+}
+
+function sanitizeStoredServices(rawList) {
+  if (!Array.isArray(rawList)) {
+    return buildDefaultServices();
+  }
+  const clean = [];
+  const seen = new Set();
+  for (const item of rawList.slice(0, 24)) {
+    if (!item || typeof item !== "object") continue;
+    const rawId = typeof item.id === "string" && isSafeRecordId(item.id) ? item.id : "";
+    const checked = validateServicePayload(item, rawId);
+    if (checked.data && !seen.has(checked.data.id)) {
+      seen.add(checked.data.id);
+      clean.push(checked.data);
+    }
+  }
+  return clean;
+}
+
+function defaultLiveSettings() {
+  return {
+    mode: "auto",
+    liveUrl: "",
+    liveTitle: "Sunday Morning Worship & Ministry Service",
+    preacher: "Pas. Joel. P",
+    location: "Visakhapatnam",
+    services: buildDefaultServices(),
+    updatedAt: new Date().toISOString()
+  };
+}
+
+async function getLiveSettings() {
+  const settings = await readJsonFile(LIVE_SETTINGS_PATH, defaultLiveSettings());
+  return {
+    mode: settings.mode === "live" || settings.mode === "off" ? settings.mode : "auto",
+    liveUrl: typeof settings.liveUrl === "string" ? settings.liveUrl.trim() : "",
+    liveTitle:
+      typeof settings.liveTitle === "string" && settings.liveTitle.trim()
+        ? settings.liveTitle.trim().slice(0, 200)
+        : "Sunday Morning Worship & Ministry Service",
+    preacher:
+      typeof settings.preacher === "string" && settings.preacher.trim()
+        ? settings.preacher.trim().slice(0, 100)
+        : "Pas. Joel. P",
+    location:
+      typeof settings.location === "string" && settings.location.trim()
+        ? settings.location.trim().slice(0, 100)
+        : "Visakhapatnam",
+    services: sanitizeStoredServices(settings.services),
+    updatedAt: settings.updatedAt || new Date().toISOString()
   };
 }
 
@@ -571,6 +849,168 @@ app.get("/api/library", async (req, res) => {
   } catch {
     res.status(500).json({ success: false, message: "Unable to load library." });
   }
+});
+
+app.get("/api/live-status", async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const settings = await getLiveSettings();
+    res.json({
+      success: true,
+      settings,
+      serverTime: Date.now()
+    });
+  } catch {
+    res.status(500).json({ success: false, message: "Unable to retrieve live stream status." });
+  }
+});
+
+app.post("/api/admin/live-status", requireAdminAuth, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const raw = req.body || {};
+  const current = await getLiveSettings();
+
+  const mode = raw.mode === "live" || raw.mode === "off" ? raw.mode : "auto";
+  const rawUrl = typeof raw.liveUrl === "string" ? raw.liveUrl.trim() : "";
+  const liveUrl = rawUrl ? safeHttpsYouTubeUrl(rawUrl) || "" : "";
+  if (rawUrl && !liveUrl) {
+    return res.status(400).json({
+      success: false,
+      message: "Live URL must be a valid https:// YouTube link (youtube.com or youtu.be)."
+    });
+  }
+  const liveTitle =
+    sanitizeShortText(raw.liveTitle || current.liveTitle, 200) ||
+    "Sunday Morning Worship & Ministry Service";
+  const preacher =
+    sanitizeShortText(raw.preacher || current.preacher, 100) || "Pas. Joel. P";
+  const location =
+    sanitizeShortText(raw.location || current.location, 100) || "Visakhapatnam";
+
+  const updated = {
+    mode,
+    liveUrl,
+    liveTitle,
+    preacher,
+    location,
+    services: Array.isArray(raw.services) ? sanitizeStoredServices(raw.services) : current.services,
+    updatedAt: new Date().toISOString()
+  };
+
+  await writeJsonFileAtomic(LIVE_SETTINGS_PATH, updated);
+  res.json({
+    success: true,
+    settings: updated,
+    message: mode === "live" ? "Live broadcast enabled!" : "Live service settings saved."
+  });
+});
+
+app.post("/api/admin/services", requireAdminAuth, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const current = await getLiveSettings();
+  if (current.services.length >= 24) {
+    return res.status(400).json({
+      success: false,
+      message: "Maximum of 24 custom services reached. Please edit or remove one first."
+    });
+  }
+  const checked = validateServicePayload(req.body);
+  if (checked.error) {
+    return res.status(400).json({ success: false, message: checked.error });
+  }
+  const updated = {
+    ...current,
+    services: [...current.services, checked.data],
+    updatedAt: new Date().toISOString()
+  };
+  await writeJsonFileAtomic(LIVE_SETTINGS_PATH, updated);
+  res.status(201).json({
+    success: true,
+    service: checked.data,
+    services: updated.services,
+    settings: updated,
+    message: "Service added to Home tab."
+  });
+});
+
+app.put("/api/admin/services/:id", requireAdminAuth, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const id = req.params.id;
+  if (!isSafeRecordId(id)) {
+    return res.status(400).json({ success: false, message: "Invalid service ID." });
+  }
+  const current = await getLiveSettings();
+  const idx = current.services.findIndex((s) => s.id === id);
+  if (idx === -1) {
+    return res.status(404).json({ success: false, message: "Service not found." });
+  }
+  const existing = current.services[idx];
+  const mergedInput = {
+    ...existing,
+    ...(req.body && typeof req.body === "object" ? req.body : {})
+  };
+  const checked = validateServicePayload(mergedInput, id);
+  if (checked.error) {
+    return res.status(400).json({ success: false, message: checked.error });
+  }
+  const nextServices = [...current.services];
+  nextServices[idx] = checked.data;
+  const updated = {
+    ...current,
+    services: nextServices,
+    updatedAt: new Date().toISOString()
+  };
+  await writeJsonFileAtomic(LIVE_SETTINGS_PATH, updated);
+  res.json({
+    success: true,
+    service: checked.data,
+    services: updated.services,
+    settings: updated,
+    message: "Service updated."
+  });
+});
+
+app.delete("/api/admin/services/:id", requireAdminAuth, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const id = req.params.id;
+  if (!isSafeRecordId(id)) {
+    return res.status(400).json({ success: false, message: "Invalid service ID." });
+  }
+  const current = await getLiveSettings();
+  const exists = current.services.some((s) => s.id === id);
+  if (!exists) {
+    return res.status(404).json({ success: false, message: "Service not found." });
+  }
+  const updated = {
+    ...current,
+    services: current.services.filter((s) => s.id !== id),
+    updatedAt: new Date().toISOString()
+  };
+  await writeJsonFileAtomic(LIVE_SETTINGS_PATH, updated);
+  res.json({
+    success: true,
+    id,
+    services: updated.services,
+    settings: updated,
+    message: "Service removed."
+  });
+});
+
+app.post("/api/admin/services/reset", requireAdminAuth, async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const current = await getLiveSettings();
+  const updated = {
+    ...current,
+    services: buildDefaultServices(),
+    updatedAt: new Date().toISOString()
+  };
+  await writeJsonFileAtomic(LIVE_SETTINGS_PATH, updated);
+  res.json({
+    success: true,
+    services: updated.services,
+    settings: updated,
+    message: "Default church services restored."
+  });
 });
 
 app.get("/api/admin/status", async (req, res) => {

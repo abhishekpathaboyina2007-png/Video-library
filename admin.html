@@ -144,8 +144,53 @@
       min-height: 20px;
     }
 
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 14px;
+    }
+
+    .form-full { grid-column: 1 / -1; }
+
+    .service-section {
+      margin-top: 26px;
+      padding-top: 22px;
+      border-top: 1px solid #292929;
+    }
+
+    .subform {
+      background: #1a1a1a;
+      border: 1px solid #383226;
+      border-radius: 12px;
+      padding: 16px;
+      margin: 14px 0 18px;
+    }
+
     @media(max-width: 700px) {
-      body { padding: 15px; }
+      body { padding: 14px; }
+      .panel { padding: 16px 14px; }
+      .form-grid { grid-template-columns: 1fr; }
+      input, textarea, select {
+        font-size: 16px;
+        min-height: 44px;
+      }
+      button, .link-btn {
+        min-height: 44px;
+        justify-content: center;
+      }
+      .topbar > div,
+      .topbar > a {
+        width: 100%;
+      }
+      .topbar > div {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .item-actions {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
     }
   </style>
 </head>
@@ -191,12 +236,125 @@
     <div class="topbar">
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" id="tabVideosBtn">Videos</button>
+        <button type="button" class="secondary" id="tabLiveBtn">🔴 Live Stream</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" class="secondary" id="refreshBtn">↻ Sync Library</button>
         <button type="button" class="secondary" id="logoutButton">Logout</button>
       </div>
     </div>
+
+    <!-- LIVE STREAM SECTION -->
+    <section class="panel hidden" id="liveSection">
+      <h2>🔴 Live Stream &amp; Broadcast Setup</h2>
+      <p style="color:#a8a29e;font-size:13.5px;margin-bottom:16px;">
+        Control the pulsing "LIVE NOW" banner on the home screen and manage YouTube Live streaming links.
+      </p>
+      <form id="liveSettingsForm">
+        <label for="liveModeSelect">Broadcast Banner Mode</label>
+        <select id="liveModeSelect" style="width:100%;padding:10px;border-radius:8px;background:#292524;border:1px solid #44403c;color:#fff;margin-bottom:16px;">
+          <option value="auto">Auto (Live automatically during church service hours)</option>
+          <option value="live">🔴 FORCE LIVE NOW (Broadcast active now — shows pulsing banner)</option>
+          <option value="off">Standby / Countdown (Show countdown to next service)</option>
+        </select>
+
+        <label for="liveUrlInput">YouTube Live Video URL or ID (optional)</label>
+        <input id="liveUrlInput" type="url" placeholder="https://www.youtube.com/watch?v=... or https://youtube.com/live/...">
+
+        <label for="liveTitleInput">Live Service Title</label>
+        <input id="liveTitleInput" maxlength="200" placeholder="Sunday Morning Worship &amp; Ministry Service">
+
+        <label for="livePreacherInput">Preacher / Speaker</label>
+        <input id="livePreacherInput" maxlength="100" placeholder="Pas. Joel. P">
+
+        <label for="liveLocationInput">Location</label>
+        <input id="liveLocationInput" maxlength="100" placeholder="Visakhapatnam">
+
+        <button type="submit" id="saveLiveBtn">Save Live Settings</button>
+      </form>
+
+      <div class="service-section" id="serviceCustomizerSection">
+        <div class="topbar" style="margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;color:#F0D69E;">📅 Customize Home Service Options</h3>
+            <p style="color:#a8a29e;font-size:13px;margin:4px 0 0;">
+              Services marked visible here appear on the Home tab service selector and timetable.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="addServiceBtn">+ Add Service</button>
+            <button type="button" class="secondary" id="resetServicesBtn">Reset Defaults</button>
+          </div>
+        </div>
+
+        <div class="subform hidden" id="serviceFormWrap">
+          <h3 id="serviceFormHeading" style="margin:0 0 12px;color:#F0D69E;font-size:16px;">Add New Service Option</h3>
+          <form id="serviceForm" class="form-grid">
+            <input type="hidden" id="serviceEditId" value="">
+            <div>
+              <label for="svcNameEn">Service Title *</label>
+              <input id="svcNameEn" maxlength="120" required placeholder="e.g., Thursday Youth Prayer">
+            </div>
+            <div>
+              <label for="svcNameTe">Telugu Title (optional)</label>
+              <input id="svcNameTe" maxlength="120" placeholder="గురువారం యవ్వనస్తుల ప్రార్థన">
+            </div>
+            <div>
+              <label for="svcTabLabel">Home Tab Short Label (optional)</label>
+              <input id="svcTabLabel" maxlength="32" placeholder="e.g., Thu 6:30 PM">
+            </div>
+            <div>
+              <label for="svcScheduleType">Schedule Type</label>
+              <select id="svcScheduleType">
+                <option value="weekly">Weekly Recurring</option>
+                <option value="date">Specific Date Event</option>
+              </select>
+            </div>
+            <div id="svcDayWrap">
+              <label for="svcDaySelect">Day of Week</label>
+              <select id="svcDaySelect">
+                <option value="0">Sunday</option>
+                <option value="1">Monday</option>
+                <option value="2">Tuesday</option>
+                <option value="3">Wednesday</option>
+                <option value="4">Thursday</option>
+                <option value="5">Friday</option>
+                <option value="6">Saturday</option>
+              </select>
+            </div>
+            <div id="svcDateWrap" class="hidden">
+              <label for="svcDateInput">Event Date</label>
+              <input id="svcDateInput" type="date">
+            </div>
+            <div>
+              <label for="svcStartTime">Start Time (IST) *</label>
+              <input id="svcStartTime" type="time" required value="09:30">
+            </div>
+            <div>
+              <label for="svcEndTime">End Time (IST) *</label>
+              <input id="svcEndTime" type="time" required value="11:30">
+            </div>
+            <div>
+              <label for="svcPreacher">Preacher / Speaker (optional)</label>
+              <input id="svcPreacher" maxlength="100" placeholder="Pas. Joel. P">
+            </div>
+            <div>
+              <label for="svcDescEn">Description</label>
+              <input id="svcDescEn" maxlength="200" placeholder="Worship &amp; Ministry Service">
+            </div>
+            <div class="form-full checks" style="margin-top:2px;">
+              <label><input type="checkbox" id="svcVisible" checked> Show on Home Tab</label>
+            </div>
+            <div class="form-full" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="submit" id="saveServiceBtn">Save Service Option</button>
+              <button type="button" class="secondary" id="cancelServiceBtn">Cancel</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="servicesList"></div>
+      </div>
+    </section>
 
     <!-- VIDEO SECTION -->
     <section class="panel" id="videoSection">
