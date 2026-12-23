@@ -2905,6 +2905,16 @@ header {
   object-fit:contain;
   display:block;
   background:transparent;
+  transform:scale(1.15);
+  transform-origin:center center;
+}
+
+@media (max-width:768px) and (orientation:portrait) {
+  .intro-video {
+    object-fit:cover;
+    object-position:center center;
+    transform:none;
+  }
 }
 
 .intro-controls {
@@ -4896,150 +4906,6 @@ footer strong {
 <!-- HOME -->
 
 <section class="view active" id="home">
-
-  <!-- LIVE SERVICE COUNTDOWN & PULSING "LIVE NOW" BANNER -->
-  <div class="live-broadcast-card" id="liveBroadcastCard">
-    <div class="live-card-inner" id="liveCardInner">
-
-      <!-- INTERACTIVE SERVICE SELECTOR TABS (DYNAMIC FROM ADMIN) -->
-      <div class="live-tabs-strip" id="liveTabsStrip" role="tablist" aria-label="Church Services">
-        <div class="live-tabs-strip-inner" id="liveTabsContainer">
-          <button type="button" class="live-tab-btn active" data-service-tab="auto" id="liveTabAuto">
-            <span data-i18n="tabAutoUpcoming">Next Service</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- MAIN CARD BODY -->
-      <div class="live-card-main">
-        <div class="live-info-col">
-          <div class="live-status-row">
-            <span class="live-pill-live" id="liveStatusBadgeLive" hidden>
-              <span class="live-ping-dot"></span>
-              <span data-i18n="liveBadgeActive">LIVE NOW</span>
-            </span>
-            <span class="live-pill-upcoming" id="liveStatusBadgeUpcoming">
-              <span id="liveStatusBadgeText" data-i18n="upcomingServiceLabel">NEXT SERVICE</span>
-            </span>
-            <span class="live-meta-dot" aria-hidden="true">·</span>
-            <span class="live-location-badge" data-i18n="liveLocationText">Shalom Tabernacle, Visakhapatnam</span>
-          </div>
-
-          <h2 class="live-service-title" id="liveBannerTitle">Sunday Morning Service</h2>
-
-          <p class="live-service-meta" id="liveBannerMeta">
-            <strong id="liveBannerPreacher">Pas. Joel. P</strong>
-            <span class="live-meta-dot" aria-hidden="true">·</span>
-            <span id="liveBannerTime">Sunday at 09:30 AM IST</span>
-            <span class="live-meta-dot" aria-hidden="true">·</span>
-            <span id="liveBannerDesc">Worship &amp; Ministry Service</span>
-          </p>
-
-          <div class="live-interactive-actions">
-            <!-- LIVE ACTION -->
-            <button type="button" class="live-join-btn-active" id="liveJoinStreamBtn" hidden>
-              <span data-i18n="liveJoinWorshipBtn">Join Live Worship</span>
-            </button>
-
-            <!-- UPCOMING ACTIONS -->
-            <button type="button" class="gold-button live-btn-calendar" id="liveAddToCalendarBtn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              <span data-i18n="addToCalendarBtn">Add to Calendar</span>
-            </button>
-
-            <button type="button" class="live-action-btn" id="liveNotifyReminderBtn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-              <span id="liveReminderBtnText" data-i18n="setReminderBtn">Remind Me</span>
-            </button>
-
-            <button type="button" class="live-action-btn" id="liveScheduleToggleBtn">
-              <span id="liveScheduleToggleText" data-i18n="scheduleDrawerOpen">Weekly Timetable &amp; Info ▾</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- RIGHT COLUMN: PRECISION COUNTDOWN OR LIVE EQUALIZER -->
-        <div class="live-display-col">
-          <!-- UPCOMING COUNTDOWN PODS -->
-          <div id="liveCountdownBlock" class="live-counter-console">
-            <div class="live-console-header">
-              <span class="live-console-tag" data-i18n="liveSyncTag">COUNTDOWN TO WORSHIP</span>
-              <span class="live-console-tz" data-i18n="liveTimezoneTag">IST · UTC+5:30</span>
-            </div>
-
-            <div class="live-countdown-grid" id="liveCountdownGrid" aria-label="Service Countdown">
-              <div class="live-digit-pod">
-                <div class="live-digit-plate">
-                  <span class="live-digit-val" id="countdownDays">00</span>
-                </div>
-                <span class="live-digit-lbl" data-i18n="countdownDays">Days</span>
-              </div>
-              <div class="live-colon-col" aria-hidden="true">
-                <span class="live-colon-dot"></span>
-                <span class="live-colon-dot"></span>
-              </div>
-              <div class="live-digit-pod">
-                <div class="live-digit-plate">
-                  <span class="live-digit-val" id="countdownHours">00</span>
-                </div>
-                <span class="live-digit-lbl" data-i18n="countdownHours">Hours</span>
-              </div>
-              <div class="live-colon-col" aria-hidden="true">
-                <span class="live-colon-dot"></span>
-                <span class="live-colon-dot"></span>
-              </div>
-              <div class="live-digit-pod">
-                <div class="live-digit-plate">
-                  <span class="live-digit-val" id="countdownMins">00</span>
-                </div>
-                <span class="live-digit-lbl" data-i18n="countdownMins">Mins</span>
-              </div>
-              <div class="live-colon-col" aria-hidden="true">
-                <span class="live-colon-dot"></span>
-                <span class="live-colon-dot"></span>
-              </div>
-              <div class="live-digit-pod">
-                <div class="live-digit-plate">
-                  <span class="live-digit-val" id="countdownSecs">00</span>
-                </div>
-                <span class="live-digit-lbl" data-i18n="countdownSecs">Secs</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- ACTIVE LIVE BROADCAST CONSOLE -->
-          <div class="live-radar-console" id="liveRadarConsole" hidden>
-            <div class="live-radar-badge-strip">
-              <span class="live-ping-dot"></span>
-              <span class="live-radar-title" data-i18n="liveServiceActiveLabel">LIVE CHURCH SERVICE</span>
-            </div>
-            <div class="live-eq-container" aria-hidden="true">
-              <div class="live-eq-bar"></div>
-              <div class="live-eq-bar"></div>
-              <div class="live-eq-bar"></div>
-              <div class="live-eq-bar"></div>
-              <div class="live-eq-bar"></div>
-              <div class="live-eq-bar"></div>
-              <div class="live-eq-bar"></div>
-            </div>
-            <span class="live-radar-text" data-i18n="liveEqStatus">Broadcasting Sanctuary Worship Live</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- COLLAPSIBLE WEEKLY TIMINGS DRAWER -->
-      <div class="live-schedule-drawer" id="liveScheduleDrawer" hidden>
-        <div class="live-sched-header">
-          <h4 data-i18n="weeklyScheduleHeading">Shalom Tabernacle Service Timetable (IST)</h4>
-        </div>
-        <p class="live-sched-note">
-          Visakhapatnam, Andhra Pradesh · All services conducted with Pas. Joel. P · Everyone is warmly welcome to join in person or watch online.
-        </p>
-        <div class="live-sched-grid" id="liveSchedGrid"></div>
-      </div>
-
-    </div>
-  </div>
 
   <div class="hero">
     <div class="hero-content">

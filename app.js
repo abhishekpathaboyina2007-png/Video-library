@@ -5096,6 +5096,7 @@ function updateLiveBannerUI() {
 }
 
 function initLiveBroadcastFeature() {
+  if (!document.getElementById("liveBroadcastCard")) return;
   const joinBtn = document.getElementById("liveJoinStreamBtn");
   const schedToggleBtn = document.getElementById("liveScheduleToggleBtn");
   const schedToggleText = document.getElementById("liveScheduleToggleText");
