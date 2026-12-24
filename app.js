@@ -26,44 +26,19 @@ const BG_PLAY_KEY = "shalomBackgroundPlay";
 const AUDIO_FIRST_KEY = "shalomDefaultAudioFirst";
 const TRACK_HISTORY_KEY = "shalomTrackHistory";
 const SHOW_BADGES_KEY = "shalomShowWatchedBadges";
+const PLAYBACK_PROGRESS_KEY = "shalomPlaybackProgress";
 const LANG_KEY = "shalomLanguage";
 const INSTALL_DISMISS_KEY = "shalomPwaInstallDismissedAt";
 const INSTALL_DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
 
-const THEME_CONFIG = {
-  // 15 Dark Themes
-  dark: { group: "dark", metaColor: "#00050D", isLight: false, swatchBg: "#00050D", swatchAccent: "#00A8E1", nameEn: "Prime Video", subEn: "Midnight blue & sky accent", nameTe: "ప్రైమ్ వీడియో", subTe: "మిడ్‌నైట్ బ్లూ & స్కై యాక్సెంట్" },
-  amoled: { group: "dark", metaColor: "#000000", isLight: false, swatchBg: "#000000", swatchAccent: "#D6B56D", nameEn: "Pure AMOLED", subEn: "True black battery saver", nameTe: "ప్యూర్ AMOLED", subTe: "బ్యాటరీ సేవర్ బ్లాక్" },
-  royal: { group: "dark", metaColor: "#0A111F", isLight: false, swatchBg: "#0A111F", swatchAccent: "#E2BE6F", nameEn: "Royal Sanctuary", subEn: "Midnight navy & gold", nameTe: "రాయల్ శాంక్చురీ", subTe: "మిడ్‌నైట్ నేవీ & గోల్డ్" },
-  burgundy: { group: "dark", metaColor: "#14090D", isLight: false, swatchBg: "#14090D", swatchAccent: "#E6B89C", nameEn: "Burgundy Velvet", subEn: "Deep wine & rose", nameTe: "బర్గండీ వెల్వెట్", subTe: "డీప్ వైన్ & రోజ్" },
-  emerald: { group: "dark", metaColor: "#071410", isLight: false, swatchBg: "#071410", swatchAccent: "#74CE9F", nameEn: "Deep Emerald", subEn: "Cathedral pine green", nameTe: "డీప్ ఎమరాల్డ్", subTe: "పచ్చని శాంక్చురీ" },
-  slate: { group: "dark", metaColor: "#11161D", isLight: false, swatchBg: "#11161D", swatchAccent: "#82B8FF", nameEn: "Slate Charcoal", subEn: "Cool modern steel", nameTe: "స్లేట్ చార్‌కోల్", subTe: "కూల్ మోడర్న్ బ్లూ" },
-  obsidian: { group: "dark", metaColor: "#0F0D0B", isLight: false, swatchBg: "#0F0D0B", swatchAccent: "#DF9A67", nameEn: "Obsidian Bronze", subEn: "Warm dark espresso", nameTe: "అబ్సిడియన్ బ్రాంజ్", subTe: "వార్మ్ డార్క్ బ్రాంజ్" },
-  sapphire: { group: "dark", metaColor: "#071224", isLight: false, swatchBg: "#071224", swatchAccent: "#6BC5F8", nameEn: "Deep Sapphire", subEn: "Rich ocean blue", nameTe: "డీప్ సఫైర్", subTe: "సముద్ర నీలం" },
-  amethyst: { group: "dark", metaColor: "#110B1C", isLight: false, swatchBg: "#110B1C", swatchAccent: "#C89BFF", nameEn: "Royal Amethyst", subEn: "Deep violet glow", nameTe: "రాయల్ అమెథిస్ట్", subTe: "డీప్ వైలెట్" },
-  forest: { group: "dark", metaColor: "#0B120B", isLight: false, swatchBg: "#0B120B", swatchAccent: "#A3D177", nameEn: "Olive Night", subEn: "Dark moss & leaf", nameTe: "ఆలివ్ నైట్", subTe: "డార్క్ గ్రీన్" },
-  crimson: { group: "dark", metaColor: "#170909", isLight: false, swatchBg: "#170909", swatchAccent: "#F28C82", nameEn: "Dark Crimson", subEn: "Deep ruby coral", nameTe: "డార్క్ క్రిమ్సన్", subTe: "డీప్ రూబీ" },
-  teal: { group: "dark", metaColor: "#061417", isLight: false, swatchBg: "#061417", swatchAccent: "#5CD6D6", nameEn: "Midnight Teal", subEn: "Calm deep aqua", nameTe: "మిడ్‌నైట్ టీల్", subTe: "డీప్ ఆక్వా" },
-  indigo: { group: "dark", metaColor: "#0C0E21", isLight: false, swatchBg: "#0C0E21", swatchAccent: "#9AA8FF", nameEn: "Starlight Indigo", subEn: "Evening twilight blue", nameTe: "స్టార్‌లైట్ ఇండిగో", subTe: "సాయంత్రం నీలం" },
-  graphite: { group: "dark", metaColor: "#131416", isLight: false, swatchBg: "#131416", swatchAccent: "#D4DAE3", nameEn: "Silver Graphite", subEn: "Minimal dark monochrome", nameTe: "సిల్వర్ గ్రాఫైట్", subTe: "మోనోక్రోమ్ డార్క్" },
-  amber: { group: "dark", metaColor: "#120D07", isLight: false, swatchBg: "#120D07", swatchAccent: "#F2B45C", nameEn: "Warm Amber", subEn: "Candlelit sanctuary", nameTe: "వార్మ్ యాంబర్", subTe: "కొవ్వొత్తి వెలుగు" },
+const LEGACY_LIGHT_THEMES = new Set([
+  "light", "purewhite", "olive", "sky", "lavender", "sand", "mint", "rose",
+  "ice", "pearl", "linen", "sage", "peach", "periwinkle", "champagne"
+]);
 
-  // 15 White Themes
-  light: { group: "white", metaColor: "#F8F5EE", isLight: true, swatchBg: "#F8F5EE", swatchAccent: "#9E7728", nameEn: "Warm Parchment", subEn: "Soft ivory cream", nameTe: "వార్మ్ పార్చ్‌మెంట్", subTe: "మృదువైన క్రీమ్" },
-  purewhite: { group: "white", metaColor: "#FFFFFF", isLight: true, swatchBg: "#FFFFFF", swatchAccent: "#B07D22", nameEn: "Pure White", subEn: "Crisp bright paper", nameTe: "ప్యూర్ వైట్", subTe: "స్వచ్ఛమైన తెలుపు" },
-  olive: { group: "white", metaColor: "#F2F4EE", isLight: true, swatchBg: "#F2F4EE", swatchAccent: "#4A6B4E", nameEn: "Olive & Ivory", subEn: "Calm garden sage", nameTe: "ఆలివ్ & ఐవరీ", subTe: "ప్రశాంత సేజ్" },
-  sky: { group: "white", metaColor: "#F0F4FA", isLight: true, swatchBg: "#F0F4FA", swatchAccent: "#2B5B9E", nameEn: "Morning Sky", subEn: "Clear daylight blue", nameTe: "మార్నింగ్ స్కై", subTe: "స్పష్టమైన నీలం" },
-  lavender: { group: "white", metaColor: "#F5F2F9", isLight: true, swatchBg: "#F5F2F9", swatchAccent: "#6E4B9E", nameEn: "Soft Lavender", subEn: "Gentle plum mist", nameTe: "సాఫ్ట్ లావెండర్", subTe: "మృదువైన ప్లమ్" },
-  sand: { group: "white", metaColor: "#F6F1E7", isLight: true, swatchBg: "#F6F1E7", swatchAccent: "#A66334", nameEn: "Desert Sand", subEn: "Warm terracotta cream", nameTe: "డెజర్ట్ శాండ్", subTe: "వార్మ్ టెర్రాకోటా" },
-  mint: { group: "white", metaColor: "#EFF7F3", isLight: true, swatchBg: "#EFF7F3", swatchAccent: "#1E7A58", nameEn: "Fresh Mint", subEn: "Clean seafoam green", nameTe: "ఫ్రెష్ మింట్", subTe: "స్వచ్ఛమైన పచ్చ" },
-  rose: { group: "white", metaColor: "#FAF2F4", isLight: true, swatchBg: "#FAF2F4", swatchAccent: "#A84A67", nameEn: "Blush Rose", subEn: "Soft floral white", nameTe: "బ్లష్ రోజ్", subTe: "గులాబీ తెలుపు" },
-  ice: { group: "white", metaColor: "#F3F7F9", isLight: true, swatchBg: "#F3F7F9", swatchAccent: "#1B6B85", nameEn: "Arctic Ice", subEn: "Cool glacier white", nameTe: "ఆర్కిటిక్ ఐస్", subTe: "చల్లని తెలుపు" },
-  pearl: { group: "white", metaColor: "#F4F5F7", isLight: true, swatchBg: "#F4F5F7", swatchAccent: "#3D4C63", nameEn: "Pearl Gray", subEn: "Clean neutral slate", nameTe: "పెర్ల్ గ్రే", subTe: "న్యూట్రల్ తెలుపు" },
-  linen: { group: "white", metaColor: "#FAF6EE", isLight: true, swatchBg: "#FAF6EE", swatchAccent: "#8C6239", nameEn: "Natural Linen", subEn: "Warm antique paper", nameTe: "నేచురల్ లినెన్", subTe: "పురాతన కాగితం" },
-  sage: { group: "white", metaColor: "#F1F5F2", isLight: true, swatchBg: "#F1F5F2", swatchAccent: "#3C6E63", nameEn: "Eucalyptus Sage", subEn: "Peaceful teal mist", nameTe: "యూకలిప్టస్ సేజ్", subTe: "ప్రశాంత ఆకుపచ్చ" },
-  peach: { group: "white", metaColor: "#FBF4EE", isLight: true, swatchBg: "#FBF4EE", swatchAccent: "#B85A33", nameEn: "Soft Peach", subEn: "Warm sunrise glow", nameTe: "సాఫ్ట్ పీచ్", subTe: "సూర్యోదయ కాంతి" },
-  periwinkle: { group: "white", metaColor: "#F2F3FA", isLight: true, swatchBg: "#F2F3FA", swatchAccent: "#4453A6", nameEn: "Periwinkle Mist", subEn: "Soft cobalt white", nameTe: "పెరివింకిల్ మిస్ట్", subTe: "కోబాల్ట్ తెలుపు" },
-  champagne: { group: "white", metaColor: "#F9F6EE", isLight: true, swatchBg: "#F9F6EE", swatchAccent: "#8A6F2E", nameEn: "Champagne Gold", subEn: "Light sunlit gold", nameTe: "షాంపేన్ గోల్డ్", subTe: "సన్లైట్ గోల్డ్" }
+const THEME_CONFIG = {
+  dark: { group: "dark", metaColor: "#00050D", isLight: false, swatchBg: "#00050D", swatchAccent: "#00A8E1", nameEn: "Dark Mode", subEn: "Midnight navy & sky blue", nameTe: "డార్క్ మోడ్", subTe: "మిడ్‌నైట్ నేవీ & స్కై బ్లూ" },
+  light: { group: "white", metaColor: "#F3F6FA", isLight: true, swatchBg: "#F3F6FA", swatchAccent: "#007EB9", nameEn: "Light Mode", subEn: "Crisp daylight & ocean blue", nameTe: "లైట్ మోడ్", subTe: "స్వచ్ఛమైన తెలుపు & బ్లూ" }
 };
 
 const ENGLISH_FONTS = {
@@ -148,6 +123,12 @@ const I18N = {
     heroWatchNow: "Watch Now",
     heroWatchlist: "Watchlist",
     heroSaved: "Saved",
+    resumeBtn: "▶ RESUME",
+    resumeAtLabel: "Resume at {t}",
+    timeLeftLabel: "{m}m left",
+    resumedAtToast: "Resumed at {t}",
+    audioRestartBtn: "↺ Start Over",
+    restartedToast: "Started from beginning",
     continueEyebrow: "PICK UP WHERE YOU LEFT OFF",
     continueTitle: "Continue Watching",
     clearBtn: "CLEAR",
@@ -302,11 +283,11 @@ const I18N = {
     settingsEyebrow: "CUSTOMIZE YOUR EXPERIENCE",
     settingsHeadingHtml: "App <span>Settings.</span>",
     settingsSubtitle: "Choose your preferred color theme, reading text size, listening preferences, and device storage options.",
-    settingsThemeTitle: "Themes",
-    settingsThemeDesc: "Tap to choose Dark (15) or White (15) color themes.",
+    settingsThemeTitle: "Appearance",
+    settingsThemeDesc: "Switch between Dark Mode and Light Mode.",
     settingsThemeSubLabel: "Choose Mode",
-    themeGroupDark: "🌙 Dark (15)",
-    themeGroupWhite: "☀️ White (15)",
+    themeGroupDark: "🌙 Dark",
+    themeGroupWhite: "☀️ Light",
     themeActiveLabel: "✓ Active",
     themeAppliedToast: "{name} theme enabled",
     settingsDisplayTitle: "Fonts & Reading Size",
@@ -440,6 +421,12 @@ const I18N = {
     heroWatchNow: "ఇప్పుడు చూడండి",
     heroWatchlist: "సేవ్ చేయండి",
     heroSaved: "సేవ్ అయింది",
+    resumeBtn: "▶ కొనసాగించండి",
+    resumeAtLabel: "{t} వద్ద కొనసాగించండి",
+    timeLeftLabel: "{m} ని. మిగిలాయి",
+    resumedAtToast: "{t} వద్ద నుండి కొనసాగించబడింది",
+    audioRestartBtn: "↺ మొదటి నుండి",
+    restartedToast: "మొదటి నుండి ప్రారంభమైంది",
     continueEyebrow: "మీరు ఆపిన చోటు నుండి కొనసాగించండి",
     continueTitle: "చూడటం కొనసాగించండి",
     clearBtn: "క్లియర్",
@@ -594,11 +581,11 @@ const I18N = {
     settingsEyebrow: "మీ అనుభవాన్ని మార్చుకోండి",
     settingsHeadingHtml: "యాప్ <span>సెట్టింగ్స్.</span>",
     settingsSubtitle: "మీకు నచ్చిన థీమ్, టెక్స్ట్ పరిమాణం, ఆడియో మరియు స్టోరేజ్ సెట్టింగ్‌లను ఎంచుకోండి.",
-    settingsThemeTitle: "థీమ్స్",
-    settingsThemeDesc: "డార్క్ (15) లేదా వైట్ (15) రంగు థీమ్‌లను ఎంచుకోవడానికి నొక్కండి.",
+    settingsThemeTitle: "థీమ్ మోడ్",
+    settingsThemeDesc: "డార్క్ మోడ్ మరియు లైట్ మోడ్ మధ్య మారండి.",
     settingsThemeSubLabel: "మోడ్ ఎంచుకోండి",
-    themeGroupDark: "🌙 డార్క్ (15)",
-    themeGroupWhite: "☀️ వైట్ (15)",
+    themeGroupDark: "🌙 డార్క్",
+    themeGroupWhite: "☀️ లైట్",
     themeActiveLabel: "✓ యాక్టివ్",
     themeAppliedToast: "{name} థీమ్ ఆన్ చేయబడింది",
     settingsDisplayTitle: "ఫాంట్లు & టెక్స్ట్ పరిమాణం",
@@ -847,7 +834,7 @@ function showToast(message) {
 function getPreferredTheme() {
   try {
     const saved = localStorage.getItem(THEME_KEY);
-    if (saved && Object.prototype.hasOwnProperty.call(THEME_CONFIG, saved)) return saved;
+    if (saved === "light" || (saved && LEGACY_LIGHT_THEMES.has(saved))) return "light";
   } catch {}
   return "dark";
 }
@@ -1056,12 +1043,17 @@ function applyTheme(theme) {
   if (activeDotAccent && /^#[0-9a-fA-F]{3,8}$/.test(cfg.swatchAccent)) activeDotAccent.style.background = cfg.swatchAccent;
   if (activeThemeLabel) activeThemeLabel.textContent = getThemeDisplayName(mode);
 
+  document.querySelectorAll("#themeModeControl [data-theme-choice]").forEach(btn => {
+    const active = btn.dataset.themeChoice === mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+
   try {
     localStorage.setItem(THEME_KEY, mode);
   } catch {}
 
   activeThemeGroup = cfg.group;
-  renderThemeSwatches(activeThemeGroup);
 }
 
 function applyTextSize(size) {
@@ -1108,13 +1100,13 @@ function syncOnOffButtons(toggleName, enabled) {
   }
 }
 
-function syncSettingsView(preserveGroup = false) {
+function syncSettingsView() {
   const mode = getPreferredTheme();
-  const groupToShow =
-    preserveGroup && (activeThemeGroup === "dark" || activeThemeGroup === "white")
-      ? activeThemeGroup
-      : (THEME_CONFIG[mode]?.group || "dark");
-  renderThemeSwatches(groupToShow);
+  document.querySelectorAll("#themeModeControl [data-theme-choice]").forEach(btn => {
+    const active = btn.dataset.themeChoice === mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
 
   populateFontSelects();
 
@@ -1155,32 +1147,10 @@ function initThemeSwitcher() {
 function initAppSettings() {
   syncSettingsView();
 
-  const themesToggleBtn = document.getElementById("themesOptionToggleBtn");
-  const themesDrawerBody = document.getElementById("themesDrawerBody");
-  if (themesToggleBtn && themesDrawerBody) {
-    themesToggleBtn.addEventListener("click", () => {
-      const willOpen = themesDrawerBody.hidden;
-      themesDrawerBody.hidden = !willOpen;
-      themesToggleBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
-      if (willOpen) {
-        const mode = getPreferredTheme();
-        renderThemeSwatches(activeThemeGroup || THEME_CONFIG[mode]?.group || "dark");
-      }
-    });
-  }
-
-  document.getElementById("themeCategoryControl")?.addEventListener("click", (event) => {
-    const btn = event.target.closest("[data-theme-group]");
-    if (!btn) return;
-    const nextGroup = btn.dataset.themeGroup === "white" ? "white" : "dark";
-    renderThemeSwatches(nextGroup);
-  });
-
-  document.getElementById("themeSwatchGrid")?.addEventListener("click", (event) => {
+  document.getElementById("themeModeControl")?.addEventListener("click", (event) => {
     const btn = event.target.closest("[data-theme-choice]");
     if (!btn) return;
-    const choice = btn.dataset.themeChoice;
-    if (!Object.prototype.hasOwnProperty.call(THEME_CONFIG, choice)) return;
+    const choice = btn.dataset.themeChoice === "light" ? "light" : "dark";
     applyTheme(choice);
     showToast(t("themeAppliedToast", { name: getThemeDisplayName(choice) }));
   });
@@ -1788,6 +1758,12 @@ function createThumbnailHTML(id, title, customThumbnail = "", isPriority = false
   const watchedBadgeHTML = watchedKey
     ? `<span class="watched-badge" data-watched-badge="${escapeHTML(watchedKey)}"${isWatched(watchedKey) ? "" : " hidden"}><span aria-hidden="true">✓</span> <span data-i18n="watchedBadge">${escapeHTML(t("watchedBadge"))}</span></span>`
     : "";
+  const progress = watchedKey ? getPlaybackProgress(watchedKey) : null;
+  const hasProgress = Boolean(progress && progress.percent > 0 && !progress.completed);
+  const pct = hasProgress ? Math.max(2, Math.min(100, Math.round(progress.percent))) : 0;
+  const progressHTML = watchedKey
+    ? `<div class="thumb-progress-track" data-progress-key="${escapeHTML(watchedKey)}"${hasProgress ? "" : " hidden"}><div class="thumb-progress-fill" style="width:${pct}%;"></div></div>`
+    : "";
 
   return `
     <div class="thumb-wrap">
@@ -1804,6 +1780,7 @@ function createThumbnailHTML(id, title, customThumbnail = "", isPriority = false
         data-custom-thumb="${customThumbnail ? "1" : ""}"
         data-fallback="0"
       >
+      ${progressHTML}
     </div>
   `;
 }
@@ -2248,6 +2225,162 @@ function extractYouTubeIdFromUrl(url) {
   }
 }
 
+/* ==========================================
+   PLAYBACK PROGRESS & RESUME (MP3 / M4A)
+========================================== */
+
+let lastProgressSaveTs = 0;
+let pendingResumeKey = "";
+let pendingResumeTime = 0;
+let pendingResumeToastShownFor = "";
+const PLAYBACK_PROGRESS_MAX = 100;
+
+function formatTimeMMSS(seconds) {
+  const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+function getPlaybackProgressMap() {
+  try {
+    const raw = localStorage.getItem(PLAYBACK_PROGRESS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePlaybackProgressMap(map) {
+  try {
+    const entries = Object.entries(map)
+      .filter(([, v]) => v && typeof v === "object" && Number.isFinite(v.currentTime))
+      .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0))
+      .slice(0, PLAYBACK_PROGRESS_MAX);
+    localStorage.setItem(PLAYBACK_PROGRESS_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {}
+}
+
+function getPlaybackProgress(key) {
+  if (!key) return null;
+  const entry = getPlaybackProgressMap()[key];
+  if (!entry || !Number.isFinite(entry.currentTime) || entry.currentTime < 5) return null;
+  const duration = Number.isFinite(entry.duration) && entry.duration > 0 ? entry.duration : 0;
+  const percent = duration > 0 ? Math.min(100, (entry.currentTime / duration) * 100) : 0;
+  const completed = Boolean(entry.completed) || (duration > 0 && entry.currentTime / duration >= 0.96);
+  return {
+    currentTime: entry.currentTime,
+    duration,
+    percent: completed ? 100 : percent,
+    completed,
+    updatedAt: entry.updatedAt || 0
+  };
+}
+
+function formatResumeSubtitle(prog) {
+  if (!prog) return t("continueLabel");
+  const at = t("resumeAtLabel").replace("{t}", formatTimeMMSS(prog.currentTime));
+  if (prog.duration > prog.currentTime) {
+    const minsLeft = Math.max(1, Math.ceil((prog.duration - prog.currentTime) / 60));
+    return `${at} · ${t("timeLeftLabel").replace("{m}", String(minsLeft))}`;
+  }
+  return at;
+}
+
+function savePlaybackProgress(key, currentTime, duration, { force = false } = {}) {
+  if (!key || !Number.isFinite(currentTime)) return;
+  const now = Date.now();
+  if (!force && now - lastProgressSaveTs < 3000) return;
+
+  const map = getPlaybackProgressMap();
+  const dur = Number.isFinite(duration) && duration > 0 ? duration : 0;
+
+  if (currentTime < 5) {
+    return;
+  }
+
+  if (dur > 0 && currentTime / dur >= 0.96) {
+    if (map[key]) {
+      delete map[key];
+      savePlaybackProgressMap(map);
+      syncProgressBars(key);
+    }
+    lastProgressSaveTs = now;
+    return;
+  }
+
+  map[key] = {
+    currentTime: Math.round(currentTime * 10) / 10,
+    duration: dur ? Math.round(dur) : 0,
+    updatedAt: now
+  };
+  savePlaybackProgressMap(map);
+  lastProgressSaveTs = now;
+  syncProgressBars(key);
+}
+
+function clearPlaybackProgress(key) {
+  if (!key) return;
+  const map = getPlaybackProgressMap();
+  if (map[key]) {
+    delete map[key];
+    savePlaybackProgressMap(map);
+    syncProgressBars(key);
+  }
+}
+
+function syncProgressBars(singleKey = "") {
+  const escaped =
+    singleKey && typeof CSS !== "undefined" && typeof CSS.escape === "function"
+      ? CSS.escape(singleKey)
+      : singleKey.replace(/"/g, '\\"');
+  const selector = singleKey
+    ? `.thumb-progress-track[data-progress-key="${escaped}"]`
+    : ".thumb-progress-track[data-progress-key]";
+
+  document.querySelectorAll(selector).forEach(track => {
+    const key = track.dataset.progressKey || "";
+    const prog = getPlaybackProgress(key);
+    const hasProgress = Boolean(prog && prog.percent > 0 && !prog.completed);
+    track.hidden = !hasProgress;
+    const fill = track.querySelector(".thumb-progress-fill");
+    if (fill) {
+      fill.style.width = hasProgress ? `${Math.max(2, Math.min(100, Math.round(prog.percent)))}%` : "0%";
+    }
+  });
+}
+
+function applyPendingAudioResume(audioEl) {
+  if (!audioEl || !pendingResumeKey || pendingResumeKey !== activePlayerKey) return;
+  if (!(pendingResumeTime >= 5)) return;
+  if (audioEl.readyState < 1) return;
+
+  const target = pendingResumeTime;
+  const safeTarget =
+    Number.isFinite(audioEl.duration) && audioEl.duration > 0
+      ? Math.min(target, Math.max(0, audioEl.duration - 2))
+      : target;
+
+  if (safeTarget >= 5) {
+    try {
+      audioEl.currentTime = safeTarget;
+    } catch {}
+    if (pendingResumeToastShownFor !== activePlayerKey) {
+      pendingResumeToastShownFor = activePlayerKey;
+      showToast(t("resumedAtToast").replace("{t}", formatTimeMMSS(safeTarget)));
+    }
+  }
+  pendingResumeTime = 0;
+  pendingResumeKey = "";
+  updateMediaSessionPosition();
+}
+
 function renderContinueWatching() {
   const section = document.getElementById("homeContinueSection");
   const row = document.getElementById("homeContinueRow");
@@ -2272,21 +2405,26 @@ function renderContinueWatching() {
     const title = escapeHTML(item.title || t("orgName"));
     const videoId = extractYouTubeIdFromUrl(safeUrl);
     const validId = /^[A-Za-z0-9_-]{11}$/.test(videoId);
+    const progKey = validId ? `video:${videoId}` : "";
+    const prog = progKey ? getPlaybackProgress(progKey) : null;
+    const hasProgress = Boolean(prog && prog.percent > 0 && !prog.completed);
     const savedThumb = safeImageURL(item.thumbnail || "");
     const customThumb =
       validId && (!savedThumb || savedThumb.includes("ytimg.com") || savedThumb.includes("youtube.com"))
         ? ""
         : savedThumb;
     const url = escapeHTML(safeUrl);
+    const subText = hasProgress ? formatResumeSubtitle(prog) : t("continueLabel");
+    const btnText = hasProgress ? t("resumeBtn") : t("watchAgainBtn");
 
     return `
-      <article class="card" data-item-type="video">
-        ${createThumbnailHTML(videoId, title, customThumb)}
+      <article class="card" data-item-type="video"${progKey ? ` data-item-key="${escapeHTML(progKey)}"` : ""}${hasProgress ? ' data-resume-audio="1"' : ""}>
+        ${createThumbnailHTML(videoId, title, customThumb, false, false, progKey)}
         <div class="card-info">
           <h3>${title}</h3>
-          <p>${escapeHTML(t("continueLabel"))}</p>
+          <p${hasProgress ? ' class="resume-time-label"' : ""}>${escapeHTML(subText)}</p>
           <a class="play" href="${url}" target="_blank" rel="noopener">
-            ${escapeHTML(t("watchAgainBtn"))}
+            ${escapeHTML(btnText)}
           </a>
         </div>
       </article>
@@ -3463,14 +3601,34 @@ function switchWatchMode(mode) {
     if (frameWrap) frameWrap.hidden = true;
     audioPanel.hidden = false;
 
-    if (audio.getAttribute("src") !== activeAudioUrl) {
+    const srcChanged = audio.getAttribute("src") !== activeAudioUrl;
+    if (srcChanged) {
       audio.setAttribute("src", activeAudioUrl);
     }
+
+    const saved = getPlaybackProgress(activePlayerKey);
+    if (saved && saved.currentTime >= 5 && !saved.completed) {
+      pendingResumeKey = activePlayerKey;
+      pendingResumeTime = saved.currentTime;
+      if (!srcChanged && audio.readyState >= 1) {
+        applyPendingAudioResume(audio);
+      }
+    } else {
+      pendingResumeKey = "";
+      pendingResumeTime = 0;
+    }
+
     updateMediaSessionMetadata();
     audio.play().catch(() => {});
     syncAudioModeButton();
     syncMiniPlayerControls();
     return;
+  }
+
+  if (audio && activePlayerKey && isAudioMode) {
+    savePlaybackProgress(activePlayerKey, audio.currentTime, audio.duration, { force: true });
+    renderContinueWatching();
+    if (typeof renderHistory === "function") renderHistory();
   }
 
   isAudioMode = false;
@@ -4012,7 +4170,7 @@ function initWatchPageNavigation() {
   }
 }
 
-function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type = "video", videoId = "", thumbnail = "", audioUrl = "", keepPlaylistContext = false } = {}) {
+function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type = "video", videoId = "", thumbnail = "", audioUrl = "", keepPlaylistContext = false, autoResumeAudio = false } = {}) {
   const frame = document.getElementById("watchPageFrame");
   const titleEl = document.getElementById("watchPageTitle");
   const subEl = document.getElementById("watchPageSub");
@@ -4026,6 +4184,7 @@ function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type =
 
   const safeExternal = safeYouTubeURL(url) || (videoId ? `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}` : "");
   activePlayerKey = deriveWatchedKey({ key, url: safeExternal, type, videoId });
+  pendingResumeToastShownFor = "";
 
   const record = libraryItemMap.get(activePlayerKey);
   const resolvedAudio = safeAudioURL(audioUrl || record?.audioUrl || "");
@@ -4050,7 +4209,9 @@ function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type =
     }
   }
 
-  const preferAudio = Boolean(activeAudioUrl) && getBoolSetting(AUDIO_FIRST_KEY, false);
+  const savedProg = getPlaybackProgress(activePlayerKey);
+  const hasResumeAudio = Boolean(activeAudioUrl && savedProg && savedProg.currentTime >= 5 && !savedProg.completed);
+  const preferAudio = Boolean(activeAudioUrl) && (getBoolSetting(AUDIO_FIRST_KEY, false) || (autoResumeAudio && hasResumeAudio));
   switchWatchMode(preferAudio ? "audio" : "video");
 
   renderWatchPlaylistQueue();
@@ -4074,6 +4235,12 @@ function closeVideoPlayer() {
   const audioPanel = document.getElementById("watchAudioPanel");
   const audio = document.getElementById("sermonAudioElement");
   const mini = document.getElementById("floatingMiniPlayer");
+
+  if (audio && activePlayerKey && isAudioMode) {
+    savePlaybackProgress(activePlayerKey, audio.currentTime, audio.duration, { force: true });
+    renderContinueWatching();
+    if (typeof renderHistory === "function") renderHistory();
+  }
 
   if (audio) {
     try {
@@ -4117,6 +4284,7 @@ function initCardAndHistoryInteractions() {
   const switchVideoBtn = document.getElementById("audioSwitchVideoBtn");
   const seekBackBtn = document.getElementById("audioSeekBackBtn");
   const seekFwdBtn = document.getElementById("audioSeekFwdBtn");
+  const restartBtn = document.getElementById("audioRestartBtn");
   const audioEl = document.getElementById("sermonAudioElement");
   const miniPlayBtn = document.getElementById("miniPlayerPlayBtn");
   const miniExpand = document.getElementById("miniPlayerExpandBtn");
@@ -4156,6 +4324,19 @@ function initCardAndHistoryInteractions() {
     });
   }
 
+  if (restartBtn && audioEl) {
+    restartBtn.addEventListener("click", () => {
+      pendingResumeKey = "";
+      pendingResumeTime = 0;
+      clearPlaybackProgress(activePlayerKey);
+      audioEl.currentTime = 0;
+      updateMediaSessionPosition();
+      renderContinueWatching();
+      if (typeof renderHistory === "function") renderHistory();
+      showToast(t("restartedToast"));
+    });
+  }
+
   if (audioEl) {
     audioEl.addEventListener("play", () => {
       if ("mediaSession" in navigator) {
@@ -4172,17 +4353,41 @@ function initCardAndHistoryInteractions() {
           navigator.mediaSession.playbackState = "paused";
         } catch {}
       }
+      if (activePlayerKey && isAudioMode) {
+        savePlaybackProgress(activePlayerKey, audioEl.currentTime, audioEl.duration, { force: true });
+        renderContinueWatching();
+        if (typeof renderHistory === "function") renderHistory();
+      }
       updateMediaSessionPosition();
       syncMiniPlayerControls();
     });
-    audioEl.addEventListener("loadedmetadata", updateMediaSessionPosition);
-    audioEl.addEventListener("timeupdate", updateMediaSessionPosition);
+    audioEl.addEventListener("loadedmetadata", () => {
+      applyPendingAudioResume(audioEl);
+      updateMediaSessionPosition();
+    });
+    audioEl.addEventListener("seeked", () => {
+      if (activePlayerKey && isAudioMode && !pendingResumeTime) {
+        savePlaybackProgress(activePlayerKey, audioEl.currentTime, audioEl.duration, { force: true });
+      }
+      updateMediaSessionPosition();
+    });
+    audioEl.addEventListener("timeupdate", () => {
+      if (activePlayerKey && isAudioMode && !audioEl.paused && !pendingResumeTime) {
+        savePlaybackProgress(activePlayerKey, audioEl.currentTime, audioEl.duration);
+      }
+      updateMediaSessionPosition();
+    });
     audioEl.addEventListener("ratechange", updateMediaSessionPosition);
     audioEl.addEventListener("ended", () => {
       if ("mediaSession" in navigator) {
         try {
           navigator.mediaSession.playbackState = "paused";
         } catch {}
+      }
+      if (activePlayerKey) {
+        clearPlaybackProgress(activePlayerKey);
+        renderContinueWatching();
+        if (typeof renderHistory === "function") renderHistory();
       }
       syncMiniPlayerControls();
     });
@@ -4194,11 +4399,20 @@ function initCardAndHistoryInteractions() {
     });
   }
 
+  window.addEventListener("pagehide", () => {
+    if (activePlayerKey && isAudioMode && audioEl) {
+      savePlaybackProgress(activePlayerKey, audioEl.currentTime, audioEl.duration, { force: true });
+    }
+  });
+
   document.addEventListener("visibilitychange", () => {
     if (!activePlayerKey) return;
     const bgAllowed = getBoolSetting(BG_PLAY_KEY, true);
 
     if (document.visibilityState === "hidden") {
+      if (isAudioMode && audioEl) {
+        savePlaybackProgress(activePlayerKey, audioEl.currentTime, audioEl.duration, { force: true });
+      }
       if (bgAllowed) {
         if (!isAudioMode && activeAudioUrl) {
           switchWatchMode("audio");
@@ -4330,7 +4544,8 @@ function initCardAndHistoryInteractions() {
       url,
       type: itemType,
       videoId,
-      thumbnail: image?.src || ""
+      thumbnail: image?.src || "",
+      autoResumeAudio: card?.dataset?.resumeAudio === "1" || Boolean(card?.classList?.contains("history-card"))
     });
 
     if (openedInApp) {
@@ -4357,6 +4572,8 @@ function initCardAndHistoryInteractions() {
     if (!getHistory().length) return;
     if (!window.confirm(t("confirmClearHistory"))) return;
     saveHistory([]);
+    try { localStorage.removeItem(PLAYBACK_PROGRESS_KEY); } catch {}
+    syncProgressBars();
     updateSettingsStorageSummary();
     showToast(t("clearedHistoryToast"));
   });
