@@ -32,7 +32,7 @@ const INSTALL_DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
 
 const THEME_CONFIG = {
   // 15 Dark Themes
-  dark: { group: "dark", metaColor: "#090909", isLight: false, swatchBg: "#090909", swatchAccent: "#D6B56D", nameEn: "Midnight Gold", subEn: "Classic black & gold", nameTe: "మిడ్‌నైట్ గోల్డ్", subTe: "క్లాసిక్ బ్లాక్ & గోల్డ్" },
+  dark: { group: "dark", metaColor: "#00050D", isLight: false, swatchBg: "#00050D", swatchAccent: "#00A8E1", nameEn: "Prime Video", subEn: "Midnight blue & sky accent", nameTe: "ప్రైమ్ వీడియో", subTe: "మిడ్‌నైట్ బ్లూ & స్కై యాక్సెంట్" },
   amoled: { group: "dark", metaColor: "#000000", isLight: false, swatchBg: "#000000", swatchAccent: "#D6B56D", nameEn: "Pure AMOLED", subEn: "True black battery saver", nameTe: "ప్యూర్ AMOLED", subTe: "బ్యాటరీ సేవర్ బ్లాక్" },
   royal: { group: "dark", metaColor: "#0A111F", isLight: false, swatchBg: "#0A111F", swatchAccent: "#E2BE6F", nameEn: "Royal Sanctuary", subEn: "Midnight navy & gold", nameTe: "రాయల్ శాంక్చురీ", subTe: "మిడ్‌నైట్ నేవీ & గోల్డ్" },
   burgundy: { group: "dark", metaColor: "#14090D", isLight: false, swatchBg: "#14090D", swatchAccent: "#E6B89C", nameEn: "Burgundy Velvet", subEn: "Deep wine & rose", nameTe: "బర్గండీ వెల్వెట్", subTe: "డీప్ వైన్ & రోజ్" },
@@ -67,7 +67,7 @@ const THEME_CONFIG = {
 };
 
 const ENGLISH_FONTS = {
-  default: { heading: "'Cormorant Garamond'", body: "'Manrope'", query: "", nameEn: "Default (Cormorant + Manrope)", nameTe: "డిఫాల్ట్ (Cormorant + Manrope)" },
+  default: { heading: "'Plus Jakarta Sans'", body: "'Plus Jakarta Sans'", query: "", nameEn: "Default (Plus Jakarta Sans)", nameTe: "డిఫాల్ట్ (Plus Jakarta Sans)" },
   jakarta: { heading: "'Plus Jakarta Sans'", body: "'Plus Jakarta Sans'", query: "Plus+Jakarta+Sans:wght@400;500;600;700;800", nameEn: "Plus Jakarta Sans (Modern)", nameTe: "Plus Jakarta Sans (మోడర్న్)" },
   outfit: { heading: "'Outfit'", body: "'Outfit'", query: "Outfit:wght@400;500;600;700;800", nameEn: "Outfit (Geometric)", nameTe: "Outfit (జియోమెట్రిక్)" },
   dmsans: { heading: "'DM Sans'", body: "'DM Sans'", query: "DM+Sans:wght@400;500;600;700", nameEn: "DM Sans (Clean Minimal)", nameTe: "DM Sans (క్లీన్ మినిమల్)" },
@@ -144,6 +144,10 @@ const I18N = {
     heroEyebrow: "WELCOME TO SHALOM TABERNACLE",
     heroQuote: "🕊️ And in here, we don’t have no creed but Christ, that’s the creed; and no law but love; no book but the Bible. And Christ is the Head; and the Bible is our textbook; the world is my parish. So I like to just preach the way that I feel led to preach, and just the way that I see it. 🦅",
     heroAttributionHtml: "PAS. JOEL. P\n<span>Visakhapatnam</span>",
+    heroRecentBadge: "RECENTLY ADDED",
+    heroWatchNow: "Watch Now",
+    heroWatchlist: "Watchlist",
+    heroSaved: "Saved",
     continueEyebrow: "PICK UP WHERE YOU LEFT OFF",
     continueTitle: "Continue Watching",
     clearBtn: "CLEAR",
@@ -432,6 +436,10 @@ const I18N = {
     heroEyebrow: "షాలోమ్ టబర్నికల్‌కు స్వాగతం",
     heroQuote: "🕊️ ఇక్కడ మాకు క్రీస్తు తప్ప మరే విశ్వాస సూత్రం లేదు, అదే మా విశ్వాసం; ప్రేమ తప్ప మరే చట్టం లేదు; బైబిల్ తప్ప మరే గ్రంథం లేదు. క్రీస్తే శిరస్సు; బైబిలే మా పాఠ్యపుస్తకం; లోకమే నా పరిచర్య క్షేత్రం. కాబట్టి నాకు ప్రేరేపించబడిన రీతిలో, నేను చూసిన విధంగానే వాక్యాన్ని ప్రకటించడం నాకు ఇష్టం. 🦅",
     heroAttributionHtml: "పాస్టర్ జోయెల్. పి\n<span>విశాఖపట్నం</span>",
+    heroRecentBadge: "కొత్తగా జోడించబడినవి",
+    heroWatchNow: "ఇప్పుడు చూడండి",
+    heroWatchlist: "సేవ్ చేయండి",
+    heroSaved: "సేవ్ అయింది",
     continueEyebrow: "మీరు ఆపిన చోటు నుండి కొనసాగించండి",
     continueTitle: "చూడటం కొనసాగించండి",
     clearBtn: "క్లియర్",
@@ -986,8 +994,8 @@ function renderThemeSwatches(group) {
       const isActive = key === currentTheme;
       const name = escapeHTML(currentLanguage === "te" ? cfg.nameTe : cfg.nameEn);
       const sub = escapeHTML(currentLanguage === "te" ? cfg.subTe : cfg.subEn);
-      const safeBg = /^#[0-9a-fA-F]{3,8}$/.test(cfg.swatchBg) ? cfg.swatchBg : "#090909";
-      const safeAccent = /^#[0-9a-fA-F]{3,8}$/.test(cfg.swatchAccent) ? cfg.swatchAccent : "#D6B56D";
+      const safeBg = /^#[0-9a-fA-F]{3,8}$/.test(cfg.swatchBg) ? cfg.swatchBg : "#00050D";
+      const safeAccent = /^#[0-9a-fA-F]{3,8}$/.test(cfg.swatchAccent) ? cfg.swatchAccent : "#00A8E1";
 
       return `
         <button type="button" class="theme-swatch-card${isActive ? " active" : ""}" data-theme-choice="${escapeHTML(key)}">
@@ -1511,6 +1519,7 @@ function renderLibrary(data) {
   renderPlaylists(playlists);
 
   renderHomeRecent(videos, playlists);
+  updateHeroShowcase(videos);
   renderHomeVideos(videos);
   renderHomePlaylists(playlists);
 
@@ -2135,7 +2144,12 @@ function syncFavoriteButtons() {
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-pressed", active ? "true" : "false");
     btn.title = active ? t("removeFavAria") : t("saveFavTitle");
-    btn.innerHTML = heartIconSVG(active);
+    if (btn.id === "heroSaveBtn") {
+      const label = btn.querySelector("#heroSaveLabel");
+      if (label) label.textContent = active ? t("heroSaved") : t("heroWatchlist");
+    } else {
+      btn.innerHTML = heartIconSVG(active);
+    }
   });
 }
 
@@ -2280,6 +2294,329 @@ function renderContinueWatching() {
   }).join("");
 
   markAlreadyLoadedThumbs();
+}
+
+
+/* ==========================================
+   PRIME VIDEO HERO SHOWCASE CAROUSEL
+========================================== */
+
+let heroSlides = [];
+let heroSlideIndex = 0;
+let heroAutoTimer = null;
+let heroPaused = false;
+let heroTouchStartX = 0;
+const HERO_SLIDE_LIMIT = 6;
+const HERO_AUTO_MS = 6500;
+
+function stopHeroAutoplay() {
+  if (heroAutoTimer) {
+    window.clearInterval(heroAutoTimer);
+    heroAutoTimer = null;
+  }
+  const showcase = document.getElementById("heroShowcase");
+  if (showcase) showcase.classList.remove("is-animating");
+}
+
+function startHeroAutoplay() {
+  stopHeroAutoplay();
+  if (heroSlides.length <= 1 || heroPaused) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const showcase = document.getElementById("heroShowcase");
+  if (showcase) showcase.classList.add("is-animating");
+  heroAutoTimer = window.setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    const homeView = document.getElementById("home");
+    if (!homeView || !homeView.classList.contains("active")) return;
+    showHeroSlide(heroSlideIndex + 1, { restartTimer: false });
+  }, HERO_AUTO_MS);
+}
+
+function applyHeroBackdrop(record) {
+  const img = document.getElementById("heroBackdropImg");
+  if (!img) return;
+  const id = record && record.id ? String(record.id).trim() : "";
+  const isYt = /^[A-Za-z0-9_-]{11}$/.test(id);
+  if (!isYt) {
+    img.classList.remove("is-loaded");
+    img.hidden = true;
+    img.removeAttribute("src");
+    return;
+  }
+
+  const hqUrl = getYouTubeThumbURL(id, "hqdefault");
+  const maxUrl = getYouTubeThumbURL(id, "maxresdefault");
+  const targetUrl = resolvedThumbMap.has(id) ? resolvedThumbMap.get(id) : hqUrl;
+
+  img.hidden = false;
+  img.dataset.heroVideoId = id;
+  img.classList.remove("is-loaded");
+
+  const markLoaded = () => {
+    if (img.dataset.heroVideoId === id) {
+      img.classList.add("is-loaded");
+    }
+  };
+
+  img.onload = markLoaded;
+  img.onerror = () => {
+    if (img.dataset.heroVideoId !== id) return;
+    if (img.src !== hqUrl) {
+      img.src = hqUrl;
+    }
+  };
+  img.src = targetUrl;
+  if (img.complete && img.naturalWidth > 0) {
+    markLoaded();
+  }
+
+  if (!failedThumbUrls.has(maxUrl) && navigator.onLine !== false && targetUrl !== maxUrl) {
+    const probe = new Image();
+    probe.decoding = "async";
+    probe.onload = () => {
+      if (probe.naturalWidth > 120) {
+        resolvedThumbMap.set(id, maxUrl);
+        if (img.dataset.heroVideoId === id && img.src !== maxUrl) {
+          img.src = maxUrl;
+        }
+      } else {
+        failedThumbUrls.add(maxUrl);
+      }
+    };
+    probe.onerror = () => failedThumbUrls.add(maxUrl);
+    probe.src = maxUrl;
+  }
+}
+
+function showHeroSlide(index, { restartTimer = true } = {}) {
+  const fallbackEl = document.getElementById("heroFallbackContent");
+  const slideEl = document.getElementById("heroSlideContent");
+  const prevBtn = document.getElementById("heroPrevBtn");
+  const nextBtn = document.getElementById("heroNextBtn");
+  const dotsWrap = document.getElementById("heroDots");
+  const showcase = document.getElementById("heroShowcase");
+
+  if (!slideEl || !fallbackEl) return;
+
+  if (!heroSlides.length) {
+    fallbackEl.hidden = false;
+    slideEl.hidden = true;
+    if (prevBtn) prevBtn.hidden = true;
+    if (nextBtn) nextBtn.hidden = true;
+    if (dotsWrap) dotsWrap.hidden = true;
+    applyHeroBackdrop(null);
+    stopHeroAutoplay();
+    return;
+  }
+
+  const total = heroSlides.length;
+  heroSlideIndex = ((index % total) + total) % total;
+  const record = heroSlides[heroSlideIndex];
+
+  fallbackEl.hidden = true;
+  slideEl.hidden = false;
+
+  // Trigger clean entrance animation
+  slideEl.style.animation = "none";
+  void slideEl.offsetWidth;
+  slideEl.style.animation = "";
+
+  const badgeEl = document.getElementById("heroSlideBadge");
+  const catEl = document.getElementById("heroSlideCategory");
+  const titleEl = document.getElementById("heroSlideTitle");
+  const metaEl = document.getElementById("heroSlideMeta");
+  const descEl = document.getElementById("heroSlideDesc");
+  const saveBtn = document.getElementById("heroSaveBtn");
+
+  if (badgeEl) badgeEl.textContent = t("heroRecentBadge");
+  if (catEl) catEl.textContent = record.category || "";
+  if (titleEl) titleEl.textContent = record.title || t("orgName");
+
+  const metaParts = [];
+  if (record.preacher) metaParts.push(record.preacher);
+  if (record.dateLabel) metaParts.push(record.dateLabel);
+  if (metaEl) metaEl.textContent = metaParts.join(" · ");
+
+  if (descEl) {
+    const cleanDesc = String(record.description || "").replace(/\s+/g, " ").trim();
+    descEl.textContent = cleanDesc;
+  }
+
+  if (saveBtn) {
+    saveBtn.dataset.favKey = record.key || "";
+  }
+  syncFavoriteButtons();
+  applyHeroBackdrop(record);
+
+  if (prevBtn) prevBtn.hidden = total <= 1;
+  if (nextBtn) nextBtn.hidden = total <= 1;
+  if (dotsWrap) {
+    dotsWrap.hidden = total <= 1;
+    dotsWrap.querySelectorAll(".hero-dot").forEach((dot, i) => {
+      const active = i === heroSlideIndex;
+      dot.classList.toggle("active", active);
+      dot.setAttribute("aria-selected", active ? "true" : "false");
+    });
+  }
+
+  if (showcase) {
+    showcase.classList.remove("is-animating");
+    void showcase.offsetWidth;
+    if (!heroPaused && total > 1 && !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+      showcase.classList.add("is-animating");
+    }
+  }
+
+  if (restartTimer) startHeroAutoplay();
+}
+
+function updateHeroShowcase(videos) {
+  const safeVideos = Array.isArray(videos) ? videos : [];
+  const records = safeVideos
+    .map((v, idx) => (isVisible(v) && validVideo(v) ? buildVideoRecord(v, idx) : null))
+    .filter(Boolean)
+    .sort((a, b) => {
+      const timeA = a.dateTimestamp ?? a.sourceIndex ?? 0;
+      const timeB = b.dateTimestamp ?? b.sourceIndex ?? 0;
+      return timeB - timeA;
+    });
+
+  heroSlides = records.slice(0, HERO_SLIDE_LIMIT);
+
+  const dotsWrap = document.getElementById("heroDots");
+  if (dotsWrap) {
+    dotsWrap.innerHTML = heroSlides
+      .map((rec, i) => {
+        const label = escapeHTML(rec.title || `Slide ${i + 1}`);
+        return `<button type="button" class="hero-dot${i === 0 ? " active" : ""}" data-hero-dot="${i}" role="tab" aria-selected="${i === 0 ? "true" : "false"}" aria-label="${label}"></button>`;
+      })
+      .join("");
+  }
+
+  showHeroSlide(0, { restartTimer: true });
+}
+
+function initHeroShowcase() {
+  const showcase = document.getElementById("heroShowcase");
+  if (!showcase) return;
+
+  document.getElementById("heroPrevBtn")?.addEventListener("click", () => {
+    showHeroSlide(heroSlideIndex - 1);
+  });
+
+  document.getElementById("heroNextBtn")?.addEventListener("click", () => {
+    showHeroSlide(heroSlideIndex + 1);
+  });
+
+  document.getElementById("heroDots")?.addEventListener("click", (event) => {
+    const dot = event.target.closest("[data-hero-dot]");
+    if (!dot) return;
+    const idx = Number(dot.dataset.heroDot);
+    if (Number.isInteger(idx)) showHeroSlide(idx);
+  });
+
+  document.getElementById("heroWatchBtn")?.addEventListener("click", () => {
+    const record = heroSlides[heroSlideIndex];
+    if (!record) return;
+    const opened = openVideoPlayer({
+      key: record.key,
+      title: record.title,
+      subtitle: record.subtitle,
+      url: record.url,
+      type: "video",
+      videoId: record.id,
+      thumbnail: record.thumbnail,
+      audioUrl: record.audioUrl || ""
+    });
+    if (opened && typeof addToHistory === "function") {
+      addToHistory({
+        title: record.title,
+        url: record.url,
+        thumbnail: record.thumbnail
+      });
+      renderContinueWatching();
+    } else if (!opened && safeYouTubeURL(record.url)) {
+      window.location.assign(safeYouTubeURL(record.url));
+    }
+  });
+
+  document.getElementById("heroSaveBtn")?.addEventListener("click", () => {
+    const record = heroSlides[heroSlideIndex];
+    if (!record || !record.key) return;
+    toggleFavoriteByKey(record.key);
+  });
+
+  showcase.addEventListener("mouseenter", () => {
+    heroPaused = true;
+    stopHeroAutoplay();
+  });
+
+  showcase.addEventListener("mouseleave", () => {
+    heroPaused = false;
+    startHeroAutoplay();
+  });
+
+  showcase.addEventListener("touchstart", (event) => {
+    heroTouchStartX = event.touches?.[0]?.clientX || 0;
+  }, { passive: true });
+
+  showcase.addEventListener("touchend", (event) => {
+    const endX = event.changedTouches?.[0]?.clientX || 0;
+    const delta = endX - heroTouchStartX;
+    if (Math.abs(delta) > 48 && heroSlides.length > 1) {
+      showHeroSlide(delta < 0 ? heroSlideIndex + 1 : heroSlideIndex - 1);
+    }
+  }, { passive: true });
+}
+
+
+/* ==========================================
+   SECRET PASTOR ADMIN ACCESS
+========================================== */
+
+function openPastorAdminSecret() {
+  if (typeof showView === "function") {
+    showView("admin");
+  }
+  window.setTimeout(() => {
+    const pw = document.getElementById("adminLoginPassword");
+    if (pw && !pw.closest("[hidden]")) {
+      pw.focus();
+    }
+  }, 120);
+}
+
+function initSecretAdminShortcut() {
+  // Desktop shortcut: Ctrl + Alt + A (Windows/Linux) or Cmd + Option + A (Mac)
+  document.addEventListener("keydown", (event) => {
+    const isModifier = (event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey;
+    if (!isModifier) return;
+    const key = String(event.key || "").toLowerCase();
+    const code = String(event.code || "");
+    if (key === "a" || code === "KeyA") {
+      event.preventDefault();
+      openPastorAdminSecret();
+    }
+  });
+
+  // Mobile fallback: 5 rapid taps on footer brand name within 2.5 seconds
+  const footerBrand = document.querySelector("footer strong");
+  if (footerBrand) {
+    let tapCount = 0;
+    let tapTimer = null;
+    footerBrand.addEventListener("click", () => {
+      tapCount += 1;
+      window.clearTimeout(tapTimer);
+      if (tapCount >= 5) {
+        tapCount = 0;
+        openPastorAdminSecret();
+        return;
+      }
+      tapTimer = window.setTimeout(() => {
+        tapCount = 0;
+      }, 2500);
+    });
+  }
 }
 
 
@@ -5975,6 +6312,8 @@ document.addEventListener("DOMContentLoaded", () => {
   initLoadMoreControls();
   initCardAndHistoryInteractions();
   initWatchPageNavigation();
+  initHeroShowcase();
+  initSecretAdminShortcut();
   initPastorAdmin();
   initPWAInstallPrompt();
   initIntroReveal();
