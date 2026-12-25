@@ -1054,6 +1054,97 @@ function applyTheme(theme) {
   } catch {}
 
   activeThemeGroup = cfg.group;
+  syncNativeStatusBar(cfg);
+}
+
+function syncNativeStatusBar(cfg) {
+  const cap = window.Capacitor;
+  if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) return;
+  const statusBar = cap.Plugins?.StatusBar;
+  if (!statusBar) return;
+  try {
+    const color = cfg?.metaColor || "#00050D";
+    const style = cfg?.isLight ? "LIGHT" : "DARK";
+    Promise.resolve(statusBar.setOverlaysWebView?.({ overlay: false })).catch(() => {});
+    Promise.resolve(statusBar.setBackgroundColor?.({ color })).catch(() => {});
+    Promise.resolve(statusBar.setStyle?.({ style })).catch(() => {});
+  } catch {}
+}
+
+function initCapacitorNativeFeatures() {
+  const cap = window.Capacitor;
+  if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) return;
+
+  const isLight = document.documentElement.getAttribute("data-theme-mode") === "light";
+  syncNativeStatusBar(isLight ? THEME_CONFIG.light : THEME_CONFIG.dark);
+
+  const splash = cap.Plugins?.SplashScreen;
+  if (splash && typeof splash.hide === "function") {
+    setTimeout(() => {
+      Promise.resolve(splash.hide()).catch(() => {});
+    }, 300);
+  }
+
+  const capApp = cap.Plugins?.App;
+  if (capApp && typeof capApp.addListener === "function") {
+    capApp.addListener("backButton", () => {
+      const introOverlay = document.getElementById("introOverlay");
+      if (introOverlay && !introOverlay.hidden) {
+        document.getElementById("introSkipBtn")?.click();
+        return;
+      }
+
+      const videoModal = document.getElementById("videoPlayerModal");
+      if (videoModal && !videoModal.hidden) {
+        if (typeof closeVideoPlayer === "function") {
+          closeVideoPlayer();
+        } else {
+          document.getElementById("closeVideoPlayerBtn")?.click();
+        }
+        return;
+      }
+
+      const installModal = document.getElementById("installGuideModal");
+      if (installModal && !installModal.hidden) {
+        if (typeof closeInstallGuideModal === "function") {
+          closeInstallGuideModal();
+        } else {
+          document.getElementById("closeInstallGuideBtn")?.click();
+        }
+        return;
+      }
+
+      const activeView = document.querySelector(".view.active");
+      const activeId = activeView ? activeView.id : "home";
+
+      if (activeId === "watch") {
+        const backBtn = document.getElementById("watchPageBackBtn");
+        if (backBtn) {
+          backBtn.click();
+        } else if (typeof showView === "function") {
+          showView("videos");
+        }
+        return;
+      }
+
+      if (activeId === "playlistDetail") {
+        const plBackBtn = document.getElementById("playlistDetailBackBtn");
+        if (plBackBtn) {
+          plBackBtn.click();
+        } else if (typeof showView === "function") {
+          showView("playlists");
+        }
+        return;
+      }
+
+      if (activeId !== "home" && typeof showView === "function") {
+        showView("home");
+        return;
+      }
+
+      Promise.resolve(capApp.exitApp?.()).catch(() => {});
+    });
+  }
 }
 
 function applyTextSize(size) {
@@ -6534,6 +6625,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initPastorAdmin();
   initPWAInstallPrompt();
   initIntroReveal();
+  initCapacitorNativeFeatures();
   if (typeof renderHistory === "function") renderHistory();
   renderContinueWatching();
   renderFavorites();

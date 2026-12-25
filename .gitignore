@@ -3,3 +3,12 @@ node_modules/
 .env.*
 !.env.example
 .data/admin-auth.json
+www/
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+android/app/release/
+*.keystore
+*.jks
+

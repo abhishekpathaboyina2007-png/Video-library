@@ -1,0 +1,143 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Build variant (auto uses release when signing secrets are set)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - debug
+          - release-unsigned
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build Shalom Tabernacle APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Node dependencies
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Prepare web assets and sync Capacitor Android
+        run: |
+          npm run apk:prepare
+          npx cap sync android
+
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Determine version metadata
+        id: meta
+        shell: bash
+        run: |
+          VERSION_CODE="${GITHUB_RUN_NUMBER}"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RAW_TAG="${GITHUB_REF#refs/tags/v}"
+            VERSION_NAME="${RAW_TAG}"
+          else
+            VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Decode release keystore (if secrets are configured)
+        id: keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=$RUNNER_TEMP/release.keystore" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x android/gradlew
+
+      - name: Build Android APK
+        id: build
+        working-directory: android
+        shell: bash
+        env:
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REQUESTED_TYPE: ${{ github.event.inputs.build_type || 'auto' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/apk-out"
+          if [[ "$REQUESTED_TYPE" == "release-unsigned" ]]; then
+            ./gradlew assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/apk-out/ShalomTabernacle-v${VERSION_NAME}-unsigned.apk"
+            echo "apk_file=$RUNNER_TEMP/apk-out/ShalomTabernacle-v${VERSION_NAME}-unsigned.apk" >> "$GITHUB_OUTPUT"
+            echo "variant=release-unsigned" >> "$GITHUB_OUTPUT"
+          elif [[ "$REQUESTED_TYPE" != "debug" && "${{ steps.keystore.outputs.signed }}" == "true" ]]; then
+            ./gradlew assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk-out/ShalomTabernacle-v${VERSION_NAME}-release.apk"
+            echo "apk_file=$RUNNER_TEMP/apk-out/ShalomTabernacle-v${VERSION_NAME}-release.apk" >> "$GITHUB_OUTPUT"
+            echo "variant=release-signed" >> "$GITHUB_OUTPUT"
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apk-out/ShalomTabernacle-v${VERSION_NAME}-debug.apk"
+            echo "apk_file=$RUNNER_TEMP/apk-out/ShalomTabernacle-v${VERSION_NAME}-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "variant=debug-installable" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShalomTabernacle-Android-APK-${{ steps.build.outputs.variant }}
+          path: ${{ steps.build.outputs.apk_file }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish APK to GitHub Release (on v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.build.outputs.apk_file }}
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

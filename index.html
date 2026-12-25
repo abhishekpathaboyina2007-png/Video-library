@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
   <title>Shalom Tabernacle | Visakhapatnam</title>
   <meta name="description" content="Watch messages and explore playlists from Shalom Tabernacle, Visakhapatnam.">
@@ -239,7 +239,7 @@ a {
 
 header {
   min-height:78px;
-  padding:12px 7%;
+  padding:max(12px,env(safe-area-inset-top)) max(7%,env(safe-area-inset-right)) 12px max(7%,env(safe-area-inset-left));
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -5660,7 +5660,7 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- PUBLIC LIBRARY CONNECTION -->
-<script src="./app.js?v=34"></script>
+<script src="./app.js?v=35"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 

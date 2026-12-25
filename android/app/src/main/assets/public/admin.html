@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shalom Tabernacle | Pastor Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 25px;
+      background: #00050D;
+      color: #FFFFFF;
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: auto;
+    }
+
+    h1 { margin-bottom: 5px; color: #35C2F7; letter-spacing: 0.6px; }
+
+    .subtitle {
+      color: #8197A4;
+      margin-bottom: 24px;
+    }
+
+    .panel {
+      background: #0F171E;
+      padding: 24px;
+      border: 1px solid #233040;
+      border-radius: 12px;
+      margin: 20px 0;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    input, textarea, select {
+      width: 100%;
+      padding: 12px;
+      margin: 6px 0 14px;
+      background: #0B1218;
+      border: 1px solid #2A3A4B;
+      color: #FFFFFF;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+
+    button, .link-btn {
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #1A98FF, #00A8E1);
+      color: #00050D;
+      cursor: pointer;
+      font-weight: 800;
+      font-size: 13px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .secondary {
+      background: #19222C;
+      color: #FFFFFF;
+      border: 1px solid #2A3A4B;
+    }
+
+    .danger {
+      background: #9b2c2c;
+      color: #fff;
+    }
+
+    .hidden { display: none !important; }
+
+    .item-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border: 1px solid #233040;
+      border-radius: 10px;
+      background: #19222C;
+      margin-bottom: 10px;
+    }
+
+    .item-meta {
+      flex: 1 1 280px;
+      min-width: 0;
+    }
+
+    .item-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .item-sub {
+      font-size: 12px;
+      color: #8197A4;
+    }
+
+    .item-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .checks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin: 6px 0 14px;
+    }
+
+    .checks label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .checks input[type="checkbox"] {
+      width: auto;
+      margin: 0;
+    }
+
+    #status {
+      margin: 14px 0;
+      color: #35C2F7;
+      min-height: 20px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 14px;
+    }
+
+    .form-full { grid-column: 1 / -1; }
+
+    .service-section {
+      margin-top: 26px;
+      padding-top: 22px;
+      border-top: 1px solid #233040;
+    }
+
+    .subform {
+      background: #19222C;
+      border: 1px solid rgba(0, 168, 225, 0.35);
+      border-radius: 10px;
+      padding: 16px;
+      margin: 14px 0 18px;
+    }
+
+    @media(max-width: 700px) {
+      body { padding: 14px; }
+      .panel { padding: 16px 14px; }
+      .form-grid { grid-template-columns: 1fr; }
+      input, textarea, select {
+        font-size: 16px;
+        min-height: 44px;
+      }
+      button, .link-btn {
+        min-height: 44px;
+        justify-content: center;
+      }
+      .topbar > div,
+      .topbar > a {
+        width: 100%;
+      }
+      .topbar > div {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .item-actions {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+
+<body>
+<div class="container">
+
+  <div class="topbar">
+    <div>
+      <h1>SHALOM TABERNACLE</h1>
+      <p class="subtitle">Pastor Admin Dashboard</p>
+    </div>
+    <a href="./index.html" class="link-btn secondary">← Back to Member Library</a>
+  </div>
+
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <!-- FIRST-RUN SETUP -->
+  <section class="panel hidden" id="setupPanel">
+    <h2>Create Pastor Password</h2>
+    <p class="subtitle">Set an admin password (minimum 8 characters) to protect library editing.</p>
+    <form id="setupForm">
+      <label for="setupPassword">New Password</label>
+      <input type="password" id="setupPassword" minlength="8" maxlength="256" required autocomplete="new-password">
+      <label for="setupConfirm">Confirm Password</label>
+      <input type="password" id="setupConfirm" minlength="8" maxlength="256" required autocomplete="new-password">
+      <button type="submit">Save Password &amp; Unlock</button>
+    </form>
+  </section>
+
+  <!-- LOGIN -->
+  <section class="panel hidden" id="loginPanel">
+    <h2>Pastor Sign In</h2>
+    <form id="loginForm">
+      <label for="password">Admin Password</label>
+      <input type="password" id="password" required autocomplete="current-password">
+      <button type="submit">Unlock Dashboard</button>
+    </form>
+  </section>
+
+  <!-- DASHBOARD -->
+  <section class="hidden" id="dashboard">
+    <div class="topbar">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="tabVideosBtn">Videos</button>
+        <button type="button" class="secondary" id="tabLiveBtn">🔴 Live Stream</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="secondary" id="refreshBtn">↻ Sync Library</button>
+        <button type="button" class="secondary" id="logoutButton">Logout</button>
+      </div>
+    </div>
+
+    <!-- LIVE STREAM SECTION -->
+    <section class="panel hidden" id="liveSection">
+      <h2>🔴 Live Stream &amp; Broadcast Setup</h2>
+      <p style="color:#8197A4;font-size:13.5px;margin-bottom:16px;">
+        Control the pulsing "LIVE NOW" banner on the home screen and manage YouTube Live streaming links.
+      </p>
+      <form id="liveSettingsForm">
+        <label for="liveModeSelect">Broadcast Banner Mode</label>
+        <select id="liveModeSelect" style="width:100%;padding:10px;border-radius:8px;background:#0B1218;border:1px solid #2A3A4B;color:#fff;margin-bottom:16px;">
+          <option value="auto">Auto (Live automatically during church service hours)</option>
+          <option value="live">🔴 FORCE LIVE NOW (Broadcast active now — shows pulsing banner)</option>
+          <option value="off">Standby / Countdown (Show countdown to next service)</option>
+        </select>
+
+        <label for="liveUrlInput">YouTube Live Video URL or ID (optional)</label>
+        <input id="liveUrlInput" type="url" placeholder="https://www.youtube.com/watch?v=... or https://youtube.com/live/...">
+
+        <label for="liveTitleInput">Live Service Title</label>
+        <input id="liveTitleInput" maxlength="200" placeholder="Sunday Morning Worship &amp; Ministry Service">
+
+        <label for="livePreacherInput">Preacher / Speaker</label>
+        <input id="livePreacherInput" maxlength="100" placeholder="Pas. Joel. P">
+
+        <label for="liveLocationInput">Location</label>
+        <input id="liveLocationInput" maxlength="100" placeholder="Visakhapatnam">
+
+        <button type="submit" id="saveLiveBtn">Save Live Settings</button>
+      </form>
+
+      <div class="service-section" id="serviceCustomizerSection">
+        <div class="topbar" style="margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;color:#35C2F7;">📅 Customize Home Service Options</h3>
+            <p style="color:#8197A4;font-size:13px;margin:4px 0 0;">
+              Services marked visible here appear on the Home tab service selector and timetable.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="addServiceBtn">+ Add Service</button>
+            <button type="button" class="secondary" id="resetServicesBtn">Reset Defaults</button>
+          </div>
+        </div>
+
+        <div class="subform hidden" id="serviceFormWrap">
+          <h3 id="serviceFormHeading" style="margin:0 0 12px;color:#35C2F7;font-size:16px;">Add New Service Option</h3>
+          <form id="serviceForm" class="form-grid">
+            <input type="hidden" id="serviceEditId" value="">
+            <div>
+              <label for="svcNameEn">Service Title *</label>
+              <input id="svcNameEn" maxlength="120" required placeholder="e.g., Thursday Youth Prayer">
+            </div>
+            <div>
+              <label for="svcNameTe">Telugu Title (optional)</label>
+              <input id="svcNameTe" maxlength="120" placeholder="గురువారం యవ్వనస్తుల ప్రార్థన">
+            </div>
+            <div>
+              <label for="svcTabLabel">Home Tab Short Label (optional)</label>
+              <input id="svcTabLabel" maxlength="32" placeholder="e.g., Thu 6:30 PM">
+            </div>
+            <div>
+              <label for="svcScheduleType">Schedule Type</label>
+              <select id="svcScheduleType">
+                <option value="weekly">Weekly Recurring</option>
+                <option value="date">Specific Date Event</option>
+              </select>
+            </div>
+            <div id="svcDayWrap">
+              <label for="svcDaySelect">Day of Week</label>
+              <select id="svcDaySelect">
+                <option value="0">Sunday</option>
+                <option value="1">Monday</option>
+                <option value="2">Tuesday</option>
+                <option value="3">Wednesday</option>
+                <option value="4">Thursday</option>
+                <option value="5">Friday</option>
+                <option value="6">Saturday</option>
+              </select>
+            </div>
+            <div id="svcDateWrap" class="hidden">
+              <label for="svcDateInput">Event Date</label>
+              <input id="svcDateInput" type="date">
+            </div>
+            <div>
+              <label for="svcStartTime">Start Time (IST) *</label>
+              <input id="svcStartTime" type="time" required value="09:30">
+            </div>
+            <div>
+              <label for="svcEndTime">End Time (IST) *</label>
+              <input id="svcEndTime" type="time" required value="11:30">
+            </div>
+            <div>
+              <label for="svcPreacher">Preacher / Speaker (optional)</label>
+              <input id="svcPreacher" maxlength="100" placeholder="Pas. Joel. P">
+            </div>
+            <div>
+              <label for="svcDescEn">Description</label>
+              <input id="svcDescEn" maxlength="200" placeholder="Worship &amp; Ministry Service">
+            </div>
+            <div class="form-full checks" style="margin-top:2px;">
+              <label><input type="checkbox" id="svcVisible" checked> Show on Home Tab</label>
+            </div>
+            <div class="form-full" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="submit" id="saveServiceBtn">Save Service Option</button>
+              <button type="button" class="secondary" id="cancelServiceBtn">Cancel</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="servicesList"></div>
+      </div>
+    </section>
+
+    <!-- VIDEO SECTION -->
+    <section class="panel" id="videoSection">
+      <h2 id="videoFormHeading">Add New Video</h2>
+      <form id="videoForm">
+        <input type="hidden" id="videoEditId" value="">
+        <label for="title">Video Title *</label>
+        <input id="title" maxlength="200" required>
+
+        <label for="youtubeUrl">YouTube URL *</label>
+        <input id="youtubeUrl" type="url" required placeholder="https://www.youtube.com/watch?v=...">
+
+        <label for="videoAudioUrl">Screen-Off Sermon Audio MP3 / M4A URL (optional, https://)</label>
+        <input id="videoAudioUrl" type="url" maxlength="1000" placeholder="https://.../sermon.mp3">
+
+        <label for="category">Category</label>
+        <input id="category" maxlength="80" placeholder="Sunday Message">
+
+        <label for="preacher">Preacher</label>
+        <input id="preacher" maxlength="100" placeholder="Pas. Joel. P">
+
+        <label for="description">Description</label>
+        <textarea id="description" maxlength="2000"></textarea>
+
+        <div class="checks">
+          <label><input type="checkbox" id="videoVisible" checked> Visible to Church Members</label>
+          <label><input type="checkbox" id="videoFeatured"> Featured</label>
+        </div>
+
+        <button type="submit" id="videoSubmitBtn">Save Video</button>
+        <button type="button" class="secondary hidden" id="videoCancelBtn">Cancel Edit</button>
+      </form>
+
+      <div id="videoList" style="margin-top:24px;"></div>
+    </section>
+  </section>
+</div>
+
+<script src="./admin.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,27 @@
+
+{
+  "id": "./",
+  "name": "Shalom Tabernacle",
+  "short_name": "Shalom",
+  "description": "Watch sermons, messages and playlists from Shalom Tabernacle, Visakhapatnam.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#00050D",
+  "theme_color": "#00050D",
+  "icons": [
+  {
+    "src": "./app-icon-192.png",
+    "sizes": "192x192",
+    "type": "image/png",
+    "purpose": "any"
+  },
+  {
+    "src": "./app-icon-512.png",
+    "sizes": "512x512",
+    "type": "image/png",
+    "purpose": "any"
+  }
+]
+}

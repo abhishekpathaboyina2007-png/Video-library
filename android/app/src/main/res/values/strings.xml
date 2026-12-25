@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Shalom Tabernacle</string>
+    <string name="title_activity_main">Shalom Tabernacle</string>
+    <string name="package_name">org.shalomtabernacle.app</string>
+    <string name="custom_url_scheme">org.shalomtabernacle.app</string>
+</resources>

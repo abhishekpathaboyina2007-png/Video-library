@@ -1,6 +1,6 @@
-const CACHE_NAME = "shalom-tabernacle-v34";
+const CACHE_NAME = "shalom-tabernacle-v35";
 
-const FILES_TO_CACHE = [
+const CORE_FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./app.js",
@@ -8,6 +8,10 @@ const FILES_TO_CACHE = [
   "./logo.png",
   "./app-icon-192.png",
   "./app-icon-512.png"
+];
+
+const OPTIONAL_FILES_TO_CACHE = [
+  "./Dash.jpg"
 ];
 
 const EXCLUDED_PATHS = [
@@ -29,8 +33,13 @@ function isExcludedPath(pathname) {
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(FILES_TO_CACHE);
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await Promise.allSettled(
+        CORE_FILES_TO_CACHE.map((file) => cache.add(file))
+      );
+      await Promise.allSettled(
+        OPTIONAL_FILES_TO_CACHE.map((file) => cache.add(file))
+      );
     })
   );
 });
@@ -66,7 +75,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.endsWith("/intro.mp4")) return;
   if (isExcludedPath(url.pathname)) return;
 
-  // Network-first for HTML/JS/manifest so updates arrive quickly while remaining offline-ready.
+  // Network-first for HTML/JS/manifest/assets so updates arrive fast while staying offline-ready.
   event.respondWith(
     fetch(event.request)
       .then((response) => {

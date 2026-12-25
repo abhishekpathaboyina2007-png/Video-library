@@ -8,9 +8,17 @@
     "dev": "node server.js",
     "start": "node server.js",
     "build": "node --check server.js && node --check app.js && node --check admin.js && node --check service-worker.js",
-    "lint": "node --check server.js && node --check app.js && node --check admin.js && node --check service-worker.js"
+    "lint": "node --check server.js && node --check app.js && node --check admin.js && node --check service-worker.js",
+    "apk:prepare": "node scripts/prepare-apk-web.mjs",
+    "apk:sync": "node scripts/prepare-apk-web.mjs && npx cap sync android"
   },
   "dependencies": {
+    "@capacitor/android": "8",
+    "@capacitor/app": "8",
+    "@capacitor/cli": "8",
+    "@capacitor/core": "8",
+    "@capacitor/splash-screen": "8",
+    "@capacitor/status-bar": "8",
     "express": "^5.3.0"
   }
 }
