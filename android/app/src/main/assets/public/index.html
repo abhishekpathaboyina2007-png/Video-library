@@ -387,6 +387,90 @@ header {
   text-align:center;
 }
 
+/* IN-APP UPDATE BANNER */
+
+.update-banner {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  flex-wrap:wrap;
+  background:linear-gradient(90deg, rgba(0,168,225,.18) 0%, rgba(15,23,30,.96) 100%);
+  border-bottom:1px solid rgba(0,168,225,.45);
+  color:var(--text);
+  padding:12px 7%;
+}
+
+:root[data-theme="light"] .update-banner {
+  background:linear-gradient(90deg, rgba(0,126,185,.14) 0%, rgba(255,255,255,.98) 100%);
+  border-bottom:1px solid rgba(0,126,185,.35);
+}
+
+.update-banner[hidden] {
+  display:none !important;
+}
+
+.update-banner-info {
+  min-width:220px;
+  flex:1 1 260px;
+}
+
+.update-banner-title {
+  font-size:14px;
+  font-weight:700;
+  color:var(--text);
+  letter-spacing:.01em;
+}
+
+.update-banner-desc {
+  margin-top:2px;
+  font-size:12px;
+  color:var(--muted);
+  line-height:1.45;
+}
+
+.update-banner-actions {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-shrink:0;
+}
+
+.update-banner-actions .gold-button,
+.update-banner-actions .outline-button {
+  padding:9px 16px;
+  font-size:12px;
+  text-decoration:none;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+}
+
+.update-status-text {
+  margin-top:10px;
+  font-size:13px;
+  color:var(--muted);
+  line-height:1.5;
+}
+
+.update-status-text.has-update {
+  color:var(--gold);
+  font-weight:600;
+}
+
+@media (max-width: 640px) {
+  .update-banner {
+    padding:12px 5%;
+  }
+  .update-banner-actions {
+    width:100%;
+  }
+  .update-banner-actions .gold-button,
+  .update-banner-actions .outline-button {
+    flex:1 1 auto;
+  }
+}
+
 /* BUTTONS */
 
 .gold-button,
@@ -4424,6 +4508,17 @@ footer strong {
   You are currently offline. Showing previously loaded messages, saved favorites, and local history.
 </div>
 
+<div class="update-banner" id="appUpdateBanner" role="status" aria-live="polite" hidden>
+  <div class="update-banner-info">
+    <div class="update-banner-title" id="updateBannerTitle">New update available</div>
+    <div class="update-banner-desc" id="updateBannerDesc">Download the latest version to get new improvements and fixes.</div>
+  </div>
+  <div class="update-banner-actions">
+    <a class="gold-button" id="updateBannerDownloadBtn" href="#" target="_blank" rel="noopener noreferrer">Download Update</a>
+    <button type="button" class="outline-button" id="updateBannerDismissBtn">Later</button>
+  </div>
+</div>
+
 <main>
 
 <!-- HOME -->
@@ -4940,6 +5035,25 @@ footer strong {
           <button type="button" class="outline-button" id="settingsInstallBtn" hidden data-i18n="installAppBtn">Install App</button>
           <button type="button" class="outline-button" id="settingsIntroBtn" hidden data-i18n="introReplayBtn">Watch Intro</button>
         </div>
+      </div>
+
+      <!-- APP UPDATES -->
+      <div class="settings-card" id="settingsUpdatesCard">
+        <h2 class="settings-card-title">App Updates</h2>
+        <p class="settings-card-desc">Check for the newest Android APK release directly from GitHub Releases.</p>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <div class="settings-row-title">Installed Version</div>
+            <div class="settings-row-sub" id="settingsCurrentVersion">Checking...</div>
+          </div>
+          <div class="settings-actions" style="margin-top:0;">
+            <button type="button" class="outline-button" id="checkUpdateBtn">Check for Updates</button>
+            <a class="gold-button" id="settingsDownloadUpdateBtn" href="#" target="_blank" rel="noopener noreferrer" hidden style="text-decoration:none;display:inline-flex;align-items:center;">Download Update</a>
+          </div>
+        </div>
+
+        <div class="update-status-text" id="updateCheckStatus"></div>
       </div>
     </div>
   </div>
@@ -5660,7 +5774,7 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- PUBLIC LIBRARY CONNECTION -->
-<script src="./app.js?v=35"></script>
+<script src="./app.js?v=36"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 

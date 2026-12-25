@@ -30,6 +30,13 @@ const PLAYBACK_PROGRESS_KEY = "shalomPlaybackProgress";
 const LANG_KEY = "shalomLanguage";
 const INSTALL_DISMISS_KEY = "shalomPwaInstallDismissedAt";
 const INSTALL_DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
+const APP_UPDATE_CONFIG = {
+  githubRepo: "__GITHUB_REPO__",
+  currentVersion: "__APP_VERSION__",
+  checkIntervalMs: 6 * 60 * 60 * 1000
+};
+const UPDATE_LAST_CHECK_KEY = "shalomUpdateLastCheckedAt";
+const UPDATE_DISMISSED_TAG_KEY = "shalomUpdateDismissedTag";
 
 const LEGACY_LIGHT_THEMES = new Set([
   "light", "purewhite", "olive", "sky", "lavender", "sand", "mint", "rose",
@@ -6626,6 +6633,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initPWAInstallPrompt();
   initIntroReveal();
   initCapacitorNativeFeatures();
+  initAppUpdateChecker();
   if (typeof renderHistory === "function") renderHistory();
   renderContinueWatching();
   renderFavorites();
@@ -6651,3 +6659,284 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 });
+
+/* ==========================================
+   IN-APP UPDATE CHECKER (GITHUB RELEASES)
+========================================== */
+
+let latestAvailableUpdate = null;
+
+function isNativeCapacitorApp() {
+  return Boolean(
+    window.Capacitor &&
+    typeof window.Capacitor.isNativePlatform === "function" &&
+    window.Capacitor.isNativePlatform()
+  );
+}
+
+function getConfiguredUpdateRepo() {
+  const raw = String(APP_UPDATE_CONFIG.githubRepo || "").trim();
+  if (!raw || /^__.*__$/.test(raw)) return "";
+  return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(raw) ? raw : "";
+}
+
+function normalizeVersionTag(value) {
+  return String(value || "").trim().replace(/^v/i, "");
+}
+
+function parseVersionParts(version) {
+  const cleaned = normalizeVersionTag(version).split("-")[0];
+  if (!cleaned) return [];
+  return cleaned.split(".").map((part) => {
+    const num = parseInt(part, 10);
+    return Number.isFinite(num) && num >= 0 ? num : 0;
+  });
+}
+
+function compareVersions(a, b) {
+  const partsA = parseVersionParts(a);
+  const partsB = parseVersionParts(b);
+  const len = Math.max(partsA.length, partsB.length);
+  for (let i = 0; i < len; i++) {
+    const x = partsA[i] || 0;
+    const y = partsB[i] || 0;
+    if (x > y) return 1;
+    if (x < y) return -1;
+  }
+  return 0;
+}
+
+function isSafeGitHubDownloadUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === "github.com" || host.endsWith(".githubusercontent.com");
+  } catch {
+    return false;
+  }
+}
+
+async function getInstalledAppVersion() {
+  const configured = normalizeVersionTag(APP_UPDATE_CONFIG.currentVersion);
+  if (isNativeCapacitorApp()) {
+    try {
+      const info = await window.Capacitor.Plugins?.App?.getInfo?.();
+      if (info && info.version) {
+        return normalizeVersionTag(info.version);
+      }
+    } catch {}
+  }
+  if (configured && !/^__.*__$/.test(configured)) return configured;
+  return "1.0.0";
+}
+
+function setUpdateStatus(message, hasUpdate = false) {
+  const statusEl = document.getElementById("updateCheckStatus");
+  if (!statusEl) return;
+  statusEl.textContent = message;
+  statusEl.classList.toggle("has-update", Boolean(hasUpdate));
+}
+
+function showUpdateAvailableUI(updateInfo, { showBanner = true } = {}) {
+  latestAvailableUpdate = updateInfo;
+  const banner = document.getElementById("appUpdateBanner");
+  const titleEl = document.getElementById("updateBannerTitle");
+  const descEl = document.getElementById("updateBannerDesc");
+  const bannerBtn = document.getElementById("updateBannerDownloadBtn");
+  const settingsBtn = document.getElementById("settingsDownloadUpdateBtn");
+
+  if (!isSafeGitHubDownloadUrl(updateInfo.downloadUrl)) return;
+
+  if (bannerBtn) {
+    bannerBtn.href = updateInfo.downloadUrl;
+    bannerBtn.textContent = updateInfo.isApkAsset ? "Download APK" : "Download Update";
+  }
+
+  if (settingsBtn) {
+    settingsBtn.href = updateInfo.downloadUrl;
+    settingsBtn.textContent = updateInfo.isApkAsset ? "Download APK" : "Download Update";
+    settingsBtn.hidden = false;
+  }
+
+  if (titleEl) {
+    titleEl.textContent = `Update Available · v${updateInfo.version}`;
+  }
+
+  if (descEl) {
+    const cleanNotes = String(updateInfo.notes || "")
+      .replace(/[#>*_`]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    descEl.textContent = cleanNotes
+      ? cleanNotes.slice(0, 140) + (cleanNotes.length > 140 ? "..." : "")
+      : "A newer version of Shalom Tabernacle is ready to download and install.";
+  }
+
+  if (banner && showBanner) {
+    banner.hidden = false;
+  }
+
+  setUpdateStatus(
+    `New version v${updateInfo.version} is available! Tap ${updateInfo.isApkAsset ? "Download APK" : "Download Update"} to install it.`,
+    true
+  );
+}
+
+function hideUpdateBanner() {
+  const banner = document.getElementById("appUpdateBanner");
+  if (banner) banner.hidden = true;
+}
+
+async function checkForAppUpdate({ manual = false } = {}) {
+  const checkBtn = document.getElementById("checkUpdateBtn");
+  const versionLabel = document.getElementById("settingsCurrentVersion");
+  const repo = getConfiguredUpdateRepo();
+  const currentVersion = await getInstalledAppVersion();
+
+  if (versionLabel) {
+    versionLabel.textContent = isNativeCapacitorApp()
+      ? `Android App v${currentVersion}`
+      : `Web Version (${currentVersion}) — updates automatically`;
+  }
+
+  if (!repo) {
+    if (manual) {
+      setUpdateStatus(
+        isNativeCapacitorApp()
+          ? "Update repo is not configured in this build yet. Rebuild via GitHub Actions to enable automatic checks."
+          : "You are using the web version, which updates automatically when new changes are deployed."
+      );
+    }
+    return;
+  }
+
+  if (!manual && !isNativeCapacitorApp()) return;
+
+  if (!manual) {
+    try {
+      const lastCheck = parseInt(localStorage.getItem(UPDATE_LAST_CHECK_KEY) || "0", 10);
+      if (Number.isFinite(lastCheck) && Date.now() - lastCheck < APP_UPDATE_CONFIG.checkIntervalMs) {
+        return;
+      }
+    } catch {}
+  }
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    if (manual) setUpdateStatus("You are offline. Connect to the internet and try again.");
+    return;
+  }
+
+  if (checkBtn) checkBtn.disabled = true;
+  if (manual) setUpdateStatus("Checking for updates...");
+
+  try {
+    const response = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+      headers: { Accept: "application/vnd.github+json" },
+      cache: "no-store"
+    });
+
+    try {
+      localStorage.setItem(UPDATE_LAST_CHECK_KEY, String(Date.now()));
+    } catch {}
+
+    if (response.status === 404) {
+      if (manual) setUpdateStatus(`You are on v${currentVersion}. No GitHub Releases have been published yet.`);
+      return;
+    }
+
+    if (!response.ok) {
+      if (manual) setUpdateStatus("Could not check for updates right now. Please try again later.");
+      return;
+    }
+
+    const release = await response.json();
+    const tagName = String(release?.tag_name || release?.name || "").trim();
+    const latestVersion = normalizeVersionTag(tagName);
+    if (!latestVersion) {
+      if (manual) setUpdateStatus(`You are up to date (v${currentVersion}).`);
+      return;
+    }
+
+    if (compareVersions(latestVersion, currentVersion) > 0) {
+      const assets = Array.isArray(release.assets) ? release.assets : [];
+      const apkAsset = assets.find(
+        (asset) =>
+          typeof asset?.name === "string" &&
+          asset.name.toLowerCase().endsWith(".apk") &&
+          isSafeGitHubDownloadUrl(asset.browser_download_url)
+      );
+      const fallbackUrl = isSafeGitHubDownloadUrl(release.html_url) ? release.html_url : "";
+      const downloadUrl = apkAsset ? apkAsset.browser_download_url : fallbackUrl;
+
+      if (!downloadUrl) {
+        if (manual) setUpdateStatus(`Update v${latestVersion} found, but no valid download link was attached.`);
+        return;
+      }
+
+      let dismissedTag = "";
+      try {
+        dismissedTag = localStorage.getItem(UPDATE_DISMISSED_TAG_KEY) || "";
+      } catch {}
+
+      const showBanner = manual || dismissedTag !== latestVersion;
+      showUpdateAvailableUI(
+        {
+          version: latestVersion,
+          downloadUrl,
+          isApkAsset: Boolean(apkAsset),
+          notes: release.body || ""
+        },
+        { showBanner }
+      );
+    } else {
+      const settingsBtn = document.getElementById("settingsDownloadUpdateBtn");
+      if (settingsBtn) settingsBtn.hidden = true;
+      hideUpdateBanner();
+      if (manual) {
+        setUpdateStatus(`You are already on the latest version (v${currentVersion}).`);
+      }
+    }
+  } catch {
+    if (manual) {
+      setUpdateStatus("Could not reach GitHub Releases. Please check your connection and try again.");
+    }
+  } finally {
+    if (checkBtn) checkBtn.disabled = false;
+  }
+}
+
+function initAppUpdateChecker() {
+  const checkBtn = document.getElementById("checkUpdateBtn");
+  const dismissBtn = document.getElementById("updateBannerDismissBtn");
+
+  checkBtn?.addEventListener("click", () => {
+    checkForAppUpdate({ manual: true });
+  });
+
+  dismissBtn?.addEventListener("click", () => {
+    hideUpdateBanner();
+    if (latestAvailableUpdate?.version) {
+      try {
+        localStorage.setItem(UPDATE_DISMISSED_TAG_KEY, latestAvailableUpdate.version);
+      } catch {}
+    }
+  });
+
+  getInstalledAppVersion().then((ver) => {
+    const versionLabel = document.getElementById("settingsCurrentVersion");
+    if (versionLabel) {
+      versionLabel.textContent = isNativeCapacitorApp()
+        ? `Android App v${ver}`
+        : `Web Version (${ver}) — updates automatically`;
+    }
+  });
+
+  if (isNativeCapacitorApp()) {
+    setTimeout(() => {
+      checkForAppUpdate({ manual: false });
+    }, 2500);
+  }
+}
+
