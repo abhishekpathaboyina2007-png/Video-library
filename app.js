@@ -45,7 +45,8 @@ const LEGACY_LIGHT_THEMES = new Set([
 
 const THEME_CONFIG = {
   dark: { group: "dark", metaColor: "#00050D", isLight: false, swatchBg: "#00050D", swatchAccent: "#00A8E1", nameEn: "Dark Mode", subEn: "Midnight navy & sky blue", nameTe: "డార్క్ మోడ్", subTe: "మిడ్‌నైట్ నేవీ & స్కై బ్లూ" },
-  light: { group: "white", metaColor: "#F3F6FA", isLight: true, swatchBg: "#F3F6FA", swatchAccent: "#007EB9", nameEn: "Light Mode", subEn: "Crisp daylight & ocean blue", nameTe: "లైట్ మోడ్", subTe: "స్వచ్ఛమైన తెలుపు & బ్లూ" }
+  light: { group: "white", metaColor: "#F3F6FA", isLight: true, swatchBg: "#F3F6FA", swatchAccent: "#007EB9", nameEn: "Light Mode", subEn: "Crisp daylight & ocean blue", nameTe: "లైట్ మోడ్", subTe: "స్వచ్ఛమైన తెలుపు & బ్లూ" },
+  crimson: { group: "crimson", metaColor: "#0E0608", isLight: false, swatchBg: "#0E0608", swatchAccent: "#B62A30", nameEn: "Crimson Matte", subEn: "Matte oxblood wine & crimson gradient", nameTe: "క్రిమ్సన్ మ్యాట్", subTe: "మ్యాట్ ఆక్స్‌బ్లడ్ & క్రిమ్సన్ గ్రేడియంట్" }
 };
 
 const ENGLISH_FONTS = {
@@ -291,10 +292,11 @@ const I18N = {
     settingsHeadingHtml: "App <span>Settings.</span>",
     settingsSubtitle: "Choose your preferred color theme, reading text size, listening preferences, and device storage options.",
     settingsThemeTitle: "Appearance",
-    settingsThemeDesc: "Switch between Dark Mode and Light Mode.",
+    settingsThemeDesc: "Switch between Dark, Light, and Crimson modes.",
     settingsThemeSubLabel: "Choose Mode",
     themeGroupDark: "🌙 Dark",
     themeGroupWhite: "☀️ Light",
+    themeGroupCrimson: "Crimson",
     themeActiveLabel: "✓ Active",
     themeAppliedToast: "{name} theme enabled",
     settingsDisplayTitle: "Fonts & Reading Size",
@@ -589,10 +591,11 @@ const I18N = {
     settingsHeadingHtml: "యాప్ <span>సెట్టింగ్స్.</span>",
     settingsSubtitle: "మీకు నచ్చిన థీమ్, టెక్స్ట్ పరిమాణం, ఆడియో మరియు స్టోరేజ్ సెట్టింగ్‌లను ఎంచుకోండి.",
     settingsThemeTitle: "థీమ్ మోడ్",
-    settingsThemeDesc: "డార్క్ మోడ్ మరియు లైట్ మోడ్ మధ్య మారండి.",
+    settingsThemeDesc: "డార్క్, లైట్ మరియు క్రిమ్సన్ మోడ్‌ల మధ్య మారండి.",
     settingsThemeSubLabel: "మోడ్ ఎంచుకోండి",
     themeGroupDark: "🌙 డార్క్",
     themeGroupWhite: "☀️ లైట్",
+    themeGroupCrimson: "క్రిమ్సన్",
     themeActiveLabel: "✓ యాక్టివ్",
     themeAppliedToast: "{name} థీమ్ ఆన్ చేయబడింది",
     settingsDisplayTitle: "ఫాంట్లు & టెక్స్ట్ పరిమాణం",
@@ -841,9 +844,11 @@ function showToast(message) {
 function getPreferredTheme() {
   try {
     const saved = localStorage.getItem(THEME_KEY);
+    if (saved === "dark") return "dark";
     if (saved === "light" || (saved && LEGACY_LIGHT_THEMES.has(saved))) return "light";
+    if (saved === "crimson") return "crimson";
   } catch {}
-  return "dark";
+  return "crimson";
 }
 
 function getPreferredTextSize() {
@@ -1011,7 +1016,7 @@ function renderThemeSwatches(group) {
 }
 
 function applyTheme(theme) {
-  const mode = Object.prototype.hasOwnProperty.call(THEME_CONFIG, theme) ? theme : "dark";
+  const mode = Object.prototype.hasOwnProperty.call(THEME_CONFIG, theme) ? theme : "crimson";
   const cfg = THEME_CONFIG[mode];
   const root = document.documentElement;
   const metaTheme = document.getElementById("metaThemeColor");
@@ -1070,7 +1075,7 @@ function syncNativeStatusBar(cfg) {
   const statusBar = cap.Plugins?.StatusBar;
   if (!statusBar) return;
   try {
-    const color = cfg?.metaColor || "#00050D";
+    const color = cfg?.metaColor || "#0E0608";
     const style = cfg?.isLight ? "LIGHT" : "DARK";
     Promise.resolve(statusBar.setOverlaysWebView?.({ overlay: false })).catch(() => {});
     Promise.resolve(statusBar.setBackgroundColor?.({ color })).catch(() => {});
@@ -1082,8 +1087,8 @@ function initCapacitorNativeFeatures() {
   const cap = window.Capacitor;
   if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) return;
 
-  const isLight = document.documentElement.getAttribute("data-theme-mode") === "light";
-  syncNativeStatusBar(isLight ? THEME_CONFIG.light : THEME_CONFIG.dark);
+  const currentMode = getPreferredTheme();
+  syncNativeStatusBar(THEME_CONFIG[currentMode] || THEME_CONFIG.crimson);
 
   const splash = cap.Plugins?.SplashScreen;
   if (splash && typeof splash.hide === "function") {
@@ -1233,7 +1238,7 @@ function initThemeSwitcher() {
   const toggleHandler = () => {
     const current = getPreferredTheme();
     const isCurrentlyLight = Boolean(THEME_CONFIG[current]?.isLight);
-    const next = isCurrentlyLight ? "dark" : "light";
+    const next = isCurrentlyLight ? "crimson" : "light";
     applyTheme(next);
     showToast(t("themeAppliedToast", { name: getThemeDisplayName(next) }));
   };
@@ -1248,7 +1253,8 @@ function initAppSettings() {
   document.getElementById("themeModeControl")?.addEventListener("click", (event) => {
     const btn = event.target.closest("[data-theme-choice]");
     if (!btn) return;
-    const choice = btn.dataset.themeChoice === "light" ? "light" : "dark";
+    const rawChoice = btn.dataset.themeChoice;
+    const choice = Object.prototype.hasOwnProperty.call(THEME_CONFIG, rawChoice) ? rawChoice : "crimson";
     applyTheme(choice);
     showToast(t("themeAppliedToast", { name: getThemeDisplayName(choice) }));
   });
@@ -1346,8 +1352,8 @@ function initAppSettings() {
   });
 
   document.getElementById("settingsResetPrefsBtn")?.addEventListener("click", () => {
-    activeThemeGroup = "dark";
-    applyTheme("dark");
+    activeThemeGroup = "crimson";
+    applyTheme("crimson");
     applyTextSize("normal");
     applyFonts("default", "default");
     setBoolSetting(BG_PLAY_KEY, true);
