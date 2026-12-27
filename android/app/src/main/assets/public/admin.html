@@ -216,6 +216,8 @@
     <h2>Create Pastor Password</h2>
     <p class="subtitle">Set an admin password (minimum 8 characters) to protect library editing.</p>
     <form id="setupForm">
+      <label for="setupIdentifier">Member Mobile (optional)</label>
+      <input type="tel" id="setupIdentifier" maxlength="20" placeholder="+91 98765 43210">
       <label for="setupPassword">New Password</label>
       <input type="password" id="setupPassword" minlength="8" maxlength="256" required autocomplete="new-password">
       <label for="setupConfirm">Confirm Password</label>
@@ -226,9 +228,12 @@
 
   <!-- LOGIN -->
   <section class="panel hidden" id="loginPanel">
-    <h2>Pastor Sign In</h2>
+    <h2>Pastor / Admin Sign In</h2>
+    <p class="subtitle">Sign in with your Member ID (or mobile number) and password. For Member Management, Login Monitoring, and Active Sessions, use the main app's Admin Dashboard.</p>
     <form id="loginForm">
-      <label for="password">Admin Password</label>
+      <label for="identifier">Member ID or Mobile Number (optional for legacy Super Admin)</label>
+      <input type="text" id="identifier" maxlength="120" autocomplete="username" placeholder="ST-2026-0001 or mobile number">
+      <label for="password">Password</label>
       <input type="password" id="password" required autocomplete="current-password">
       <button type="submit">Unlock Dashboard</button>
     </form>

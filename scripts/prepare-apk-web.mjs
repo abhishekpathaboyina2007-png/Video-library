@@ -9,6 +9,7 @@ const OUT_DIR = path.join(ROOT, "www");
 
 const REQUIRED_FILES = [
   "index.html",
+  "auth-ui.js",
   "app.js",
   "manifest.json",
   "service-worker.js",

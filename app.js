@@ -1502,6 +1502,10 @@ function loadLibraryFromJSONP(cacheStatus) {
 let pendingForceRefresh = false;
 
 function loadLibrary(forceRefresh = false) {
+  if (window.shalomAuth && !window.shalomAuth.isAuthenticated()) {
+    return;
+  }
+
   const cacheStatus = libraryData
     ? { loaded: true, ageMs: getCacheAgeMs() }
     : loadCachedLibrary();
@@ -1525,8 +1529,17 @@ function loadLibrary(forceRefresh = false) {
   pendingForceRefresh = false;
 
   const endpoint = forceRefresh ? "./api/library?refresh=1" : "./api/library";
-  fetch(endpoint, { cache: "no-store" })
+  const fetcher = window.shalomAuth && typeof window.shalomAuth.fetch === "function"
+    ? window.shalomAuth.fetch(endpoint, { cache: "no-store" })
+    : fetch(endpoint, { cache: "no-store" });
+
+  fetcher
     .then(async (res) => {
+      if (res.status === 401 || res.status === 403) {
+        isFetchingLibrary = false;
+        clearTimeout(requestTimeout);
+        return;
+      }
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
@@ -1538,6 +1551,11 @@ function loadLibrary(forceRefresh = false) {
       }
     })
     .catch(() => {
+      if (window.shalomAuth && !window.shalomAuth.isAuthenticated()) {
+        isFetchingLibrary = false;
+        clearTimeout(requestTimeout);
+        return;
+      }
       loadLibraryFromJSONP(cacheStatus);
     });
 }
@@ -4859,6 +4877,9 @@ function formatSheetSyncToast(baseMessage, sheetSync) {
 }
 
 async function adminApiFetch(path, options = {}) {
+  const unifiedToken = window.shalomAuth?.getToken?.() || null;
+  if (unifiedToken) adminBearerToken = unifiedToken;
+
   const headers = {
     "Content-Type": "application/json",
     ...(options.headers || {})
@@ -4866,16 +4887,14 @@ async function adminApiFetch(path, options = {}) {
   if (adminBearerToken) {
     headers.Authorization = `Bearer ${adminBearerToken}`;
   }
-  const res = await fetch(path, {
-    ...options,
-    headers,
-    cache: "no-store"
-  });
+  const res = window.shalomAuth && typeof window.shalomAuth.fetch === "function"
+    ? await window.shalomAuth.fetch(path, { ...options, headers, cache: "no-store" })
+    : await fetch(path, { ...options, headers, cache: "no-store" });
   let data = {};
   try {
     data = await res.json();
   } catch {}
-  if (res.status === 401 && adminBearerToken) {
+  if (res.status === 401 && adminBearerToken && !window.shalomAuth?.isAuthenticated?.()) {
     adminBearerToken = null;
     refreshAdminViewOnEnter();
   }
@@ -4910,6 +4929,35 @@ async function refreshAdminViewOnEnter() {
   setAdminScreen("loading");
   showAdminBoxError("adminSetupError", "");
   showAdminBoxError("adminLoginError", "");
+
+  if (window.shalomAuth && window.shalomAuth.isAuthenticated()) {
+    if (!window.shalomAuth.isAdmin()) {
+      setAdminScreen("login");
+      showAdminBoxError("adminLoginError", "Admin privileges are required to access the Pastor Admin Dashboard.");
+      return;
+    }
+    adminBearerToken = window.shalomAuth.getToken();
+    const changePwBtn = document.getElementById("adminChangePwToggleBtn");
+    const currentUser = window.shalomAuth.getUser?.();
+    adminEnvManaged = Boolean(currentUser?.isEnvManaged);
+    if (changePwBtn) changePwBtn.hidden = adminEnvManaged;
+    setAdminScreen("dashboard");
+
+    if (window.shalomAuth.hasPermission?.("videos.manage")) {
+      window.shalomAuth.switchAdminSection?.("library");
+      await loadAdminLibrary();
+    } else if (window.shalomAuth.hasPermission?.("live.manage")) {
+      window.shalomAuth.switchAdminSection?.("library");
+      loadAdminLiveSettingsInApp();
+    } else if (window.shalomAuth.hasPermission?.("monitoring.view_logins")) {
+      window.shalomAuth.switchAdminSection?.("monitoring");
+    } else if (window.shalomAuth.hasPermission?.("sessions.manage")) {
+      window.shalomAuth.switchAdminSection?.("sessions");
+    } else {
+      window.shalomAuth.switchAdminSection?.("members");
+    }
+    return;
+  }
 
   try {
     const { ok, data } = await adminApiFetch("./api/admin/status");
@@ -5609,8 +5657,11 @@ function renderLiveServicesUI() {
 }
 
 async function fetchLiveStatus() {
+  if (window.shalomAuth && !window.shalomAuth.isAuthenticated()) return;
   try {
-    const res = await fetch("./api/live-status", { cache: "no-store" });
+    const res = window.shalomAuth && typeof window.shalomAuth.fetch === "function"
+      ? await window.shalomAuth.fetch("./api/live-status", { cache: "no-store" })
+      : await fetch("./api/live-status", { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
       if (data && data.success && data.settings) {
@@ -6217,9 +6268,6 @@ function initPastorAdmin() {
   });
 
   document.getElementById("adminLogoutBtn")?.addEventListener("click", async () => {
-    if (adminBearerToken) {
-      await adminApiFetch("./api/admin/logout", { method: "POST" }).catch(() => {});
-    }
     adminBearerToken = null;
     adminConfirmDeleteKey = "";
     document.getElementById("adminVideoEditorPanel").hidden = true;
@@ -6228,8 +6276,14 @@ function initPastorAdmin() {
     document.getElementById("adminSheetSyncPanel").hidden = true;
     const adminLivePanelEl = document.getElementById("adminLivePanel");
     if (adminLivePanelEl) adminLivePanelEl.hidden = true;
+    if (window.shalomAuth && typeof window.shalomAuth.logout === "function") {
+      await window.shalomAuth.logout();
+      return;
+    }
+    if (adminBearerToken) {
+      await adminApiFetch("./api/admin/logout", { method: "POST" }).catch(() => {});
+    }
     setAdminScreen("login");
-    loadLibrary(true);
     showToast("Signed out of Pastor Admin");
   });
 
@@ -6656,23 +6710,53 @@ document.addEventListener("DOMContentLoaded", () => {
   renderFavorites();
   syncWatchedBadges();
   markAlreadyLoadedThumbs();
-  loadLibrary();
 
-  const initialPath = window.location.pathname.toLowerCase();
-  if ((initialPath === "/admin" || window.location.hash === "#admin") && typeof showView === "function") {
-    showView("admin");
+  const handleOpenAdminRoute = () => {
+    const initialPath = window.location.pathname.toLowerCase();
+    if ((initialPath === "/admin" || window.location.hash === "#admin") && typeof showView === "function") {
+      if (!window.shalomAuth || window.shalomAuth.isAdmin()) {
+        showView("admin");
+      }
+    }
+  };
+
+  if (window.shalomAuth && typeof window.shalomAuth.init === "function") {
+    window.shalomAuth.init({
+      onAuthChange: (_user, token) => {
+        adminBearerToken = token || null;
+      },
+      onAuthenticated: () => {
+        adminBearerToken = window.shalomAuth.getToken();
+        loadLibrary();
+        fetchLiveStatus();
+        handleOpenAdminRoute();
+      },
+      onLogout: () => {
+        adminBearerToken = null;
+        libraryData = null;
+        adminLibraryState = { videos: [], playlists: [] };
+        if (typeof showView === "function") showView("home");
+      }
+    });
+  } else {
+    loadLibrary();
+    handleOpenAdminRoute();
   }
 
   window.addEventListener("hashchange", () => {
     if (window.location.hash === "#admin" && typeof showView === "function") {
-      showView("admin");
+      if (!window.shalomAuth || window.shalomAuth.isAdmin()) {
+        showView("admin");
+      }
     }
   });
 
-  // Refresh public data silently if returning to tab after CACHE_TIME has elapsed.
+  // Refresh protected data silently if returning to tab after CACHE_TIME has elapsed.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && getCacheAgeMs() >= CACHE_TIME) {
-      loadLibrary();
+      if (!window.shalomAuth || window.shalomAuth.isAuthenticated()) {
+        loadLibrary();
+      }
     }
   });
 });

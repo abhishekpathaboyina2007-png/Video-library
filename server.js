@@ -4,6 +4,36 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import {
+  ACCESS_TOKEN_TTL_MS,
+  ACCOUNT_STATUSES,
+  ALL_ADMIN_PERMISSIONS,
+  DEFAULT_CHURCH_ADMIN_PERMISSIONS,
+  REFRESH_TTL_DEFAULT_MS,
+  REFRESH_TTL_REMEMBER_MS,
+  RESET_TOKEN_TTL_MS,
+  ROLES,
+  SETUP_TOKEN_TTL_MS,
+  VERIFICATION_STATUSES,
+  createAuthStore,
+  generateOpaqueToken,
+  generateReadableCode,
+  getApproxLocationFromHeaders,
+  hashOpaqueToken,
+  hashPasswordWithScrypt,
+  isUserActiveApproved,
+  maskIdentifier,
+  normalizeEmail,
+  normalizeMobile,
+  parseUserAgentSummary,
+  safeHttpsPhotoUrl,
+  sanitizePermissionsList,
+  sanitizeText,
+  toAdminUser,
+  toPublicUser,
+  userHasPermission,
+  validatePasswordStrength
+} from "./auth-store.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,13 +57,14 @@ const SESSION_SECRET =
     ? process.env.SESSION_SECRET.trim()
     : crypto.randomBytes(32).toString("hex");
 
-const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+const TOKEN_TTL_MS = ACCESS_TOKEN_TTL_MS;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
-const RATE_LIMIT_MAX_ATTEMPTS = 12;
+const RATE_LIMIT_MAX_ATTEMPTS = 15;
+const IDENT_RATE_LIMIT_MAX_ATTEMPTS = 8;
+const REFRESH_COOKIE_NAME = "shalom_rt";
 
-let tokenEpoch = 1;
-const revokedJtis = new Set();
 const loginAttemptMap = new Map();
+const identAttemptMap = new Map();
 
 let upstreamCache = {
   fetchedAt: 0,
@@ -380,7 +411,7 @@ async function getLiveSettings() {
 }
 
 /* ==========================================
-   PASSWORD & TOKEN AUTHENTICATION
+   UNIFIED AUTHENTICATION, RBAC & SESSIONS
 ========================================== */
 
 function getEnvAdminPassword() {
@@ -392,62 +423,89 @@ function isEnvManaged() {
   return getEnvAdminPassword().length > 0;
 }
 
-async function getSavedAuthRecord() {
-  const record = await readJsonFile(AUTH_STORE_PATH, null);
-  if (
-    record &&
-    typeof record.scryptSalt === "string" &&
-    typeof record.scryptHash === "string" &&
-    record.scryptSalt.length >= 16 &&
-    record.scryptHash.length === 128
-  ) {
-    return record;
+const authStore = createAuthStore({
+  dataDir: DATA_DIR,
+  legacyAdminAuthPath: AUTH_STORE_PATH,
+  getEnvAdminPassword
+});
+
+function isRequestHttps(req) {
+  const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  return Boolean(req.secure || proto === "https");
+}
+
+function parseCookies(header) {
+  const out = {};
+  if (typeof header !== "string" || !header) return out;
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
   }
-  return null;
+  return out;
 }
 
-function hashPasswordWithScrypt(password) {
-  const salt = crypto.randomBytes(16).toString("hex");
-  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
-  return { scryptSalt: salt, scryptHash: hash };
-}
-
-function verifyPasswordTimingSafe(candidate, expectedPlaintext) {
-  const candidateDigest = crypto.createHash("sha256").update(candidate, "utf8").digest();
-  const expectedDigest = crypto.createHash("sha256").update(expectedPlaintext, "utf8").digest();
-  return crypto.timingSafeEqual(candidateDigest, expectedDigest);
-}
-
-function verifyScryptHash(candidate, record) {
-  try {
-    const derived = crypto.scryptSync(candidate, record.scryptSalt, 64);
-    const stored = Buffer.from(record.scryptHash, "hex");
-    if (derived.length !== stored.length) return false;
-    return crypto.timingSafeEqual(derived, stored);
-  } catch {
-    return false;
+function setRefreshCookie(req, res, token, maxAgeMs) {
+  const parts = [
+    `${REFRESH_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    "Path=/api/auth",
+    "HttpOnly",
+    `Max-Age=${Math.floor(maxAgeMs / 1000)}`
+  ];
+  if (isRequestHttps(req)) {
+    parts.push("SameSite=None", "Secure", "Partitioned");
+  } else {
+    parts.push("SameSite=Lax");
   }
+  res.setHeader("Set-Cookie", parts.join("; "));
 }
 
-async function verifyAdminPassword(candidate) {
-  if (typeof candidate !== "string" || !candidate.length || candidate.length > 256) {
-    return false;
+function clearRefreshCookie(req, res) {
+  const parts = [
+    `${REFRESH_COOKIE_NAME}=`,
+    "Path=/api/auth",
+    "HttpOnly",
+    "Max-Age=0"
+  ];
+  if (isRequestHttps(req)) {
+    parts.push("SameSite=None", "Secure", "Partitioned");
+  } else {
+    parts.push("SameSite=Lax");
   }
-  const envPass = getEnvAdminPassword();
-  if (envPass) {
-    return verifyPasswordTimingSafe(candidate, envPass);
-  }
-  const saved = await getSavedAuthRecord();
-  if (!saved) return false;
-  return verifyScryptHash(candidate, saved);
+  res.setHeader("Set-Cookie", parts.join("; "));
 }
 
-function signSessionToken() {
+function verifyCookieCsrf(req) {
+  const xrw = String(req.headers["x-requested-with"] || "").trim();
+  if (xrw === "ShalomTabernacle") return true;
+
+  const origin = String(req.headers.origin || "").trim();
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+  if (origin && host) {
+    try {
+      const originHost = new URL(origin).host;
+      if (originHost === host) return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function signAccessToken({ user, sessionId, accessJti }) {
   const now = Date.now();
   const payload = {
-    role: "admin",
-    jti: crypto.randomUUID(),
-    v: tokenEpoch,
+    sub: user.id,
+    memberId: user.memberId,
+    role: user.role,
+    sid: sessionId,
+    jti: accessJti,
     iat: now,
     exp: now + TOKEN_TTL_MS
   };
@@ -459,7 +517,7 @@ function signSessionToken() {
   return `${payloadB64}.${sigB64}`;
 }
 
-function verifyBearerToken(authHeader) {
+function decodeAndVerifyAccessToken(authHeader) {
   if (typeof authHeader !== "string" || !authHeader.startsWith("Bearer ")) {
     return null;
   }
@@ -481,7 +539,6 @@ function verifyBearerToken(authHeader) {
   } catch {
     return null;
   }
-
   if (providedSig.length !== expectedSig.length) return null;
   if (!crypto.timingSafeEqual(providedSig, expectedSig)) return null;
 
@@ -489,11 +546,10 @@ function verifyBearerToken(authHeader) {
     const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
     if (
       !payload ||
-      payload.role !== "admin" ||
-      payload.v !== tokenEpoch ||
+      typeof payload.sub !== "string" ||
+      typeof payload.sid !== "string" ||
       typeof payload.exp !== "number" ||
-      Date.now() > payload.exp ||
-      revokedJtis.has(payload.jti)
+      Date.now() > payload.exp
     ) {
       return null;
     }
@@ -503,37 +559,350 @@ function verifyBearerToken(authHeader) {
   }
 }
 
-function requireAdminAuth(req, res, next) {
-  res.setHeader("Cache-Control", "no-store");
-  const payload = verifyBearerToken(req.headers.authorization);
-  if (!payload) {
-    return res.status(401).json({
-      success: false,
-      message: "Authentication required. Please log in as Pastor Admin."
-    });
+async function resolveActiveSession(req) {
+  const payload = decodeAndVerifyAccessToken(req.headers.authorization);
+  if (!payload) return null;
+
+  const db = await authStore.readDb();
+  const session = db.user_sessions.find(
+    (s) => s.sessionId === payload.sid && s.userId === payload.sub
+  );
+  const user = db.users.find((u) => u.id === payload.sub);
+  if (!user) {
+    return { error: "ACCOUNT_NOT_FOUND", status: 401, message: "Account not found. Please sign in again." };
   }
-  req.adminSession = payload;
-  next();
+  if (!isUserActiveApproved(user)) {
+    return {
+      error: `ACCOUNT_${user.status}`,
+      accountStatus: user.status,
+      status: 403,
+      message: statusDenialMessage(user.status)
+    };
+  }
+  if (!session || session.revokedAt || Date.now() > session.expiresAt) {
+    return { error: "SESSION_REVOKED", status: 401, message: "Your session has ended. Please sign in again." };
+  }
+  if (user.mustSetPassword) {
+    return {
+      error: "PASSWORD_SETUP_REQUIRED",
+      status: 403,
+      message: "Please complete your first-time password setup before continuing."
+    };
+  }
+
+  // Throttle lastActivityAt disk updates to once every 2 minutes
+  if (!session.lastActivityAt || Date.now() - new Date(session.lastActivityAt).getTime() > 120000) {
+    authStore
+      .mutate((mDb) => {
+        const target = mDb.user_sessions.find((s) => s.sessionId === session.sessionId);
+        if (target && !target.revokedAt) {
+          target.lastActivityAt = new Date().toISOString();
+        }
+      })
+      .catch(() => {});
+  }
+
+  return { payload, session, user };
+}
+
+function statusDenialMessage(status) {
+  switch (status) {
+    case ACCOUNT_STATUSES.PENDING:
+      return "Your membership is pending verification by the Pastor/Admin.";
+    case ACCOUNT_STATUSES.REJECTED:
+      return "Your membership access request was declined. Please contact Shalom Tabernacle administration.";
+    case ACCOUNT_STATUSES.SUSPENDED:
+      return "Your account is temporarily suspended. Please contact the Pastor/Admin.";
+    case ACCOUNT_STATUSES.REVOKED:
+      return "Your membership access has been revoked by administration.";
+    case ACCOUNT_STATUSES.INACTIVE:
+      return "Your account is not yet active. Please complete first-time setup or contact administration.";
+    default:
+      return "Access denied.";
+  }
+}
+
+async function requireAuth(req, res, next) {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const resolved = await resolveActiveSession(req);
+    if (!resolved) {
+      return res.status(401).json({
+        success: false,
+        code: "AUTH_REQUIRED",
+        message: "Please sign in with your Shalom Tabernacle account."
+      });
+    }
+    if (resolved.error) {
+      return res.status(resolved.status || 401).json({
+        success: false,
+        code: resolved.error,
+        accountStatus: resolved.accountStatus || undefined,
+        message: resolved.message
+      });
+    }
+    req.auth = {
+      user: resolved.user,
+      session: resolved.session,
+      tokenPayload: resolved.payload
+    };
+    req.adminSession = resolved.session;
+    next();
+  } catch {
+    return res.status(500).json({ success: false, message: "Authentication check failed." });
+  }
+}
+
+function requirePermission(permission) {
+  return async (req, res, next) => {
+    await requireAuth(req, res, () => {
+      const user = req.auth?.user;
+      const allowed =
+        permission === "any_admin"
+          ? user?.role === ROLES.SUPER_ADMIN || user?.role === ROLES.CHURCH_ADMIN
+          : permission === "super_admin"
+          ? user?.role === ROLES.SUPER_ADMIN
+          : userHasPermission(user, permission);
+
+      if (!allowed) {
+        return res.status(403).json({
+          success: false,
+          code: "FORBIDDEN",
+          message: "You do not have permission to perform this action."
+        });
+      }
+      next();
+    });
+  };
+}
+
+const requireAdminAuth = requirePermission("any_admin");
+
+function getClientIp(req) {
+  return String(req.ip || req.socket?.remoteAddress || "unknown").slice(0, 64);
+}
+
+function isRateLimited(map, key, maxAttempts) {
+  const now = Date.now();
+  const entry = map.get(key);
+  if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
+    map.set(key, { windowStart: now, count: 1 });
+    return { limited: false, count: 1 };
+  }
+  entry.count += 1;
+  return { limited: entry.count > maxAttempts, count: entry.count };
+}
+
+function clearRateLimitFor(map, key) {
+  map.delete(key);
 }
 
 function checkRateLimit(req, res, next) {
-  const clientIp = String(req.ip || req.socket?.remoteAddress || "unknown");
-  const now = Date.now();
-  const entry = loginAttemptMap.get(clientIp);
-
-  if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
-    loginAttemptMap.set(clientIp, { windowStart: now, count: 1 });
-    return next();
-  }
-
-  entry.count += 1;
-  if (entry.count > RATE_LIMIT_MAX_ATTEMPTS) {
+  const clientIp = getClientIp(req);
+  const resIp = isRateLimited(loginAttemptMap, clientIp, RATE_LIMIT_MAX_ATTEMPTS);
+  if (resIp.limited) {
     return res.status(429).json({
       success: false,
+      code: "RATE_LIMITED",
       message: "Too many authentication attempts. Please wait a few minutes and try again."
     });
   }
   return next();
+}
+
+function checkForgotRateLimit(req, res, next) {
+  const clientIp = getClientIp(req);
+  const resIp = isRateLimited(loginAttemptMap, `fp:${clientIp}`, 6);
+  if (resIp.limited) {
+    return res.status(429).json({
+      success: false,
+      code: "RATE_LIMITED",
+      message: "Too many recovery requests. Please wait a few minutes and try again."
+    });
+  }
+  return next();
+}
+
+function getSafeAppVersion(req) {
+  return sanitizeText(req.body?.appVersion || req.headers["x-app-version"] || "", 32);
+}
+
+function issueSessionRecords(db, { user, req, rememberMe = false, suppliedDeviceToken = "" }) {
+  const ua = parseUserAgentSummary(req.headers["user-agent"]);
+  const appVersion = getSafeAppVersion(req);
+  const ip = getClientIp(req);
+  const approxLocation = getApproxLocationFromHeaders(req.headers);
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+
+  let isNewDevice = false;
+  let deviceTokenToReturn = "";
+  let deviceRecord = null;
+
+  const cleanDeviceToken = typeof suppliedDeviceToken === "string" ? suppliedDeviceToken.trim() : "";
+  if (cleanDeviceToken && cleanDeviceToken.length >= 24 && cleanDeviceToken.length <= 128) {
+    const tokenHash = hashOpaqueToken(cleanDeviceToken);
+    deviceRecord = db.registered_devices.find((d) => d.userId === user.id && d.deviceTokenHash === tokenHash);
+    if (deviceRecord) {
+      deviceRecord.lastSeenAt = nowIso;
+      deviceRecord.deviceLabel = ua.deviceLabel;
+      deviceRecord.deviceType = ua.deviceType;
+      deviceRecord.os = ua.os;
+    }
+  }
+
+  if (!deviceRecord) {
+    const hadPriorDevices = db.registered_devices.some((d) => d.userId === user.id);
+    isNewDevice = hadPriorDevices;
+    deviceTokenToReturn = generateOpaqueToken(24);
+    deviceRecord = {
+      id: `dev_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
+      userId: user.id,
+      deviceTokenHash: hashOpaqueToken(deviceTokenToReturn),
+      deviceLabel: ua.deviceLabel,
+      deviceType: ua.deviceType,
+      os: ua.os,
+      firstSeenAt: nowIso,
+      lastSeenAt: nowIso,
+      trusted: !hadPriorDevices
+    };
+    db.registered_devices.push(deviceRecord);
+  }
+
+  const refreshTtl = rememberMe ? REFRESH_TTL_REMEMBER_MS : REFRESH_TTL_DEFAULT_MS;
+  const refreshToken = generateOpaqueToken(32);
+  const sessionId = `ses_${crypto.randomUUID().replace(/-/g, "").slice(0, 18)}`;
+  const accessJti = crypto.randomUUID();
+
+  const session = {
+    sessionId,
+    userId: user.id,
+    memberId: user.memberId,
+    role: user.role,
+    refreshTokenHash: hashOpaqueToken(refreshToken),
+    accessJti,
+    deviceId: deviceRecord.id,
+    deviceLabel: ua.deviceLabel,
+    deviceType: ua.deviceType,
+    os: ua.os,
+    appVersion,
+    ip,
+    approxLocation,
+    rememberMe: Boolean(rememberMe),
+    createdAt: nowIso,
+    lastActivityAt: nowIso,
+    expiresAt: nowMs + refreshTtl,
+    revokedAt: null,
+    revokedReason: "",
+    revokedBy: ""
+  };
+
+  db.user_sessions.unshift(session);
+  user.lastLoginAt = nowIso;
+  user.lastLoginDevice = ua.deviceLabel;
+
+  // Record successful login
+  db.login_history.unshift({
+    id: `log_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
+    outcome: "success",
+    userId: user.id,
+    memberId: user.memberId,
+    memberName: user.fullName,
+    role: user.role,
+    attemptedIdentifierMasked: user.memberId,
+    failureCategory: "",
+    deviceType: ua.deviceType,
+    os: ua.os,
+    appVersion,
+    sessionId,
+    ip,
+    approxLocation,
+    isNewDevice,
+    suspicious: false,
+    rateLimited: false,
+    createdAt: nowIso
+  });
+  if (db.login_history.length > 5000) db.login_history.length = 5000;
+
+  if (isNewDevice) {
+    authStore.appendSecurityEvent(db, {
+      type: "new_device_login",
+      severity: "warning",
+      userId: user.id,
+      memberId: user.memberId,
+      message: `New device login detected for ${user.fullName} (${user.memberId}) from ${ua.deviceLabel}.`,
+      meta: { sessionId, deviceType: ua.deviceType, os: ua.os, approxLocation }
+    });
+    authStore.appendNotification(db, {
+      recipientUserId: user.id,
+      type: "new_device_login",
+      title: "New device sign-in detected",
+      message: `Your account was signed in from ${ua.deviceLabel}. If this wasn't you, change your password and contact the Pastor/Admin.`
+    });
+    authStore.appendNotification(db, {
+      recipientRole: "admin",
+      type: "new_device_login",
+      title: `New device login: ${user.memberId}`,
+      message: `${user.fullName} (${user.memberId}) signed in from an unrecognized device (${ua.deviceLabel}).`
+    });
+  }
+
+  const accessToken = signAccessToken({ user, sessionId, accessJti });
+  return {
+    accessToken,
+    refreshToken,
+    refreshTtl,
+    session,
+    deviceToken: deviceTokenToReturn,
+    isNewDevice
+  };
+}
+
+function recordFailedLogin(db, { identifier, user, failureCategory, req, rateLimited = false, suspicious = false }) {
+  const ua = parseUserAgentSummary(req.headers["user-agent"]);
+  const appVersion = getSafeAppVersion(req);
+  const ip = getClientIp(req);
+  const approxLocation = getApproxLocationFromHeaders(req.headers);
+  const nowIso = new Date().toISOString();
+
+  db.login_history.unshift({
+    id: `log_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
+    outcome: "failed",
+    userId: user?.id || "",
+    memberId: user?.memberId || "",
+    memberName: user?.fullName || "",
+    role: user?.role || "",
+    attemptedIdentifierMasked: maskIdentifier(identifier),
+    failureCategory,
+    deviceType: ua.deviceType,
+    os: ua.os,
+    appVersion,
+    sessionId: "",
+    ip,
+    approxLocation,
+    isNewDevice: false,
+    suspicious: Boolean(suspicious || rateLimited),
+    rateLimited: Boolean(rateLimited),
+    createdAt: nowIso
+  });
+  if (db.login_history.length > 5000) db.login_history.length = 5000;
+
+  if (suspicious || rateLimited) {
+    authStore.appendSecurityEvent(db, {
+      type: rateLimited ? "failed_rate_limit" : "suspicious_login",
+      severity: "high",
+      userId: user?.id || "",
+      memberId: user?.memberId || "",
+      message: `Suspicious/repeated failed login attempt (${failureCategory}) from ${ua.deviceLabel}.`,
+      meta: { attemptedIdentifierMasked: maskIdentifier(identifier), ip, approxLocation }
+    });
+    authStore.appendNotification(db, {
+      recipientRole: "admin",
+      type: "suspicious_login",
+      title: "Suspicious login activity",
+      message: `Repeated failed sign-in attempts (${failureCategory}) for ${maskIdentifier(identifier)}.`
+    });
+  }
 }
 
 /* ==========================================
@@ -834,10 +1203,750 @@ async function getMergedLibrary({ includeHidden = false, forceRefresh = false } 
 }
 
 /* ==========================================
-   API ROUTES
+   EXPLICIT BLOCK ON PUBLIC REGISTRATION
 ========================================== */
 
-app.get("/api/library", async (req, res) => {
+app.post(["/api/auth/register", "/api/register", "/api/signup"], (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  return res.status(403).json({
+    success: false,
+    code: "PUBLIC_REGISTRATION_DISABLED",
+    message: "Public registration is disabled. Accounts can only be created by Shalom Tabernacle administrators."
+  });
+});
+
+/* ==========================================
+   UNIFIED AUTHENTICATION ROUTES
+========================================== */
+
+app.get("/api/auth/status", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const db = await authStore.readDb();
+    const envManaged = isEnvManaged();
+    const hasSuperAdmin = db.users.some((u) => u.role === ROLES.SUPER_ADMIN);
+    const needsSetup = !envManaged && !hasSuperAdmin;
+    const resolved = await resolveActiveSession(req);
+    const authenticated = Boolean(resolved && !resolved.error);
+    const otpProviderConfigured = Boolean(
+      String(process.env.SMS_OTP_PROVIDER || "").trim() &&
+        String(process.env.SMS_OTP_API_KEY || "").trim()
+    );
+
+    return res.json({
+      success: true,
+      configured: !needsSetup,
+      needsSetup,
+      envManaged,
+      otpProviderConfigured,
+      authenticated,
+      user: authenticated ? toPublicUser(resolved.user) : null,
+      authError: resolved?.error ? { code: resolved.error, status: resolved.accountStatus || null, message: resolved.message } : null
+    });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to check authentication status." });
+  }
+});
+
+app.post("/api/auth/setup-super-admin", checkRateLimit, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (isEnvManaged()) {
+    return res.status(403).json({
+      success: false,
+      message: "Super Admin password is already configured via ADMIN_PASSWORD environment secret."
+    });
+  }
+
+  const fullName = sanitizeText(req.body?.fullName || "Pastor / Super Admin", 120) || "Pastor / Super Admin";
+  const mobile = normalizeMobile(req.body?.mobile || "");
+  const email = normalizeEmail(req.body?.email || "");
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+
+  const pwErr = validatePasswordStrength(password);
+  if (pwErr) {
+    return res.status(400).json({ success: false, message: pwErr });
+  }
+
+  try {
+    const outcome = await authStore.mutate((db) => {
+      if (db.users.some((u) => u.role === ROLES.SUPER_ADMIN)) {
+        return { alreadyClaimed: true };
+      }
+
+      const nowIso = new Date().toISOString();
+      const memberId = authStore.allocateNextMemberId(db);
+      const user = {
+        id: `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
+        memberId,
+        fullName,
+        mobile,
+        email,
+        profilePhotoUrl: "",
+        familyInfo: "",
+        role: ROLES.SUPER_ADMIN,
+        permissions: [...ALL_ADMIN_PERMISSIONS],
+        status: ACCOUNT_STATUSES.APPROVED,
+        verificationStatus: VERIFICATION_STATUSES.VERIFIED,
+        mustSetPassword: false,
+        passwordHash: hashPasswordWithScrypt(password),
+        passwordUpdatedAt: nowIso,
+        adminNotes: "Initial Super Admin setup.",
+        createdAt: nowIso,
+        createdBy: "bootstrap",
+        updatedAt: nowIso,
+        lastLoginAt: null,
+        lastLoginDevice: "",
+        isEnvManaged: false
+      };
+      db.users.push(user);
+
+      authStore.appendVerificationRecord(db, {
+        user,
+        previousStatus: "BOOTSTRAP",
+        newStatus: ACCOUNT_STATUSES.APPROVED,
+        previousVerification: "BOOTSTRAP",
+        newVerification: VERIFICATION_STATUSES.VERIFIED,
+        actor: user,
+        reason: "One-time initial Super Admin provisioning"
+      });
+      authStore.appendAuditLog(db, {
+        actor: user,
+        action: "auth.setup_super_admin",
+        targetType: "user",
+        targetId: user.id,
+        summary: `Initial Super Admin account ${memberId} provisioned`
+      });
+
+      const issued = issueSessionRecords(db, {
+        user,
+        req,
+        rememberMe: Boolean(req.body?.rememberMe),
+        suppliedDeviceToken: req.body?.deviceToken || ""
+      });
+
+      return { user, issued };
+    });
+
+    if (outcome.alreadyClaimed) {
+      return res.status(403).json({
+        success: false,
+        message: "Super Admin account has already been set up. Please sign in."
+      });
+    }
+
+    setRefreshCookie(req, res, outcome.issued.refreshToken, outcome.issued.refreshTtl);
+    return res.status(201).json({
+      success: true,
+      token: outcome.issued.accessToken,
+      accessToken: outcome.issued.accessToken,
+      deviceToken: outcome.issued.deviceToken || undefined,
+      user: toPublicUser(outcome.user),
+      message: `Super Admin account created (${outcome.user.memberId}). Save your Member ID!`
+    });
+  } catch {
+    return res.status(500).json({ success: false, message: "Could not complete Super Admin setup." });
+  }
+});
+
+app.post("/api/auth/login", checkRateLimit, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const identifier = sanitizeText(req.body?.identifier || req.body?.memberId || req.body?.mobile || "", 120);
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  const rememberMe = Boolean(req.body?.rememberMe);
+  const suppliedDeviceToken = typeof req.body?.deviceToken === "string" ? req.body.deviceToken : "";
+
+  const dbCheck = await authStore.readDb();
+  const hasSuperAdmin = dbCheck.users.some((u) => u.role === ROLES.SUPER_ADMIN);
+  if (!isEnvManaged() && !hasSuperAdmin) {
+    return res.status(409).json({
+      success: false,
+      needsSetup: true,
+      message: "Initial Super Admin setup is required first."
+    });
+  }
+
+  if (!identifier || !password) {
+    return res.status(400).json({
+      success: false,
+      message: "Please enter your Member ID (or mobile number) and password."
+    });
+  }
+
+  const identKey = `${getClientIp(req)}:${identifier.toUpperCase()}`;
+  const identLimit = isRateLimited(identAttemptMap, identKey, IDENT_RATE_LIMIT_MAX_ATTEMPTS);
+  if (identLimit.limited) {
+    await authStore.mutate((db) => {
+      const targetUser = authStore.findUserByIdentifier(db, identifier);
+      recordFailedLogin(db, {
+        identifier,
+        user: targetUser,
+        failureCategory: "rate_limited",
+        req,
+        rateLimited: true,
+        suspicious: true
+      });
+    });
+    return res.status(429).json({
+      success: false,
+      code: "RATE_LIMITED",
+      message: "Too many failed attempts for this account. Please wait 15 minutes or contact the Pastor/Admin."
+    });
+  }
+
+  const outcome = await authStore.mutate((db) => {
+    const user = authStore.findUserByIdentifier(db, identifier);
+    if (!user) {
+      recordFailedLogin(db, {
+        identifier,
+        user: null,
+        failureCategory: "unknown_account",
+        req,
+        suspicious: identLimit.count >= 5
+      });
+      return { ok: false, status: 401, code: "INVALID_CREDENTIALS", message: "Invalid Member ID/mobile or password." };
+    }
+
+    const pwValid = authStore.verifyUserPassword(user, password);
+    if (!pwValid) {
+      recordFailedLogin(db, {
+        identifier,
+        user,
+        failureCategory: "invalid_password",
+        req,
+        suspicious: identLimit.count >= 5
+      });
+      return { ok: false, status: 401, code: "INVALID_CREDENTIALS", message: "Invalid Member ID/mobile or password." };
+    }
+
+    if (user.mustSetPassword) {
+      recordFailedLogin(db, { identifier, user, failureCategory: "password_setup_required", req });
+      return {
+        ok: false,
+        status: 403,
+        code: "PASSWORD_SETUP_REQUIRED",
+        message: "Please complete first-time password setup using the one-time setup code issued by the Pastor/Admin."
+      };
+    }
+
+    if (!isUserActiveApproved(user)) {
+      recordFailedLogin(db, { identifier, user, failureCategory: `status_${user.status.toLowerCase()}`, req });
+      return {
+        ok: false,
+        status: 403,
+        code: `ACCOUNT_${user.status}`,
+        accountStatus: user.status,
+        message: statusDenialMessage(user.status)
+      };
+    }
+
+    const issued = issueSessionRecords(db, { user, req, rememberMe, suppliedDeviceToken });
+    return { ok: true, user, issued };
+  });
+
+  if (!outcome.ok) {
+    return res.status(outcome.status).json({
+      success: false,
+      code: outcome.code,
+      accountStatus: outcome.accountStatus || undefined,
+      message: outcome.message
+    });
+  }
+
+  clearRateLimitFor(identAttemptMap, identKey);
+  setRefreshCookie(req, res, outcome.issued.refreshToken, outcome.issued.refreshTtl);
+  return res.json({
+    success: true,
+    token: outcome.issued.accessToken,
+    accessToken: outcome.issued.accessToken,
+    deviceToken: outcome.issued.deviceToken || undefined,
+    isNewDevice: outcome.issued.isNewDevice,
+    user: toPublicUser(outcome.user)
+  });
+});
+
+app.post("/api/auth/complete-setup", checkRateLimit, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const identifier = sanitizeText(req.body?.memberId || req.body?.identifier || "", 120);
+  const setupCode = sanitizeText(req.body?.setupCode || req.body?.token || "", 120).toUpperCase();
+  const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+
+  if (!identifier || !setupCode) {
+    return res.status(400).json({ success: false, message: "Member ID and setup code are required." });
+  }
+  const pwErr = validatePasswordStrength(newPassword);
+  if (pwErr) {
+    return res.status(400).json({ success: false, message: pwErr });
+  }
+
+  const outcome = await authStore.mutate((db) => {
+    const user = authStore.findUserByIdentifier(db, identifier);
+    if (!user) {
+      return { ok: false, status: 400, message: "Invalid or expired setup code." };
+    }
+    const tokenHash = hashOpaqueToken(setupCode);
+    const rec = db.setup_tokens.find((t) => t.userId === user.id && t.tokenHash === tokenHash);
+    if (!rec || rec.usedAt || Date.now() > rec.expiresAt) {
+      recordFailedLogin(db, { identifier, user, failureCategory: "invalid_setup_code", req });
+      return { ok: false, status: 400, message: "Invalid or expired setup code." };
+    }
+
+    const nowIso = new Date().toISOString();
+    rec.usedAt = nowIso;
+    // Invalidate all other unused setup tokens for this user
+    for (const t of db.setup_tokens) {
+      if (t.userId === user.id && !t.usedAt) t.usedAt = nowIso;
+    }
+
+    user.passwordHash = hashPasswordWithScrypt(newPassword);
+    user.passwordUpdatedAt = nowIso;
+    user.mustSetPassword = false;
+    user.updatedAt = nowIso;
+    if (user.status === ACCOUNT_STATUSES.INACTIVE) {
+      user.status = ACCOUNT_STATUSES.PENDING;
+    }
+
+    authStore.appendAuditLog(db, {
+      actor: user,
+      action: "auth.first_time_password_set",
+      targetType: "user",
+      targetId: user.id,
+      summary: `Permanent password established for ${user.memberId}`
+    });
+
+    if (!isUserActiveApproved(user)) {
+      authStore.appendNotification(db, {
+        recipientRole: "admin",
+        type: "member_setup_complete",
+        title: `Password set: ${user.memberId}`,
+        message: `${user.fullName} (${user.memberId}) completed password setup and is awaiting verification/approval.`
+      });
+      return {
+        ok: true,
+        canSignIn: false,
+        status: user.status,
+        message:
+          user.status === ACCOUNT_STATUSES.PENDING
+            ? "Password saved! Your account is awaiting verification and approval from the Pastor/Admin."
+            : statusDenialMessage(user.status)
+      };
+    }
+
+    const issued = issueSessionRecords(db, {
+      user,
+      req,
+      rememberMe: false,
+      suppliedDeviceToken: req.body?.deviceToken || ""
+    });
+    return { ok: true, canSignIn: true, user, issued };
+  });
+
+  if (!outcome.ok) {
+    return res.status(outcome.status).json({ success: false, message: outcome.message });
+  }
+  if (!outcome.canSignIn) {
+    return res.json({
+      success: true,
+      canSignIn: false,
+      accountStatus: outcome.status,
+      message: outcome.message
+    });
+  }
+  setRefreshCookie(req, res, outcome.issued.refreshToken, outcome.issued.refreshTtl);
+  return res.json({
+    success: true,
+    canSignIn: true,
+    token: outcome.issued.accessToken,
+    accessToken: outcome.issued.accessToken,
+    deviceToken: outcome.issued.deviceToken || undefined,
+    user: toPublicUser(outcome.user),
+    message: "Password created and signed in!"
+  });
+});
+
+app.post("/api/auth/forgot-password", checkForgotRateLimit, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const identifier = sanitizeText(req.body?.identifier || "", 120);
+  if (!identifier) {
+    return res.status(400).json({ success: false, message: "Please enter your Member ID or registered mobile number." });
+  }
+
+  await authStore.mutate((db) => {
+    const user = authStore.findUserByIdentifier(db, identifier);
+    if (user && user.role !== ROLES.SUPER_ADMIN) {
+      authStore.appendNotification(db, {
+        recipientRole: "admin",
+        type: "password_reset_request",
+        title: `Password reset requested: ${user.memberId}`,
+        message: `${user.fullName} (${user.memberId}) requested an admin-assisted password reset.`
+      });
+      authStore.appendSecurityEvent(db, {
+        type: "password_reset_requested",
+        severity: "info",
+        userId: user.id,
+        memberId: user.memberId,
+        message: `Admin-assisted password reset requested for ${user.memberId}.`,
+        meta: { ip: getClientIp(req) }
+      });
+    }
+  });
+
+  // Never disclose whether the account exists
+  return res.json({
+    success: true,
+    otpProviderConfigured: false,
+    message:
+      "If a matching Shalom Tabernacle account exists, the Pastor/Admin has been notified. Please contact church administration to receive a single-use reset code (SMS OTP is not yet enabled)."
+  });
+});
+
+app.post("/api/auth/reset-password", checkRateLimit, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const identifier = sanitizeText(req.body?.memberId || req.body?.identifier || "", 120);
+  const resetCode = sanitizeText(req.body?.resetCode || req.body?.token || "", 120).toUpperCase();
+  const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+
+  if (!identifier || !resetCode) {
+    return res.status(400).json({ success: false, message: "Member ID and reset code are required." });
+  }
+  const pwErr = validatePasswordStrength(newPassword);
+  if (pwErr) {
+    return res.status(400).json({ success: false, message: pwErr });
+  }
+
+  const outcome = await authStore.mutate((db) => {
+    const user = authStore.findUserByIdentifier(db, identifier);
+    if (!user) {
+      return { ok: false, status: 400, message: "Invalid or expired reset code." };
+    }
+    const tokenHash = hashOpaqueToken(resetCode);
+    const rec = db.password_reset_tokens.find((t) => t.userId === user.id && t.tokenHash === tokenHash);
+    if (!rec || rec.usedAt || Date.now() > rec.expiresAt) {
+      recordFailedLogin(db, { identifier, user, failureCategory: "invalid_reset_code", req, suspicious: true });
+      return { ok: false, status: 400, message: "Invalid or expired reset code." };
+    }
+
+    const nowIso = new Date().toISOString();
+    rec.usedAt = nowIso;
+    for (const t of db.password_reset_tokens) {
+      if (t.userId === user.id && !t.usedAt) t.usedAt = nowIso;
+    }
+
+    user.passwordHash = hashPasswordWithScrypt(newPassword);
+    user.passwordUpdatedAt = nowIso;
+    user.mustSetPassword = false;
+    user.updatedAt = nowIso;
+
+    const revokedCount = authStore.revokeSessionsForUser(db, user.id, "password_reset", user.memberId);
+    authStore.appendSecurityEvent(db, {
+      type: "password_reset_completed",
+      severity: "info",
+      userId: user.id,
+      memberId: user.memberId,
+      message: `Password reset completed for ${user.memberId}; ${revokedCount} active session(s) invalidated.`
+    });
+    authStore.appendAuditLog(db, {
+      actor: user,
+      action: "auth.password_reset_completed",
+      targetType: "user",
+      targetId: user.id,
+      summary: `Password reset completed for ${user.memberId}`
+    });
+    authStore.appendNotification(db, {
+      recipientUserId: user.id,
+      type: "password_changed",
+      title: "Password updated",
+      message: "Your Shalom Tabernacle password was reset and previous sessions were signed out."
+    });
+
+    return { ok: true };
+  });
+
+  if (!outcome.ok) {
+    return res.status(outcome.status).json({ success: false, message: outcome.message });
+  }
+  clearRefreshCookie(req, res);
+  return res.json({
+    success: true,
+    message: "Your password has been updated. All previous sessions were signed out. Please sign in now."
+  });
+});
+
+app.post("/api/auth/refresh", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!verifyCookieCsrf(req)) {
+    return res.status(403).json({ success: false, message: "Invalid request origin." });
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const rawRefresh = cookies[REFRESH_COOKIE_NAME];
+  if (!rawRefresh || rawRefresh.length < 24) {
+    return res.status(401).json({ success: false, code: "NO_SESSION", message: "No active session." });
+  }
+
+  const presentedHash = hashOpaqueToken(rawRefresh);
+  const outcome = await authStore.mutate((db) => {
+    const session = db.user_sessions.find((s) => s.refreshTokenHash === presentedHash);
+    if (!session || session.revokedAt || Date.now() > session.expiresAt) {
+      return { ok: false, status: 401, code: "SESSION_EXPIRED", message: "Session expired. Please sign in again." };
+    }
+    const user = db.users.find((u) => u.id === session.userId);
+    if (!user || !isUserActiveApproved(user) || user.mustSetPassword) {
+      authStore.revokeSessionsForUser(db, session.userId, "account_not_active");
+      return {
+        ok: false,
+        status: 403,
+        code: user ? `ACCOUNT_${user.status}` : "ACCOUNT_NOT_FOUND",
+        accountStatus: user?.status,
+        message: user ? statusDenialMessage(user.status) : "Account no longer exists."
+      };
+    }
+
+    // Rotate refresh token on every refresh
+    const nextRefresh = generateOpaqueToken(32);
+    const remainingMs = Math.max(60 * 1000, session.expiresAt - Date.now());
+    session.refreshTokenHash = hashOpaqueToken(nextRefresh);
+    session.accessJti = crypto.randomUUID();
+    session.lastActivityAt = new Date().toISOString();
+
+    const accessToken = signAccessToken({
+      user,
+      sessionId: session.sessionId,
+      accessJti: session.accessJti
+    });
+
+    return { ok: true, user, accessToken, refreshToken: nextRefresh, maxAgeMs: remainingMs };
+  });
+
+  if (!outcome.ok) {
+    clearRefreshCookie(req, res);
+    return res.status(outcome.status).json({
+      success: false,
+      code: outcome.code,
+      accountStatus: outcome.accountStatus || undefined,
+      message: outcome.message
+    });
+  }
+
+  setRefreshCookie(req, res, outcome.refreshToken, outcome.maxAgeMs);
+  return res.json({
+    success: true,
+    token: outcome.accessToken,
+    accessToken: outcome.accessToken,
+    user: toPublicUser(outcome.user)
+  });
+});
+
+app.post("/api/auth/logout", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const payload = decodeAndVerifyAccessToken(req.headers.authorization);
+  const cookies = parseCookies(req.headers.cookie);
+  const rawRefresh = cookies[REFRESH_COOKIE_NAME];
+  const refreshHash = rawRefresh ? hashOpaqueToken(rawRefresh) : "";
+
+  if (!payload && refreshHash && !verifyCookieCsrf(req)) {
+    return res.status(403).json({ success: false, message: "Invalid request origin." });
+  }
+
+  await authStore.mutate((db) => {
+    const nowIso = new Date().toISOString();
+    for (const s of db.user_sessions) {
+      if ((payload && s.sessionId === payload.sid) || (refreshHash && s.refreshTokenHash === refreshHash)) {
+        if (!s.revokedAt) {
+          s.revokedAt = nowIso;
+          s.revokedReason = "user_logout";
+          s.revokedBy = s.memberId || "USER";
+        }
+      }
+    }
+  });
+
+  clearRefreshCookie(req, res);
+  return res.json({ success: true });
+});
+
+/* ==========================================
+   PROTECTED MEMBER SELF-SERVICE ROUTES
+========================================== */
+
+app.get("/api/me", requireAuth, async (req, res) => {
+  const db = await authStore.readDb();
+  const userId = req.auth.user.id;
+  const unreadNotifications = db.notifications.filter(
+    (n) =>
+      !n.readAt &&
+      (n.recipientUserId === userId ||
+        (n.recipientRole === "admin" &&
+          (req.auth.user.role === ROLES.SUPER_ADMIN || req.auth.user.role === ROLES.CHURCH_ADMIN)))
+  ).length;
+  return res.json({
+    success: true,
+    user: toPublicUser(req.auth.user),
+    unreadNotifications
+  });
+});
+
+app.put("/api/me", requireAuth, async (req, res) => {
+  // Strictly permit ONLY safe profile fields (never role, status, permissions, memberId, verificationStatus)
+  const fullName = sanitizeText(req.body?.fullName, 120);
+  const emailRaw = req.body?.email !== undefined ? String(req.body.email || "") : undefined;
+  const familyInfo = req.body?.familyInfo !== undefined ? sanitizeText(req.body.familyInfo, 300) : undefined;
+  const photoRaw = req.body?.profilePhotoUrl !== undefined ? String(req.body.profilePhotoUrl || "") : undefined;
+
+  let emailParsed;
+  if (emailRaw !== undefined) {
+    if (emailRaw.trim() === "") emailParsed = "";
+    else {
+      emailParsed = normalizeEmail(emailRaw);
+      if (!emailParsed) return res.status(400).json({ success: false, message: "Please enter a valid email address." });
+    }
+  }
+
+  let photoParsed;
+  if (photoRaw !== undefined) {
+    photoParsed = safeHttpsPhotoUrl(photoRaw);
+    if (photoParsed === null) {
+      return res.status(400).json({ success: false, message: "Profile photo URL must be a valid https:// link." });
+    }
+  }
+
+  const updated = await authStore.mutate((db) => {
+    const user = db.users.find((u) => u.id === req.auth.user.id);
+    if (!user) return null;
+    if (fullName) user.fullName = fullName;
+    if (emailParsed !== undefined) user.email = emailParsed;
+    if (familyInfo !== undefined) user.familyInfo = familyInfo;
+    if (photoParsed !== undefined) user.profilePhotoUrl = photoParsed;
+    user.updatedAt = new Date().toISOString();
+    return toPublicUser(user);
+  });
+
+  if (!updated) return res.status(404).json({ success: false, message: "Account not found." });
+  return res.json({ success: true, user: updated, message: "Profile updated." });
+});
+
+app.post("/api/me/change-password", requireAuth, async (req, res) => {
+  const userRecord = req.auth.user;
+  if (authStore.isEnvPasswordActiveForUser(userRecord)) {
+    return res.status(403).json({
+      success: false,
+      message: "This Super Admin password is managed via ADMIN_PASSWORD environment secret."
+    });
+  }
+
+  const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
+  const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+
+  if (!authStore.verifyUserPassword(userRecord, currentPassword)) {
+    return res.status(401).json({ success: false, message: "Current password is incorrect." });
+  }
+  const pwErr = validatePasswordStrength(newPassword);
+  if (pwErr) {
+    return res.status(400).json({ success: false, message: pwErr });
+  }
+
+  const result = await authStore.mutate((db) => {
+    const user = db.users.find((u) => u.id === userRecord.id);
+    if (!user) return null;
+    const nowIso = new Date().toISOString();
+    user.passwordHash = hashPasswordWithScrypt(newPassword);
+    user.passwordUpdatedAt = nowIso;
+    user.updatedAt = nowIso;
+
+    // Revoke all OTHER sessions, keep current session rotated
+    authStore.revokeSessionsForUser(db, user.id, "password_changed", user.memberId, req.auth.session.sessionId);
+    const currentSession = db.user_sessions.find((s) => s.sessionId === req.auth.session.sessionId);
+    let nextRefresh = null;
+    let remainingMs = REFRESH_TTL_DEFAULT_MS;
+    if (currentSession) {
+      nextRefresh = generateOpaqueToken(32);
+      currentSession.refreshTokenHash = hashOpaqueToken(nextRefresh);
+      currentSession.accessJti = crypto.randomUUID();
+      remainingMs = Math.max(60 * 1000, currentSession.expiresAt - Date.now());
+    }
+    const nextAccess = signAccessToken({
+      user,
+      sessionId: req.auth.session.sessionId,
+      accessJti: currentSession?.accessJti || crypto.randomUUID()
+    });
+    authStore.appendAuditLog(db, {
+      actor: user,
+      action: "auth.change_password",
+      targetType: "user",
+      targetId: user.id,
+      summary: `${user.memberId} changed their password`
+    });
+    return { nextAccess, nextRefresh, remainingMs };
+  });
+
+  if (!result) return res.status(404).json({ success: false, message: "Account not found." });
+  if (result.nextRefresh) setRefreshCookie(req, res, result.nextRefresh, result.remainingMs);
+  return res.json({
+    success: true,
+    token: result.nextAccess,
+    accessToken: result.nextAccess,
+    message: "Password updated and other devices signed out."
+  });
+});
+
+app.get("/api/me/sessions", requireAuth, async (req, res) => {
+  const db = await authStore.readDb();
+  const now = Date.now();
+  const sessions = db.user_sessions
+    .filter((s) => s.userId === req.auth.user.id && !s.revokedAt && s.expiresAt > now)
+    .map((s) => ({
+      sessionId: s.sessionId,
+      deviceLabel: s.deviceLabel,
+      deviceType: s.deviceType,
+      os: s.os,
+      appVersion: s.appVersion,
+      approxLocation: s.approxLocation,
+      createdAt: s.createdAt,
+      lastActivityAt: s.lastActivityAt,
+      current: s.sessionId === req.auth.session.sessionId
+    }));
+  return res.json({ success: true, sessions });
+});
+
+app.delete("/api/me/sessions/:sessionId", requireAuth, async (req, res) => {
+  const sessionId = sanitizeText(req.params.sessionId, 80);
+  const ok = await authStore.mutate((db) => {
+    const target = db.user_sessions.find(
+      (s) => s.sessionId === sessionId && s.userId === req.auth.user.id && !s.revokedAt
+    );
+    if (!target) return false;
+    target.revokedAt = new Date().toISOString();
+    target.revokedReason = "member_terminated";
+    target.revokedBy = req.auth.user.memberId;
+    return true;
+  });
+  if (!ok) return res.status(404).json({ success: false, message: "Session not found." });
+  return res.json({ success: true, message: "Session ended." });
+});
+
+app.get("/api/me/notifications", requireAuth, async (req, res) => {
+  const db = await authStore.readDb();
+  const items = db.notifications
+    .filter((n) => n.recipientUserId === req.auth.user.id)
+    .slice(0, 50);
+  return res.json({ success: true, notifications: items });
+});
+
+app.post("/api/me/notifications/read", requireAuth, async (req, res) => {
+  const nowIso = new Date().toISOString();
+  await authStore.mutate((db) => {
+    for (const n of db.notifications) {
+      if (n.recipientUserId === req.auth.user.id && !n.readAt) {
+        n.readAt = nowIso;
+      }
+    }
+  });
+  return res.json({ success: true });
+});
+
+/* ==========================================
+   PROTECTED LIBRARY & LIVE ROUTES
+========================================== */
+
+app.get("/api/library", requireAuth, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     const forceRefresh = req.query.refresh === "1";
@@ -851,7 +1960,7 @@ app.get("/api/library", async (req, res) => {
   }
 });
 
-app.get("/api/live-status", async (_req, res) => {
+app.get("/api/live-status", requireAuth, async (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     const settings = await getLiveSettings();
@@ -865,7 +1974,7 @@ app.get("/api/live-status", async (_req, res) => {
   }
 });
 
-app.post("/api/admin/live-status", requireAdminAuth, async (req, res) => {
+app.post("/api/admin/live-status", requirePermission("live.manage"), async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const raw = req.body || {};
   const current = await getLiveSettings();
@@ -905,7 +2014,7 @@ app.post("/api/admin/live-status", requireAdminAuth, async (req, res) => {
   });
 });
 
-app.post("/api/admin/services", requireAdminAuth, async (req, res) => {
+app.post("/api/admin/services", requirePermission("live.manage"), async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const current = await getLiveSettings();
   if (current.services.length >= 24) {
@@ -933,7 +2042,7 @@ app.post("/api/admin/services", requireAdminAuth, async (req, res) => {
   });
 });
 
-app.put("/api/admin/services/:id", requireAdminAuth, async (req, res) => {
+app.put("/api/admin/services/:id", requirePermission("live.manage"), async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const id = req.params.id;
   if (!isSafeRecordId(id)) {
@@ -970,7 +2079,7 @@ app.put("/api/admin/services/:id", requireAdminAuth, async (req, res) => {
   });
 });
 
-app.delete("/api/admin/services/:id", requireAdminAuth, async (req, res) => {
+app.delete("/api/admin/services/:id", requirePermission("live.manage"), async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const id = req.params.id;
   if (!isSafeRecordId(id)) {
@@ -996,7 +2105,7 @@ app.delete("/api/admin/services/:id", requireAdminAuth, async (req, res) => {
   });
 });
 
-app.post("/api/admin/services/reset", requireAdminAuth, async (_req, res) => {
+app.post("/api/admin/services/reset", requirePermission("live.manage"), async (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const current = await getLiveSettings();
   const updated = {
@@ -1015,17 +2124,22 @@ app.post("/api/admin/services/reset", requireAdminAuth, async (_req, res) => {
 
 app.get("/api/admin/status", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
+  const db = await authStore.readDb();
   const envManaged = isEnvManaged();
-  const saved = envManaged ? null : await getSavedAuthRecord();
-  const needsSetup = !envManaged && !saved;
-  const session = verifyBearerToken(req.headers.authorization);
+  const hasSuperAdmin = db.users.some((u) => u.role === ROLES.SUPER_ADMIN);
+  const needsSetup = !envManaged && !hasSuperAdmin;
+  const resolved = await resolveActiveSession(req);
+  const isAdminSession =
+    Boolean(resolved && !resolved.error) &&
+    (resolved.user.role === ROLES.SUPER_ADMIN || resolved.user.role === ROLES.CHURCH_ADMIN);
 
   res.json({
     success: true,
     configured: !needsSetup,
     needsSetup,
     envManaged,
-    authenticated: Boolean(session)
+    authenticated: isAdminSession,
+    user: isAdminSession ? toPublicUser(resolved.user) : null
   });
 });
 
@@ -1037,44 +2151,67 @@ app.post("/api/admin/setup", checkRateLimit, async (req, res) => {
       message: "Admin password is already configured via environment secrets."
     });
   }
-
-  const existing = await getSavedAuthRecord();
-  if (existing) {
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  const pwErr = validatePasswordStrength(password);
+  if (pwErr) {
+    return res.status(400).json({ success: false, message: pwErr });
+  }
+  const outcome = await authStore.mutate((db) => {
+    if (db.users.some((u) => u.role === ROLES.SUPER_ADMIN)) {
+      return { alreadyClaimed: true };
+    }
+    const nowIso = new Date().toISOString();
+    const memberId = authStore.allocateNextMemberId(db);
+    const user = {
+      id: `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
+      memberId,
+      fullName: sanitizeText(req.body?.fullName || "Pastor / Super Admin", 120) || "Pastor / Super Admin",
+      mobile: normalizeMobile(req.body?.mobile || ""),
+      email: normalizeEmail(req.body?.email || ""),
+      profilePhotoUrl: "",
+      familyInfo: "",
+      role: ROLES.SUPER_ADMIN,
+      permissions: [...ALL_ADMIN_PERMISSIONS],
+      status: ACCOUNT_STATUSES.APPROVED,
+      verificationStatus: VERIFICATION_STATUSES.VERIFIED,
+      mustSetPassword: false,
+      passwordHash: hashPasswordWithScrypt(password),
+      passwordUpdatedAt: nowIso,
+      adminNotes: "Initial Super Admin setup.",
+      createdAt: nowIso,
+      createdBy: "bootstrap",
+      updatedAt: nowIso,
+      lastLoginAt: null,
+      lastLoginDevice: "",
+      isEnvManaged: false
+    };
+    db.users.push(user);
+    const issued = issueSessionRecords(db, { user, req, rememberMe: false });
+    return { user, issued };
+  });
+  if (outcome.alreadyClaimed) {
     return res.status(403).json({
       success: false,
-      message: "Admin password has already been claimed. Please log in."
+      message: "Admin password has already been claimed. Please sign in."
     });
   }
-
-  const password = typeof req.body?.password === "string" ? req.body.password : "";
-  if (password.length < 8 || password.length > 256) {
-    return res.status(400).json({
-      success: false,
-      message: "Password must be between 8 and 256 characters."
-    });
-  }
-
-  const { scryptSalt, scryptHash } = hashPasswordWithScrypt(password);
-  await writeJsonFileAtomic(AUTH_STORE_PATH, {
-    scryptSalt,
-    scryptHash,
-    createdAt: new Date().toISOString()
-  });
-
-  const token = signSessionToken();
+  setRefreshCookie(req, res, outcome.issued.refreshToken, outcome.issued.refreshTtl);
   return res.status(201).json({
     success: true,
-    token,
-    message: "Pastor Admin password created."
+    token: outcome.issued.accessToken,
+    user: toPublicUser(outcome.user),
+    message: `Pastor Admin account created (${outcome.user.memberId}).`
   });
 });
 
 app.post("/api/admin/login", checkRateLimit, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const envManaged = isEnvManaged();
-  const saved = envManaged ? null : await getSavedAuthRecord();
+  const identifier = sanitizeText(req.body?.identifier || req.body?.memberId || req.body?.mobile || "", 120);
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
 
-  if (!envManaged && !saved) {
+  const dbCheck = await authStore.readDb();
+  const hasSuperAdmin = dbCheck.users.some((u) => u.role === ROLES.SUPER_ADMIN);
+  if (!isEnvManaged() && !hasSuperAdmin) {
     return res.status(409).json({
       success: false,
       needsSetup: true,
@@ -1082,71 +2219,850 @@ app.post("/api/admin/login", checkRateLimit, async (req, res) => {
     });
   }
 
-  const password = typeof req.body?.password === "string" ? req.body.password : "";
-  const valid = await verifyAdminPassword(password);
-  if (!valid) {
-    return res.status(401).json({
-      success: false,
-      message: "Incorrect password. Please try again."
-    });
-  }
+  const outcome = await authStore.mutate((db) => {
+    const user = identifier
+      ? authStore.findUserByIdentifier(db, identifier)
+      : db.users.find((u) => u.role === ROLES.SUPER_ADMIN);
+    if (!user || (user.role !== ROLES.SUPER_ADMIN && user.role !== ROLES.CHURCH_ADMIN)) {
+      recordFailedLogin(db, { identifier: identifier || "admin", user: user || null, failureCategory: "invalid_admin_login", req });
+      return { ok: false, status: 401, message: "Invalid admin credentials." };
+    }
+    if (!authStore.verifyUserPassword(user, password)) {
+      recordFailedLogin(db, { identifier: identifier || user.memberId, user, failureCategory: "invalid_password", req });
+      return { ok: false, status: 401, message: "Incorrect password. Please try again." };
+    }
+    if (!isUserActiveApproved(user) || user.mustSetPassword) {
+      return { ok: false, status: 403, message: statusDenialMessage(user.status) };
+    }
+    const issued = issueSessionRecords(db, { user, req, rememberMe: Boolean(req.body?.rememberMe) });
+    return { ok: true, user, issued };
+  });
 
-  const token = signSessionToken();
+  if (!outcome.ok) {
+    return res.status(outcome.status).json({ success: false, message: outcome.message });
+  }
+  setRefreshCookie(req, res, outcome.issued.refreshToken, outcome.issued.refreshTtl);
   return res.json({
     success: true,
-    token
+    token: outcome.issued.accessToken,
+    user: toPublicUser(outcome.user)
   });
 });
 
-app.post("/api/admin/logout", requireAdminAuth, (req, res) => {
-  if (req.adminSession?.jti) {
-    revokedJtis.add(req.adminSession.jti);
-  }
+app.post("/api/admin/logout", requireAdminAuth, async (req, res) => {
+  await authStore.mutate((db) => {
+    const target = db.user_sessions.find((s) => s.sessionId === req.auth.session.sessionId);
+    if (target && !target.revokedAt) {
+      target.revokedAt = new Date().toISOString();
+      target.revokedReason = "admin_logout";
+      target.revokedBy = req.auth.user.memberId;
+    }
+  });
+  clearRefreshCookie(req, res);
   res.json({ success: true });
 });
 
 app.post("/api/admin/change-password", requireAdminAuth, async (req, res) => {
-  if (isEnvManaged()) {
+  const userRecord = req.auth.user;
+  if (authStore.isEnvPasswordActiveForUser(userRecord)) {
     return res.status(403).json({
       success: false,
       message: "Admin password is managed via ADMIN_PASSWORD environment secret."
     });
   }
-
   const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
   const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
-
-  if (!(await verifyAdminPassword(currentPassword))) {
-    return res.status(401).json({
-      success: false,
-      message: "Current password is incorrect."
-    });
+  if (!authStore.verifyUserPassword(userRecord, currentPassword)) {
+    return res.status(401).json({ success: false, message: "Current password is incorrect." });
+  }
+  const pwErr = validatePasswordStrength(newPassword);
+  if (pwErr) {
+    return res.status(400).json({ success: false, message: pwErr });
   }
 
-  if (newPassword.length < 8 || newPassword.length > 256) {
-    return res.status(400).json({
-      success: false,
-      message: "New password must be between 8 and 256 characters."
+  const rotated = await authStore.mutate((db) => {
+    const user = db.users.find((u) => u.id === userRecord.id);
+    if (!user) return null;
+    user.passwordHash = hashPasswordWithScrypt(newPassword);
+    user.passwordUpdatedAt = new Date().toISOString();
+    user.updatedAt = user.passwordUpdatedAt;
+    authStore.revokeSessionsForUser(db, user.id, "password_changed", user.memberId, req.auth.session.sessionId);
+    const cur = db.user_sessions.find((s) => s.sessionId === req.auth.session.sessionId);
+    if (cur) {
+      cur.accessJti = crypto.randomUUID();
+      cur.refreshTokenHash = hashOpaqueToken(generateOpaqueToken(32));
+    }
+    const token = signAccessToken({
+      user,
+      sessionId: req.auth.session.sessionId,
+      accessJti: cur?.accessJti || crypto.randomUUID()
     });
-  }
-
-  const { scryptSalt, scryptHash } = hashPasswordWithScrypt(newPassword);
-  await writeJsonFileAtomic(AUTH_STORE_PATH, {
-    scryptSalt,
-    scryptHash,
-    updatedAt: new Date().toISOString()
+    return token;
   });
 
-  tokenEpoch += 1;
-  const token = signSessionToken();
   return res.json({
     success: true,
-    token,
+    token: rotated,
     message: "Password updated successfully."
   });
 });
 
-app.get("/api/admin/sheet-sync", requireAdminAuth, (_req, res) => {
+/* ==========================================
+   MEMBER MANAGEMENT, VERIFICATION & SECURITY
+========================================== */
+
+app.get("/api/admin/overview", requireAdminAuth, async (req, res) => {
+  const db = await authStore.readDb();
+  const now = Date.now();
+  const activeSessions = db.user_sessions.filter((s) => !s.revokedAt && s.expiresAt > now);
+  const counts = {
+    totalAccounts: db.users.length,
+    approvedMembers: db.users.filter((u) => u.status === ACCOUNT_STATUSES.APPROVED).length,
+    pendingMembers: db.users.filter((u) => u.status === ACCOUNT_STATUSES.PENDING).length,
+    suspendedAccounts: db.users.filter((u) => u.status === ACCOUNT_STATUSES.SUSPENDED).length,
+    rejectedAccounts: db.users.filter((u) => u.status === ACCOUNT_STATUSES.REJECTED).length,
+    revokedAccounts: db.users.filter((u) => u.status === ACCOUNT_STATUSES.REVOKED).length,
+    inactiveAccounts: db.users.filter((u) => u.status === ACCOUNT_STATUSES.INACTIVE).length,
+    activeSessions: activeSessions.length,
+    recentSuccessfulLogins: db.login_history.filter((l) => l.outcome === "success").slice(0, 10),
+    recentFailedLogins: db.login_history.filter((l) => l.outcome === "failed").slice(0, 10),
+    newDeviceEvents: db.security_events.filter((e) => e.type === "new_device_login").slice(0, 10),
+    suspiciousEvents: db.security_events.filter((e) => e.severity === "high" || e.type === "suspicious_login").slice(0, 10),
+    unreadAdminNotifications: db.notifications.filter((n) => n.recipientRole === "admin" && !n.readAt).length
+  };
+  return res.json({ success: true, overview: counts });
+});
+
+app.get("/api/admin/members", requireAdminAuth, async (req, res) => {
+  const canList =
+    req.auth.user.role === ROLES.SUPER_ADMIN ||
+    userHasPermission(req.auth.user, "members.create") ||
+    userHasPermission(req.auth.user, "members.edit") ||
+    userHasPermission(req.auth.user, "members.verify") ||
+    userHasPermission(req.auth.user, "members.approve") ||
+    userHasPermission(req.auth.user, "members.suspend") ||
+    userHasPermission(req.auth.user, "members.reset_password");
+  if (!canList) {
+    return res.status(403).json({ success: false, message: "Permission denied." });
+  }
+
+  const db = await authStore.readDb();
+  const q = sanitizeText(String(req.query.q || ""), 100).toLowerCase();
+  const statusFilter = sanitizeText(String(req.query.status || ""), 32).toUpperCase();
+  const roleFilter = sanitizeText(String(req.query.role || ""), 32).toLowerCase();
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 25));
+
+  let list = db.users.map((u) => toAdminUser(u));
+  if (q) {
+    list = list.filter(
+      (u) =>
+        u.memberId.toLowerCase().includes(q) ||
+        u.fullName.toLowerCase().includes(q) ||
+        u.mobile.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q)
+    );
+  }
+  if (statusFilter && Object.prototype.hasOwnProperty.call(ACCOUNT_STATUSES, statusFilter)) {
+    list = list.filter((u) => u.status === statusFilter);
+  }
+  if (roleFilter && Object.values(ROLES).includes(roleFilter)) {
+    list = list.filter((u) => u.role === roleFilter);
+  }
+
+  list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const total = list.length;
+  const start = (page - 1) * pageSize;
+  const items = list.slice(start, start + pageSize);
+
+  return res.json({
+    success: true,
+    members: items,
+    total,
+    page,
+    pageSize,
+    allPermissions: [...ALL_ADMIN_PERMISSIONS]
+  });
+});
+
+app.post("/api/admin/members", requirePermission("members.create"), async (req, res) => {
+  const fullName = sanitizeText(req.body?.fullName, 120);
+  const mobile = normalizeMobile(req.body?.mobile || "");
+  const emailRaw = String(req.body?.email || "").trim();
+  const email = emailRaw ? normalizeEmail(emailRaw) : "";
+  const familyInfo = sanitizeText(req.body?.familyInfo || "", 300);
+  const adminNotes = sanitizeText(req.body?.adminNotes || "", 500);
+  const photoParsed = req.body?.profilePhotoUrl ? safeHttpsPhotoUrl(String(req.body.profilePhotoUrl)) : "";
+
+  if (!fullName) {
+    return res.status(400).json({ success: false, message: "Full name is required." });
+  }
+  if (!mobile) {
+    return res.status(400).json({ success: false, message: "A valid registered mobile number (7–15 digits) is required." });
+  }
+  if (emailRaw && !email) {
+    return res.status(400).json({ success: false, message: "Please provide a valid email address." });
+  }
+  if (photoParsed === null) {
+    return res.status(400).json({ success: false, message: "Profile photo URL must be a valid https:// link." });
+  }
+
+  // Only Super Admin may create a church_admin account; never allow creating another super_admin via form
+  let role = ROLES.MEMBER;
+  let permissions = [];
+  if (req.body?.role === ROLES.CHURCH_ADMIN && req.auth.user.role === ROLES.SUPER_ADMIN) {
+    role = ROLES.CHURCH_ADMIN;
+    permissions = Array.isArray(req.body?.permissions)
+      ? sanitizePermissionsList(req.body.permissions)
+      : [...DEFAULT_CHURCH_ADMIN_PERMISSIONS];
+  }
+
+  const allowedInitialStatuses = new Set([
+    ACCOUNT_STATUSES.PENDING,
+    ACCOUNT_STATUSES.INACTIVE,
+    ACCOUNT_STATUSES.APPROVED
+  ]);
+  const requestedStatus = String(req.body?.status || ACCOUNT_STATUSES.PENDING).toUpperCase();
+  const status = allowedInitialStatuses.has(requestedStatus) ? requestedStatus : ACCOUNT_STATUSES.PENDING;
+
+  // Approving directly on creation requires members.approve or super_admin
+  const finalStatus =
+    status === ACCOUNT_STATUSES.APPROVED && !userHasPermission(req.auth.user, "members.approve")
+      ? ACCOUNT_STATUSES.PENDING
+      : status;
+
+  const verificationStatus =
+    finalStatus === ACCOUNT_STATUSES.APPROVED
+      ? VERIFICATION_STATUSES.VERIFIED
+      : VERIFICATION_STATUSES.PENDING;
+
+  const outcome = await authStore.mutate((db) => {
+    const mobileDigits = mobile.replace(/\D/g, "");
+    const duplicate = db.users.find((u) => {
+      const stored = String(u.mobile || "").replace(/\D/g, "");
+      if (!stored) return false;
+      if (stored === mobileDigits) return true;
+      return Math.min(stored.length, mobileDigits.length) >= 10 &&
+        (stored.endsWith(mobileDigits) || mobileDigits.endsWith(stored));
+    });
+    if (duplicate) {
+      return { error: `A member with that mobile number already exists (${duplicate.memberId}).`, status: 409 };
+    }
+
+    const nowIso = new Date().toISOString();
+    const memberId = authStore.allocateNextMemberId(db);
+    const setupCode = generateReadableCode();
+    const user = {
+      id: `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
+      memberId,
+      fullName,
+      mobile,
+      email,
+      profilePhotoUrl: photoParsed || "",
+      familyInfo,
+      role,
+      permissions,
+      status: finalStatus,
+      verificationStatus,
+      mustSetPassword: true,
+      passwordHash: null,
+      passwordUpdatedAt: null,
+      adminNotes,
+      createdAt: nowIso,
+      createdBy: req.auth.user.memberId,
+      updatedAt: nowIso,
+      lastLoginAt: null,
+      lastLoginDevice: "",
+      isEnvManaged: false
+    };
+    db.users.push(user);
+
+    db.setup_tokens.unshift({
+      id: `stp_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
+      userId: user.id,
+      tokenHash: hashOpaqueToken(setupCode),
+      expiresAt: Date.now() + SETUP_TOKEN_TTL_MS,
+      usedAt: null,
+      createdBy: req.auth.user.memberId,
+      createdAt: nowIso
+    });
+
+    authStore.appendVerificationRecord(db, {
+      user,
+      previousStatus: "NEW",
+      newStatus: finalStatus,
+      previousVerification: "NEW",
+      newVerification: verificationStatus,
+      actor: req.auth.user,
+      reason: "Account created by administrator",
+      internalNote: adminNotes
+    });
+    authStore.appendAuditLog(db, {
+      actor: req.auth.user,
+      action: "member.create",
+      targetType: "user",
+      targetId: user.id,
+      summary: `Created ${role} ${memberId} (${fullName}) with status ${finalStatus}`
+    });
+    authStore.appendNotification(db, {
+      recipientUserId: user.id,
+      type: "account_created",
+      title: "Welcome to Shalom Tabernacle",
+      message: `Your member account (${memberId}) has been created. Complete your first-time password setup.`
+    });
+
+    return {
+      user: toAdminUser(user),
+      setupCode,
+      setupExpiresAt: new Date(Date.now() + SETUP_TOKEN_TTL_MS).toISOString()
+    };
+  });
+
+  if (outcome.error) {
+    return res.status(outcome.status || 400).json({ success: false, message: outcome.error });
+  }
+  return res.status(201).json({
+    success: true,
+    member: outcome.user,
+    setupCode: outcome.setupCode,
+    setupExpiresAt: outcome.setupExpiresAt,
+    message: `Member ${outcome.user.memberId} created. Share the one-time setup code privately (shown only once).`
+  });
+});
+
+app.get("/api/admin/members/:id", requireAdminAuth, async (req, res) => {
+  const id = sanitizeText(req.params.id, 80);
+  const db = await authStore.readDb();
+  const user = db.users.find((u) => u.id === id || u.memberId === id);
+  if (!user) return res.status(404).json({ success: false, message: "Member not found." });
+  const verificationHistory = db.member_verification.filter((v) => v.userId === user.id).slice(0, 50);
+  const devices = db.registered_devices
+    .filter((d) => d.userId === user.id)
+    .map((d) => ({
+      id: d.id,
+      deviceLabel: d.deviceLabel,
+      deviceType: d.deviceType,
+      os: d.os,
+      firstSeenAt: d.firstSeenAt,
+      lastSeenAt: d.lastSeenAt
+    }));
+  const activeSessions = db.user_sessions
+    .filter((s) => s.userId === user.id && !s.revokedAt && s.expiresAt > Date.now())
+    .map((s) => ({
+      sessionId: s.sessionId,
+      deviceLabel: s.deviceLabel,
+      deviceType: s.deviceType,
+      os: s.os,
+      appVersion: s.appVersion,
+      ip: s.ip,
+      approxLocation: s.approxLocation,
+      createdAt: s.createdAt,
+      lastActivityAt: s.lastActivityAt
+    }));
+  return res.json({
+    success: true,
+    member: toAdminUser(user),
+    verificationHistory,
+    devices,
+    activeSessions
+  });
+});
+
+app.put("/api/admin/members/:id", requirePermission("members.edit"), async (req, res) => {
+  const id = sanitizeText(req.params.id, 80);
+  const outcome = await authStore.mutate((db) => {
+    const user = db.users.find((u) => u.id === id || u.memberId === id);
+    if (!user) return { error: "Member not found.", status: 404 };
+    if (user.role === ROLES.SUPER_ADMIN && req.auth.user.role !== ROLES.SUPER_ADMIN) {
+      return { error: "Church Admin cannot modify Super Admin accounts.", status: 403 };
+    }
+
+    if (req.body?.fullName !== undefined) {
+      const name = sanitizeText(req.body.fullName, 120);
+      if (!name) return { error: "Full name cannot be empty.", status: 400 };
+      user.fullName = name;
+    }
+    if (req.body?.mobile !== undefined) {
+      const mobile = normalizeMobile(req.body.mobile);
+      if (!mobile) return { error: "Valid mobile number is required.", status: 400 };
+      const mobileDigits = mobile.replace(/\D/g, "");
+      const dup = db.users.find((u) => {
+        if (u.id === user.id) return false;
+        const stored = String(u.mobile || "").replace(/\D/g, "");
+        if (!stored) return false;
+        if (stored === mobileDigits) return true;
+        return Math.min(stored.length, mobileDigits.length) >= 10 &&
+          (stored.endsWith(mobileDigits) || mobileDigits.endsWith(stored));
+      });
+      if (dup) return { error: `Mobile number already belongs to ${dup.memberId}.`, status: 409 };
+      user.mobile = mobile;
+    }
+    if (req.body?.email !== undefined) {
+      const raw = String(req.body.email || "").trim();
+      const email = raw ? normalizeEmail(raw) : "";
+      if (raw && !email) return { error: "Invalid email address.", status: 400 };
+      user.email = email;
+    }
+    if (req.body?.familyInfo !== undefined) {
+      user.familyInfo = sanitizeText(req.body.familyInfo, 300);
+    }
+    if (req.body?.profilePhotoUrl !== undefined) {
+      const p = safeHttpsPhotoUrl(String(req.body.profilePhotoUrl || ""));
+      if (p === null) return { error: "Profile photo URL must be https://.", status: 400 };
+      user.profilePhotoUrl = p;
+    }
+    if (req.body?.adminNotes !== undefined) {
+      user.adminNotes = sanitizeText(req.body.adminNotes, 500);
+    }
+    user.updatedAt = new Date().toISOString();
+
+    authStore.appendAuditLog(db, {
+      actor: req.auth.user,
+      action: "member.edit",
+      targetType: "user",
+      targetId: user.id,
+      summary: `Updated details for ${user.memberId}`
+    });
+    return { member: toAdminUser(user) };
+  });
+
+  if (outcome.error) return res.status(outcome.status).json({ success: false, message: outcome.error });
+  return res.json({ success: true, member: outcome.member, message: "Member details updated." });
+});
+
+app.post("/api/admin/members/:id/status", requireAdminAuth, async (req, res) => {
+  const id = sanitizeText(req.params.id, 80);
+  const newStatus = String(req.body?.status || "").toUpperCase();
+  const reason = sanitizeText(req.body?.reason || "", 240);
+  const internalNote = sanitizeText(req.body?.internalNote || "", 500);
+
+  if (!Object.prototype.hasOwnProperty.call(ACCOUNT_STATUSES, newStatus)) {
+    return res.status(400).json({ success: false, message: "Invalid account status." });
+  }
+
+  const needsSuspendPerm =
+    newStatus === ACCOUNT_STATUSES.SUSPENDED || newStatus === ACCOUNT_STATUSES.REVOKED;
+  const requiredPerm = needsSuspendPerm ? "members.suspend" : "members.approve";
+  if (!userHasPermission(req.auth.user, requiredPerm)) {
+    return res.status(403).json({ success: false, message: "You do not have permission for this status action." });
+  }
+
+  const outcome = await authStore.mutate((db) => {
+    const user = db.users.find((u) => u.id === id || u.memberId === id);
+    if (!user) return { error: "Member not found.", status: 404 };
+    if (user.role === ROLES.SUPER_ADMIN) {
+      return { error: "Super Admin account status cannot be locked through this action.", status: 403 };
+    }
+    if (user.id === req.auth.user.id) {
+      return { error: "You cannot change your own account status.", status: 400 };
+    }
+
+    const prevStatus = user.status;
+    const prevVer = user.verificationStatus;
+    user.status = newStatus;
+    if (newStatus === ACCOUNT_STATUSES.APPROVED) {
+      user.verificationStatus = VERIFICATION_STATUSES.VERIFIED;
+    } else if (newStatus === ACCOUNT_STATUSES.REJECTED) {
+      user.verificationStatus = VERIFICATION_STATUSES.REJECTED;
+    }
+    if (internalNote) {
+      user.adminNotes = internalNote;
+    }
+    user.updatedAt = new Date().toISOString();
+
+    let revokedCount = 0;
+    if (
+      newStatus === ACCOUNT_STATUSES.REJECTED ||
+      newStatus === ACCOUNT_STATUSES.SUSPENDED ||
+      newStatus === ACCOUNT_STATUSES.REVOKED ||
+      newStatus === ACCOUNT_STATUSES.INACTIVE
+    ) {
+      revokedCount = authStore.revokeSessionsForUser(
+        db,
+        user.id,
+        `account_${newStatus.toLowerCase()}`,
+        req.auth.user.memberId
+      );
+      authStore.appendSecurityEvent(db, {
+        type: `account_${newStatus.toLowerCase()}`,
+        severity: newStatus === ACCOUNT_STATUSES.REVOKED ? "high" : "warning",
+        userId: user.id,
+        memberId: user.memberId,
+        message: `${user.memberId} set to ${newStatus} by ${req.auth.user.memberId}; ${revokedCount} session(s) terminated.`
+      });
+    }
+
+    authStore.appendVerificationRecord(db, {
+      user,
+      previousStatus: prevStatus,
+      newStatus,
+      previousVerification: prevVer,
+      newVerification: user.verificationStatus,
+      actor: req.auth.user,
+      reason,
+      internalNote
+    });
+    authStore.appendAuditLog(db, {
+      actor: req.auth.user,
+      action: `member.status.${newStatus.toLowerCase()}`,
+      targetType: "user",
+      targetId: user.id,
+      summary: `${user.memberId}: ${prevStatus} → ${newStatus}${revokedCount ? ` (${revokedCount} sessions ended)` : ""}`
+    });
+    authStore.appendNotification(db, {
+      recipientUserId: user.id,
+      type: `account_${newStatus.toLowerCase()}`,
+      title: `Account status: ${newStatus}`,
+      message:
+        newStatus === ACCOUNT_STATUSES.APPROVED
+          ? "Your Shalom Tabernacle membership has been verified and approved."
+          : statusDenialMessage(newStatus)
+    });
+
+    return { member: toAdminUser(user), revokedCount };
+  });
+
+  if (outcome.error) return res.status(outcome.status).json({ success: false, message: outcome.error });
+  return res.json({
+    success: true,
+    member: outcome.member,
+    revokedSessions: outcome.revokedCount,
+    message: `Account updated to ${outcome.member.status}.${outcome.revokedCount ? ` ${outcome.revokedCount} active session(s) ended immediately.` : ""}`
+  });
+});
+
+app.post("/api/admin/members/:id/permissions", requirePermission("super_admin"), async (req, res) => {
+  const id = sanitizeText(req.params.id, 80);
+  const nextRole = String(req.body?.role || "").toLowerCase();
+  const nextPermissions = sanitizePermissionsList(req.body?.permissions || []);
+
+  if (nextRole !== ROLES.CHURCH_ADMIN && nextRole !== ROLES.MEMBER) {
+    return res.status(400).json({ success: false, message: "Role must be church_admin or member." });
+  }
+
+  const outcome = await authStore.mutate((db) => {
+    const user = db.users.find((u) => u.id === id || u.memberId === id);
+    if (!user) return { error: "Member not found.", status: 404 };
+    if (user.role === ROLES.SUPER_ADMIN) {
+      return { error: "Super Admin privileges cannot be downgraded here.", status: 403 };
+    }
+    const prevRole = user.role;
+    user.role = nextRole;
+    user.permissions = nextRole === ROLES.CHURCH_ADMIN ? nextPermissions : [];
+    user.updatedAt = new Date().toISOString();
+
+    authStore.appendSecurityEvent(db, {
+      type: "admin_role_change",
+      severity: "warning",
+      userId: user.id,
+      memberId: user.memberId,
+      message: `${user.memberId} role changed from ${prevRole} to ${nextRole} by ${req.auth.user.memberId}.`
+    });
+    authStore.appendAuditLog(db, {
+      actor: req.auth.user,
+      action: "member.permissions",
+      targetType: "user",
+      targetId: user.id,
+      summary: `${user.memberId}: ${prevRole} → ${nextRole} (${user.permissions.join(", ") || "no admin perms"})`
+    });
+    return { member: toAdminUser(user) };
+  });
+
+  if (outcome.error) return res.status(outcome.status).json({ success: false, message: outcome.error });
+  return res.json({ success: true, member: outcome.member, message: "Role and permissions updated." });
+});
+
+app.post("/api/admin/members/:id/issue-setup", requirePermission("members.create"), async (req, res) => {
+  const id = sanitizeText(req.params.id, 80);
+  const outcome = await authStore.mutate((db) => {
+    const user = db.users.find((u) => u.id === id || u.memberId === id);
+    if (!user) return { error: "Member not found.", status: 404 };
+    if (user.role === ROLES.SUPER_ADMIN && req.auth.user.role !== ROLES.SUPER_ADMIN) {
+      return { error: "Forbidden.", status: 403 };
+    }
+    const nowIso = new Date().toISOString();
+    for (const t of db.setup_tokens) {
+      if (t.userId === user.id && !t.usedAt) t.usedAt = nowIso;
+    }
+    const setupCode = generateReadableCode();
+    const expiresAt = Date.now() + SETUP_TOKEN_TTL_MS;
+    db.setup_tokens.unshift({
+      id: `stp_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
+      userId: user.id,
+      tokenHash: hashOpaqueToken(setupCode),
+      expiresAt,
+      usedAt: null,
+      createdBy: req.auth.user.memberId,
+      createdAt: nowIso
+    });
+    user.mustSetPassword = true;
+    user.updatedAt = nowIso;
+    authStore.revokeSessionsForUser(db, user.id, "setup_reissued", req.auth.user.memberId);
+    authStore.appendAuditLog(db, {
+      actor: req.auth.user,
+      action: "member.issue_setup",
+      targetType: "user",
+      targetId: user.id,
+      summary: `Issued new first-time setup code for ${user.memberId}`
+    });
+    return { memberId: user.memberId, setupCode, expiresAt: new Date(expiresAt).toISOString() };
+  });
+
+  if (outcome.error) return res.status(outcome.status).json({ success: false, message: outcome.error });
+  return res.json({
+    success: true,
+    ...outcome,
+    message: "Single-use setup code issued (shown only once)."
+  });
+});
+
+app.post("/api/admin/members/:id/reset-password", requirePermission("members.reset_password"), async (req, res) => {
+  const id = sanitizeText(req.params.id, 80);
+  const outcome = await authStore.mutate((db) => {
+    const user = db.users.find((u) => u.id === id || u.memberId === id);
+    if (!user) return { error: "Member not found.", status: 404 };
+    if (user.role === ROLES.SUPER_ADMIN && req.auth.user.role !== ROLES.SUPER_ADMIN) {
+      return { error: "Church Admin cannot reset Super Admin passwords.", status: 403 };
+    }
+    if (authStore.isEnvPasswordActiveForUser(user)) {
+      return { error: "Managed via ADMIN_PASSWORD environment secret.", status: 403 };
+    }
+
+    const nowIso = new Date().toISOString();
+    for (const t of db.password_reset_tokens) {
+      if (t.userId === user.id && !t.usedAt) t.usedAt = nowIso;
+    }
+
+    const resetCode = generateReadableCode();
+    const expiresAt = Date.now() + RESET_TOKEN_TTL_MS;
+    db.password_reset_tokens.unshift({
+      id: `rst_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
+      userId: user.id,
+      tokenHash: hashOpaqueToken(resetCode),
+      expiresAt,
+      usedAt: null,
+      createdBy: req.auth.user.memberId,
+      createdAt: nowIso
+    });
+
+    const revokedCount = authStore.revokeSessionsForUser(
+      db,
+      user.id,
+      "admin_password_reset",
+      req.auth.user.memberId
+    );
+    authStore.appendSecurityEvent(db, {
+      type: "password_reset_initiated",
+      severity: "warning",
+      userId: user.id,
+      memberId: user.memberId,
+      message: `Password reset code issued for ${user.memberId} by ${req.auth.user.memberId}; ${revokedCount} session(s) ended.`
+    });
+    authStore.appendAuditLog(db, {
+      actor: req.auth.user,
+      action: "member.reset_password",
+      targetType: "user",
+      targetId: user.id,
+      summary: `Issued single-use reset code for ${user.memberId}`
+    });
+    authStore.appendNotification(db, {
+      recipientUserId: user.id,
+      type: "password_reset_initiated",
+      title: "Password reset initiated",
+      message: "An administrator initiated a password reset for your account. Use the single-use code provided privately."
+    });
+
+    return {
+      memberId: user.memberId,
+      resetCode,
+      expiresAt: new Date(expiresAt).toISOString(),
+      revokedSessions: revokedCount
+    };
+  });
+
+  if (outcome.error) return res.status(outcome.status).json({ success: false, message: outcome.error });
+  return res.json({
+    success: true,
+    ...outcome,
+    message: "Single-use password reset code generated (expires in 1 hour, shown only once)."
+  });
+});
+
+app.get("/api/admin/logins", requirePermission("monitoring.view_logins"), async (req, res) => {
+  const db = await authStore.readDb();
+  const q = sanitizeText(String(req.query.q || ""), 100).toLowerCase();
+  const outcomeFilter = sanitizeText(String(req.query.outcome || ""), 16).toLowerCase();
+  const roleFilter = sanitizeText(String(req.query.role || ""), 32).toLowerCase();
+  const deviceFilter = sanitizeText(String(req.query.deviceType || ""), 32).toLowerCase();
+  const dateFrom = sanitizeText(String(req.query.dateFrom || ""), 20);
+  const dateTo = sanitizeText(String(req.query.dateTo || ""), 20);
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 25));
+
+  let rows = db.login_history;
+  if (q) {
+    rows = rows.filter(
+      (r) =>
+        String(r.memberName || "").toLowerCase().includes(q) ||
+        String(r.memberId || "").toLowerCase().includes(q) ||
+        String(r.attemptedIdentifierMasked || "").toLowerCase().includes(q)
+    );
+  }
+  if (outcomeFilter === "success" || outcomeFilter === "failed") {
+    rows = rows.filter((r) => r.outcome === outcomeFilter);
+  }
+  if (roleFilter) {
+    rows = rows.filter((r) => String(r.role || "").toLowerCase() === roleFilter);
+  }
+  if (deviceFilter) {
+    rows = rows.filter((r) => String(r.deviceType || "").toLowerCase() === deviceFilter);
+  }
+  if (dateFrom) {
+    rows = rows.filter((r) => String(r.createdAt || "").slice(0, 10) >= dateFrom);
+  }
+  if (dateTo) {
+    rows = rows.filter((r) => String(r.createdAt || "").slice(0, 10) <= dateTo);
+  }
+
+  const total = rows.length;
+  const start = (page - 1) * pageSize;
+  return res.json({
+    success: true,
+    logins: rows.slice(start, start + pageSize),
+    total,
+    page,
+    pageSize
+  });
+});
+
+app.get("/api/admin/security-events", requirePermission("monitoring.view_logins"), async (_req, res) => {
+  const db = await authStore.readDb();
+  return res.json({
+    success: true,
+    events: db.security_events.slice(0, 100)
+  });
+});
+
+app.post("/api/admin/security-events/:id/ack", requirePermission("monitoring.view_logins"), async (req, res) => {
+  const id = sanitizeText(req.params.id, 80);
+  const found = await authStore.mutate((db) => {
+    const evt = db.security_events.find((e) => e.id === id);
+    if (!evt) return false;
+    evt.acknowledgedBy = req.auth.user.memberId;
+    evt.acknowledgedAt = new Date().toISOString();
+    return true;
+  });
+  if (!found) return res.status(404).json({ success: false, message: "Event not found." });
+  return res.json({ success: true });
+});
+
+app.get("/api/admin/notifications", requireAdminAuth, async (_req, res) => {
+  const db = await authStore.readDb();
+  return res.json({
+    success: true,
+    notifications: db.notifications.filter((n) => n.recipientRole === "admin").slice(0, 60)
+  });
+});
+
+app.post("/api/admin/notifications/read", requireAdminAuth, async (_req, res) => {
+  const nowIso = new Date().toISOString();
+  await authStore.mutate((db) => {
+    for (const n of db.notifications) {
+      if (n.recipientRole === "admin" && !n.readAt) n.readAt = nowIso;
+    }
+  });
+  return res.json({ success: true });
+});
+
+app.get("/api/admin/sessions", requirePermission("sessions.manage"), async (_req, res) => {
+  const db = await authStore.readDb();
+  const now = Date.now();
+  const userMap = new Map(db.users.map((u) => [u.id, u]));
+  const sessions = db.user_sessions
+    .filter((s) => !s.revokedAt && s.expiresAt > now)
+    .map((s) => {
+      const u = userMap.get(s.userId);
+      return {
+        sessionId: s.sessionId,
+        userId: s.userId,
+        memberId: s.memberId,
+        memberName: u?.fullName || "Unknown",
+        role: u?.role || s.role,
+        accountStatus: u?.status || "UNKNOWN",
+        deviceLabel: s.deviceLabel,
+        deviceType: s.deviceType,
+        os: s.os,
+        appVersion: s.appVersion,
+        ip: s.ip,
+        approxLocation: s.approxLocation,
+        createdAt: s.createdAt,
+        lastActivityAt: s.lastActivityAt,
+        current: s.sessionId === _req.auth.session.sessionId
+      };
+    });
+  return res.json({ success: true, sessions });
+});
+
+app.post("/api/admin/sessions/:sessionId/terminate", requirePermission("sessions.manage"), async (req, res) => {
+  const sessionId = sanitizeText(req.params.sessionId, 80);
+  const ok = await authStore.mutate((db) => {
+    const target = db.user_sessions.find((s) => s.sessionId === sessionId && !s.revokedAt);
+    if (!target) return false;
+    target.revokedAt = new Date().toISOString();
+    target.revokedReason = "admin_terminated";
+    target.revokedBy = req.auth.user.memberId;
+    authStore.appendSecurityEvent(db, {
+      type: "session_terminated",
+      severity: "info",
+      userId: target.userId,
+      memberId: target.memberId,
+      message: `Session on ${target.deviceLabel} for ${target.memberId} was terminated by ${req.auth.user.memberId}.`
+    });
+    authStore.appendAuditLog(db, {
+      actor: req.auth.user,
+      action: "session.terminate",
+      targetType: "session",
+      targetId: sessionId,
+      summary: `Terminated active session for ${target.memberId}`
+    });
+    return true;
+  });
+  if (!ok) return res.status(404).json({ success: false, message: "Active session not found." });
+  return res.json({ success: true, message: "Session terminated immediately." });
+});
+
+app.post("/api/admin/members/:id/terminate-sessions", requirePermission("sessions.manage"), async (req, res) => {
+  const id = sanitizeText(req.params.id, 80);
+  const outcome = await authStore.mutate((db) => {
+    const user = db.users.find((u) => u.id === id || u.memberId === id);
+    if (!user) return { error: "Member not found.", status: 404 };
+    if (user.role === ROLES.SUPER_ADMIN && req.auth.user.role !== ROLES.SUPER_ADMIN) {
+      return { error: "Church Admin cannot terminate Super Admin sessions.", status: 403 };
+    }
+    const count = authStore.revokeSessionsForUser(db, user.id, "admin_terminated_all", req.auth.user.memberId);
+    authStore.appendAuditLog(db, {
+      actor: req.auth.user,
+      action: "session.terminate_all",
+      targetType: "user",
+      targetId: user.id,
+      summary: `Terminated ${count} session(s) for ${user.memberId}`
+    });
+    return { count, memberId: user.memberId };
+  });
+  if (outcome.error) return res.status(outcome.status).json({ success: false, message: outcome.error });
+  return res.json({
+    success: true,
+    revokedSessions: outcome.count,
+    message: `Ended ${outcome.count} active session(s) for ${outcome.memberId}.`
+  });
+});
+
+app.get("/api/admin/audit-logs", requirePermission("super_admin"), async (_req, res) => {
+  const db = await authStore.readDb();
+  return res.json({ success: true, auditLogs: db.audit_logs.slice(0, 200) });
+});
+
+app.get("/api/admin/sheet-sync", requirePermission("videos.manage"), (_req, res) => {
   const cfg = getSheetsSyncConfig();
   res.json({
     success: true,
@@ -1155,7 +3071,7 @@ app.get("/api/admin/sheet-sync", requireAdminAuth, (_req, res) => {
   });
 });
 
-app.get("/api/admin/library", requireAdminAuth, async (req, res) => {
+app.get("/api/admin/library", requirePermission("videos.manage"), async (req, res) => {
   try {
     const forceRefresh = req.query.refresh === "1";
     const library = await getMergedLibrary({ includeHidden: true, forceRefresh });
@@ -1168,7 +3084,7 @@ app.get("/api/admin/library", requireAdminAuth, async (req, res) => {
   }
 });
 
-app.post("/api/admin/videos", requireAdminAuth, async (req, res) => {
+app.post("/api/admin/videos", requirePermission("videos.manage"), async (req, res) => {
   const checked = validateVideoPayload(req.body);
   if (checked.error) {
     return res.status(400).json({ success: false, message: checked.error });
@@ -1191,7 +3107,7 @@ app.post("/api/admin/videos", requireAdminAuth, async (req, res) => {
   res.status(201).json({ success: true, video: entry, sheetSync });
 });
 
-app.put("/api/admin/videos/:id", requireAdminAuth, async (req, res) => {
+app.put("/api/admin/videos/:id", requirePermission("videos.manage"), async (req, res) => {
   const id = req.params.id;
   if (!isSafeRecordId(id)) {
     return res.status(400).json({ success: false, message: "Invalid video ID." });
@@ -1241,7 +3157,7 @@ app.put("/api/admin/videos/:id", requireAdminAuth, async (req, res) => {
   res.json({ success: true, video: entry, sheetSync });
 });
 
-app.delete("/api/admin/videos/:id", requireAdminAuth, async (req, res) => {
+app.delete("/api/admin/videos/:id", requirePermission("videos.manage"), async (req, res) => {
   const id = req.params.id;
   if (!isSafeRecordId(id)) {
     return res.status(400).json({ success: false, message: "Invalid video ID." });
@@ -1279,6 +3195,7 @@ app.delete("/api/admin/videos/:id", requireAdminAuth, async (req, res) => {
 
 const PRIVATE_PATHS = new Set([
   "/server.js",
+  "/auth-store.js",
   "/package.json",
   "/bun.lock",
   "/metadata.json",
@@ -1310,7 +3227,15 @@ app.use((_req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
 });
 
-app.listen(PORT, HOST, () => {
-  console.log(`Shalom Tabernacle server listening on http://${HOST}:${PORT}`);
-  getMergedLibrary({ includeHidden: false }).catch(() => {});
-});
+authStore
+  .init()
+  .then(() => {
+    app.listen(PORT, HOST, () => {
+      console.log(`Shalom Tabernacle server listening on http://${HOST}:${PORT}`);
+      getMergedLibrary({ includeHidden: false }).catch(() => {});
+    });
+  })
+  .catch((err) => {
+    console.error("Failed to initialize auth store:", err);
+    process.exit(1);
+  });

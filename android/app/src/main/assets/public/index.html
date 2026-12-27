@@ -4522,10 +4522,593 @@ footer strong {
     font-size: 12px;
   }
 }
+
+/* ==========================================
+   PRIVATE CHURCH AUTH, ACCOUNT & SECURITY UI
+   ========================================== */
+body.auth-locked {
+  overflow: hidden;
+}
+
+.auth-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  background: radial-gradient(circle at top center, rgba(168, 22, 42, 0.24), transparent 55%), var(--bg, #0E0608);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(18px + var(--sat, env(safe-area-inset-top, 0px))) max(16px, var(--sar, env(safe-area-inset-right, 0px))) calc(24px + var(--sab, env(safe-area-inset-bottom, 0px))) max(16px, var(--sal, env(safe-area-inset-left, 0px)));
+  overflow-y: auto;
+}
+
+.auth-gate[hidden] {
+  display: none !important;
+}
+
+.auth-gate-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--surface, #1A0B0F);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: 16px;
+  padding: 28px 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  margin: auto;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.auth-brand img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.auth-brand-title {
+  font-family: var(--heading);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--white, #fff);
+  line-height: 1.1;
+}
+
+.auth-brand-sub {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--gold, #E6B35A);
+  margin-top: 3px;
+}
+
+.auth-gate-card h2 {
+  margin: 0 0 8px;
+  font-family: var(--heading);
+  font-size: 22px;
+  color: var(--white, #fff);
+}
+
+.auth-desc {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-soft, rgba(255, 255, 255, 0.78));
+  margin: 0 0 18px;
+}
+
+.auth-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 0 16px;
+  font-size: 13px;
+  color: var(--text-soft, rgba(255, 255, 255, 0.8));
+}
+
+.auth-check-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.auth-check-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--gold, #E6B35A);
+}
+
+.auth-link-btn {
+  background: transparent;
+  border: 0;
+  color: var(--gold-light, #F3CC82);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+}
+
+.auth-msg {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  margin-bottom: 14px;
+}
+
+.auth-msg-ok {
+  background: rgba(24, 148, 86, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+}
+
+.auth-muted {
+  color: var(--muted, rgba(255, 255, 255, 0.62));
+  font-size: 13px;
+  margin: 6px 0;
+}
+
+.header-member-chip {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--gold-light, #F3CC82);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  border-radius: 999px;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+
+.st-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  vertical-align: middle;
+}
+
+.st-badge-ok {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.4);
+  color: #6ee7b7;
+}
+
+.st-badge-warn {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+.st-badge-bad {
+  background: rgba(220, 38, 38, 0.2);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+.st-badge-muted {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--border, rgba(255, 255, 255, 0.14));
+  color: var(--text-soft, rgba(255, 255, 255, 0.8));
+}
+
+.st-badge-gold {
+  background: rgba(230, 179, 90, 0.16);
+  border-color: rgba(230, 179, 90, 0.45);
+  color: var(--gold-light, #F3CC82);
+}
+
+.auth-admin-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.auth-admin-nav .outline-button.active {
+  background: var(--btn-grad, linear-gradient(135deg, #c21833, #8f0f24));
+  color: #fff;
+  border-color: transparent;
+}
+
+.auth-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-item-row,
+.auth-member-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-alt, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+}
+
+.auth-item-row.is-unread {
+  border-color: var(--gold, #E6B35A);
+}
+
+.auth-item-meta,
+.auth-member-info {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.auth-item-title,
+.auth-member-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--white, #fff);
+  line-height: 1.4;
+}
+
+.auth-item-sub {
+  font-size: 12px;
+  color: var(--text-soft, rgba(255, 255, 255, 0.72));
+  margin-top: 3px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.auth-item-time {
+  font-size: 11px;
+  color: var(--muted, rgba(255, 255, 255, 0.55));
+  margin-top: 4px;
+}
+
+.auth-member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-btn-ok {
+  border-color: rgba(52, 211, 153, 0.45) !important;
+  color: #6ee7b7 !important;
+}
+
+.admin-btn-danger {
+  border-color: rgba(248, 113, 113, 0.45) !important;
+  color: #fca5a5 !important;
+}
+
+.auth-sub-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+}
+
+.auth-sub-section h4 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: var(--gold-light, #F3CC82);
+}
+
+.auth-perm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.auth-perm-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-soft, rgba(255, 255, 255, 0.86));
+  background: var(--surface-alt, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.auth-perm-item input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--gold, #E6B35A);
+}
+
+.auth-secret-box {
+  background: var(--surface-alt, rgba(0, 0, 0, 0.35));
+  border: 1px dashed var(--gold, #E6B35A);
+  border-radius: 12px;
+  padding: 14px;
+  margin: 14px 0;
+  text-align: center;
+}
+
+.auth-secret-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--gold-light, #F3CC82);
+  margin-top: 6px;
+  user-select: all;
+}
+
+.auth-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.auth-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.auth-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.auth-detail-modal-card {
+  max-width: 720px;
+  width: 100%;
+  max-height: 88dvh;
+  overflow-y: auto;
+}
+
+.auth-account-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.auth-account-stat {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-alt, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+}
+
+.auth-account-stat-label {
+  font-size: 11px;
+  color: var(--muted, rgba(255, 255, 255, 0.6));
+  margin-bottom: 4px;
+}
+
+.auth-account-stat-value {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--white, #fff);
+}
+
+@media (max-width: 680px) {
+  .auth-gate-card {
+    padding: 22px 18px;
+  }
+  .header-member-chip {
+    display: none !important;
+  }
+}
 </style>
 </head>
 
 <body>
+
+<!-- UNIFIED PRIVATE CHURCH AUTHENTICATION GATE -->
+<div class="auth-gate" id="authGate" role="dialog" aria-modal="true" aria-label="Shalom Tabernacle Sign In">
+  <div class="auth-gate-card">
+    <div class="auth-brand">
+      <img src="./logo.png" alt="Shalom Tabernacle Logo" width="44" height="44" onerror="this.style.display='none'">
+      <div>
+        <div class="auth-brand-title">SHALOM TABERNACLE</div>
+        <div class="auth-brand-sub">PRIVATE MEMBER ACCESS</div>
+      </div>
+    </div>
+
+    <!-- LOADING -->
+    <div id="authScreenLoading">
+      <h2>Verifying Access...</h2>
+      <p class="auth-desc">Checking your Shalom Tabernacle session.</p>
+    </div>
+
+    <!-- ONE-TIME SUPER ADMIN SETUP -->
+    <div id="authScreenSetup" hidden>
+      <h2>Initial Super Admin Setup</h2>
+      <p class="auth-desc">No Super Admin account exists yet. Create the primary Pastor / Super Admin account to lock and manage Shalom Tabernacle.</p>
+      <div class="admin-error-box" id="authSetupError" hidden></div>
+      <form id="authSetupForm">
+        <div class="admin-field">
+          <label for="authSetupName">Full Name *</label>
+          <input type="text" id="authSetupName" class="admin-input" required maxlength="120" placeholder="Pas. Joel. P">
+        </div>
+        <div class="admin-field">
+          <label for="authSetupMobile">Registered Mobile Number (optional)</label>
+          <input type="tel" id="authSetupMobile" class="admin-input" maxlength="20" placeholder="+91 98765 43210">
+        </div>
+        <div class="admin-field">
+          <label for="authSetupEmail">Email Address (optional)</label>
+          <input type="email" id="authSetupEmail" class="admin-input" maxlength="160" placeholder="pastor@example.org">
+        </div>
+        <div class="admin-field">
+          <label for="authSetupPassword">Password (minimum 8 characters) *</label>
+          <div class="admin-password-wrap">
+            <input type="password" id="authSetupPassword" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
+            <button type="button" class="admin-toggle-pw" data-pw-toggle="authSetupPassword">Show</button>
+          </div>
+        </div>
+        <div class="admin-field">
+          <label for="authSetupConfirm">Confirm Password *</label>
+          <div class="admin-password-wrap">
+            <input type="password" id="authSetupConfirm" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
+            <button type="button" class="admin-toggle-pw" data-pw-toggle="authSetupConfirm">Show</button>
+          </div>
+        </div>
+        <button type="submit" class="gold-button" id="authSetupSubmitBtn" style="width:100%;justify-content:center;">Create Super Admin Account</button>
+      </form>
+    </div>
+
+    <!-- UNIFIED LOGIN -->
+    <div id="authScreenLogin" hidden>
+      <h2>Sign In</h2>
+      <p class="auth-desc">Authorized church members and administrators only. Public registration is disabled.</p>
+      <div class="admin-error-box" id="authLoginError" hidden></div>
+      <form id="authLoginForm">
+        <div class="admin-field">
+          <label for="authLoginIdentifier">Member ID or Mobile Number</label>
+          <input type="text" id="authLoginIdentifier" class="admin-input" required maxlength="120" autocomplete="username" placeholder="ST-2026-0001 or mobile number">
+        </div>
+        <div class="admin-field">
+          <label for="authLoginPassword">Password</label>
+          <div class="admin-password-wrap">
+            <input type="password" id="authLoginPassword" class="admin-input" required maxlength="256" autocomplete="current-password">
+            <button type="button" class="admin-toggle-pw" data-pw-toggle="authLoginPassword">Show</button>
+          </div>
+        </div>
+        <div class="auth-check-row">
+          <label><input type="checkbox" id="authRememberMe"> Remember me on this device</label>
+          <button type="button" class="auth-link-btn" data-auth-nav="forgot">Forgot password?</button>
+        </div>
+        <button type="submit" class="gold-button" id="authLoginSubmitBtn" style="width:100%;justify-content:center;">Sign In</button>
+      </form>
+      <div class="auth-link-row">
+        <button type="button" class="auth-link-btn" data-auth-nav="firstSetup">First-time password setup</button>
+        <button type="button" class="auth-link-btn" data-auth-nav="reset">Have a reset code?</button>
+      </div>
+    </div>
+
+    <!-- FIRST-TIME PASSWORD SETUP -->
+    <div id="authScreenFirstSetup" hidden>
+      <h2>First-Time Password Setup</h2>
+      <p class="auth-desc">Enter the Member ID and one-time setup code given to you by the Pastor or Church Admin.</p>
+      <div class="admin-error-box" id="authFirstSetupError" hidden></div>
+      <form id="authFirstSetupForm">
+        <div class="admin-field">
+          <label for="authFirstSetupMemberId">Member ID</label>
+          <input type="text" id="authFirstSetupMemberId" class="admin-input" required maxlength="60" placeholder="ST-2026-0002">
+        </div>
+        <div class="admin-field">
+          <label for="authFirstSetupCode">One-Time Setup Code</label>
+          <input type="text" id="authFirstSetupCode" class="admin-input" required maxlength="60" autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX">
+        </div>
+        <div class="admin-field">
+          <label for="authFirstSetupPassword">New Password (min 8 chars)</label>
+          <div class="admin-password-wrap">
+            <input type="password" id="authFirstSetupPassword" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
+            <button type="button" class="admin-toggle-pw" data-pw-toggle="authFirstSetupPassword">Show</button>
+          </div>
+        </div>
+        <div class="admin-field">
+          <label for="authFirstSetupConfirm">Confirm New Password</label>
+          <div class="admin-password-wrap">
+            <input type="password" id="authFirstSetupConfirm" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
+            <button type="button" class="admin-toggle-pw" data-pw-toggle="authFirstSetupConfirm">Show</button>
+          </div>
+        </div>
+        <button type="submit" class="gold-button" id="authFirstSetupSubmitBtn" style="width:100%;justify-content:center;">Save Password</button>
+      </form>
+      <div class="auth-link-row">
+        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Sign In</button>
+      </div>
+    </div>
+
+    <!-- FORGOT PASSWORD (ADMIN-ASSISTED) -->
+    <div id="authScreenForgot" hidden>
+      <h2>Password Recovery</h2>
+      <p class="auth-desc">Request an admin-assisted password reset. SMS OTP is not yet configured; the Pastor or Church Admin will provide a single-use reset code privately.</p>
+      <div class="admin-error-box" id="authForgotMsg" hidden></div>
+      <form id="authForgotForm">
+        <div class="admin-field">
+          <label for="authForgotIdentifier">Member ID or Mobile Number</label>
+          <input type="text" id="authForgotIdentifier" class="admin-input" required maxlength="120" placeholder="ST-2026-0002 or mobile number">
+        </div>
+        <button type="submit" class="gold-button" id="authForgotSubmitBtn" style="width:100%;justify-content:center;">Request Reset Assistance</button>
+      </form>
+      <div class="auth-link-row">
+        <button type="button" class="auth-link-btn" data-auth-nav="reset">Enter reset code</button>
+        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Sign In</button>
+      </div>
+    </div>
+
+    <!-- COMPLETE RESET WITH CODE -->
+    <div id="authScreenReset" hidden>
+      <h2>Reset Password</h2>
+      <p class="auth-desc">Enter the single-use reset code issued by the Pastor or Church Admin to choose a new password.</p>
+      <div class="admin-error-box" id="authResetError" hidden></div>
+      <form id="authResetForm">
+        <div class="admin-field">
+          <label for="authResetMemberId">Member ID</label>
+          <input type="text" id="authResetMemberId" class="admin-input" required maxlength="60" placeholder="ST-2026-0002">
+        </div>
+        <div class="admin-field">
+          <label for="authResetCode">Reset Code</label>
+          <input type="text" id="authResetCode" class="admin-input" required maxlength="60" autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX">
+        </div>
+        <div class="admin-field">
+          <label for="authResetPassword">New Password (min 8 chars)</label>
+          <div class="admin-password-wrap">
+            <input type="password" id="authResetPassword" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
+            <button type="button" class="admin-toggle-pw" data-pw-toggle="authResetPassword">Show</button>
+          </div>
+        </div>
+        <div class="admin-field">
+          <label for="authResetConfirm">Confirm New Password</label>
+          <div class="admin-password-wrap">
+            <input type="password" id="authResetConfirm" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
+            <button type="button" class="admin-toggle-pw" data-pw-toggle="authResetConfirm">Show</button>
+          </div>
+        </div>
+        <button type="submit" class="gold-button" id="authResetSubmitBtn" style="width:100%;justify-content:center;">Update Password</button>
+      </form>
+      <div class="auth-link-row">
+        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Sign In</button>
+      </div>
+    </div>
+
+    <!-- ACCESS DENIED / PENDING / SUSPENDED -->
+    <div id="authScreenDenied" hidden>
+      <div style="margin-bottom:10px;"><span class="st-badge st-badge-warn" id="authDeniedBadge">PENDING</span></div>
+      <h2 id="authDeniedTitle">Access Restricted</h2>
+      <p class="auth-desc" id="authDeniedDesc">Your account does not currently have active access. Please contact the Shalom Tabernacle Pastor or Church Admin.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button type="button" class="gold-button" data-auth-nav="login" style="flex:1;justify-content:center;">Back to Sign In</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- INTRO VIDEO OVERLAY -->
 <div class="intro-overlay" id="introOverlay" hidden role="dialog" aria-modal="true" aria-label="Intro Video" data-i18n-aria="introOverlayAria">
@@ -4574,6 +5157,12 @@ footer strong {
         <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
       </svg>
       <span id="themeToggleLabel">Light Mode</span>
+    </button>
+
+    <span class="header-member-chip" id="headerMemberChip" hidden></span>
+
+    <button type="button" class="settings-header-btn" id="headerAdminBtn" data-view="admin" hidden aria-label="Admin Dashboard" title="Admin Dashboard">
+      <span>Admin</span>
     </button>
 
     <button type="button" class="settings-header-btn" id="settingsHeaderBtn" data-view="settings" aria-label="App Settings" title="Settings">
@@ -5120,6 +5709,111 @@ footer strong {
         </div>
       </div>
 
+      <!-- MY ACCOUNT & SECURITY -->
+      <div class="settings-card" id="settingsAccountCard">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+          <h2 class="settings-card-title" style="margin:0;">My Account &amp; Security</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="outline-button" id="myAccountOpenAdminBtn" data-view="admin" hidden>Admin Dashboard</button>
+            <button type="button" class="outline-button" id="myAccountSignOutBtn">Sign Out</button>
+          </div>
+        </div>
+        <p class="settings-card-desc">View your church membership status, manage your profile, alerts, and active devices.</p>
+
+        <div class="auth-account-summary">
+          <div class="auth-account-stat">
+            <div class="auth-account-stat-label">Member ID</div>
+            <div class="auth-account-stat-value" id="myAccountMemberId">—</div>
+          </div>
+          <div class="auth-account-stat">
+            <div class="auth-account-stat-label">Name</div>
+            <div class="auth-account-stat-value" id="myAccountName">—</div>
+          </div>
+          <div class="auth-account-stat">
+            <div class="auth-account-stat-label">Role</div>
+            <div class="auth-account-stat-value" id="myAccountRole">—</div>
+          </div>
+          <div class="auth-account-stat">
+            <div class="auth-account-stat-label">Status</div>
+            <div class="auth-account-stat-value"><span class="st-badge st-badge-ok" id="myAccountStatus">APPROVED</span></div>
+          </div>
+          <div class="auth-account-stat">
+            <div class="auth-account-stat-label">Last Login</div>
+            <div class="auth-account-stat-value" id="myAccountLastLogin">—</div>
+          </div>
+        </div>
+
+        <div class="auth-sub-section">
+          <h4>Profile Details</h4>
+          <div class="admin-error-box" id="myProfileMsg" hidden></div>
+          <form id="myProfileForm" class="admin-form-grid">
+            <div class="admin-field">
+              <label for="myProfileFullName">Full Name</label>
+              <input type="text" id="myProfileFullName" class="admin-input" maxlength="120" required>
+            </div>
+            <div class="admin-field">
+              <label for="myProfileEmail">Email (optional)</label>
+              <input type="email" id="myProfileEmail" class="admin-input" maxlength="160">
+            </div>
+            <div class="admin-field">
+              <label for="myProfileFamily">Family Info (optional)</label>
+              <input type="text" id="myProfileFamily" class="admin-input" maxlength="300">
+            </div>
+            <div class="admin-field">
+              <label for="myProfilePhoto">Profile Photo URL (https://, optional)</label>
+              <input type="url" id="myProfilePhoto" class="admin-input" maxlength="500" placeholder="https://...">
+            </div>
+            <div class="admin-form-full">
+              <button type="submit" class="gold-button">Save Profile</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="auth-sub-section" id="myAccountChangePwWrap">
+          <h4>Change Password</h4>
+          <div class="admin-error-box" id="myChangePwMsg" hidden></div>
+          <form id="myChangePasswordForm" class="admin-form-grid">
+            <div class="admin-field admin-form-full">
+              <label for="myCurrentPassword">Current Password</label>
+              <div class="admin-password-wrap">
+                <input type="password" id="myCurrentPassword" class="admin-input" required autocomplete="current-password">
+                <button type="button" class="admin-toggle-pw" data-pw-toggle="myCurrentPassword">Show</button>
+              </div>
+            </div>
+            <div class="admin-field">
+              <label for="myNewPassword">New Password (min 8 chars)</label>
+              <div class="admin-password-wrap">
+                <input type="password" id="myNewPassword" class="admin-input" minlength="8" required autocomplete="new-password">
+                <button type="button" class="admin-toggle-pw" data-pw-toggle="myNewPassword">Show</button>
+              </div>
+            </div>
+            <div class="admin-field">
+              <label for="myConfirmNewPassword">Confirm New Password</label>
+              <div class="admin-password-wrap">
+                <input type="password" id="myConfirmNewPassword" class="admin-input" minlength="8" required autocomplete="new-password">
+                <button type="button" class="admin-toggle-pw" data-pw-toggle="myConfirmNewPassword">Show</button>
+              </div>
+            </div>
+            <div class="admin-form-full">
+              <button type="submit" class="outline-button">Update Password</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="auth-sub-section">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <h4 style="margin:0;">Account Alerts <span class="st-badge st-badge-warn" id="myAccountUnreadBadge" hidden>0</span></h4>
+            <button type="button" class="admin-btn-sm" id="myAccountMarkReadBtn">Mark All Read</button>
+          </div>
+          <div class="auth-stack" id="myAccountNotificationsList"></div>
+        </div>
+
+        <div class="auth-sub-section">
+          <h4>My Active Devices</h4>
+          <div class="auth-stack" id="myAccountSessionsList"></div>
+        </div>
+      </div>
+
       <!-- APP UPDATES -->
       <div class="settings-card" id="settingsUpdatesCard">
         <h2 class="settings-card-title">App Updates</h2>
@@ -5235,6 +5929,173 @@ footer strong {
         </div>
       </div>
 
+      <div class="auth-admin-nav" role="tablist" aria-label="Admin sections">
+        <button type="button" class="outline-button active" id="adminNavLibraryBtn">Library &amp; Live</button>
+        <button type="button" class="outline-button" id="adminNavMembersBtn">Members &amp; Verification</button>
+        <button type="button" class="outline-button" id="adminNavMonitoringBtn">Login &amp; Security</button>
+        <button type="button" class="outline-button" id="adminNavSessionsBtn">Active Sessions</button>
+        <button type="button" class="outline-button" id="adminNavAuditBtn" hidden>Audit Logs</button>
+      </div>
+
+      <!-- ADDITIVE: MEMBERS & VERIFICATION SECTION -->
+      <div id="adminMembersSection" hidden>
+        <div class="admin-editor-panel" id="adminCreateMemberWrap">
+          <div class="admin-editor-header">
+            <h3>+ Create Member Account</h3>
+          </div>
+          <div class="admin-error-box" id="adminCreateMemberMsg" hidden></div>
+          <form id="adminCreateMemberForm" class="admin-form-grid">
+            <div class="admin-field">
+              <label for="adminNewMemberName">Full Name *</label>
+              <input type="text" id="adminNewMemberName" class="admin-input" required maxlength="120" placeholder="Member full name">
+            </div>
+            <div class="admin-field">
+              <label for="adminNewMemberMobile">Registered Mobile Number *</label>
+              <input type="tel" id="adminNewMemberMobile" class="admin-input" required maxlength="20" placeholder="+91 98765 43210">
+            </div>
+            <div class="admin-field">
+              <label for="adminNewMemberEmail">Email (optional)</label>
+              <input type="email" id="adminNewMemberEmail" class="admin-input" maxlength="160">
+            </div>
+            <div class="admin-field">
+              <label for="adminNewMemberFamily">Family Info (optional)</label>
+              <input type="text" id="adminNewMemberFamily" class="admin-input" maxlength="300">
+            </div>
+            <div class="admin-field" id="adminNewMemberRoleWrap" hidden>
+              <label for="adminNewMemberRole">Role (Super Admin Only)</label>
+              <select id="adminNewMemberRole" class="admin-select">
+                <option value="member">Member</option>
+                <option value="church_admin">Church Admin</option>
+              </select>
+            </div>
+            <div class="admin-field">
+              <label for="adminNewMemberStatus">Initial Status</label>
+              <select id="adminNewMemberStatus" class="admin-select">
+                <option value="PENDING">Pending Verification</option>
+                <option value="APPROVED">Approved Immediately</option>
+                <option value="INACTIVE">Inactive</option>
+              </select>
+            </div>
+            <div class="admin-field admin-form-full">
+              <label for="adminNewMemberNotes">Internal Admin Note (optional, hidden from member)</label>
+              <input type="text" id="adminNewMemberNotes" class="admin-input" maxlength="500">
+            </div>
+            <div class="admin-form-full">
+              <button type="submit" class="gold-button">Create Member &amp; Issue Setup Code</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="admin-editor-panel">
+          <div class="admin-editor-header">
+            <h3>Member Directory &amp; Verification</h3>
+            <span class="auth-muted" id="adminMembersSummary"></span>
+          </div>
+          <div class="auth-filter-grid">
+            <input type="search" id="adminMemberSearch" class="admin-input" placeholder="Search ID, name, mobile, email...">
+            <select id="adminMemberStatusFilter" class="admin-select">
+              <option value="">All Statuses</option>
+              <option value="PENDING">Pending</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="SUSPENDED">Suspended</option>
+              <option value="REVOKED">Revoked</option>
+              <option value="INACTIVE">Inactive</option>
+            </select>
+            <select id="adminMemberRoleFilter" class="admin-select">
+              <option value="">All Roles</option>
+              <option value="member">Members</option>
+              <option value="church_admin">Church Admins</option>
+              <option value="super_admin">Super Admin</option>
+            </select>
+            <button type="button" class="outline-button" id="adminMemberFilterBtn">Apply Filters</button>
+          </div>
+          <div class="auth-stack" id="adminMembersList"></div>
+          <div class="auth-pagination">
+            <button type="button" class="outline-button" id="adminMembersPrevBtn">← Previous</button>
+            <button type="button" class="outline-button" id="adminMembersNextBtn">Next →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ADDITIVE: LOGIN & SECURITY MONITORING SECTION -->
+      <div id="adminMonitoringSection" hidden>
+        <div class="admin-stats" id="adminOverviewGrid" style="margin-bottom:16px;"></div>
+
+        <div class="admin-editor-panel">
+          <div class="admin-editor-header">
+            <h3>Admin Notifications</h3>
+            <button type="button" class="admin-btn-sm" id="adminMarkNotifReadBtn">Mark All Read</button>
+          </div>
+          <div class="auth-stack" id="adminNotificationsList"></div>
+        </div>
+
+        <div class="admin-editor-panel">
+          <div class="admin-editor-header">
+            <h3>Security Events &amp; Alerts</h3>
+          </div>
+          <div class="auth-stack" id="adminSecurityEventsList"></div>
+        </div>
+
+        <div class="admin-editor-panel">
+          <div class="admin-editor-header">
+            <h3>Login Activity History</h3>
+            <span class="auth-muted" id="adminLoginsSummary"></span>
+          </div>
+          <div class="auth-filter-grid">
+            <input type="search" id="adminLoginSearch" class="admin-input" placeholder="Search name or Member ID...">
+            <select id="adminLoginOutcomeFilter" class="admin-select">
+              <option value="">All Outcomes</option>
+              <option value="success">Success</option>
+              <option value="failed">Failed</option>
+            </select>
+            <select id="adminLoginRoleFilter" class="admin-select">
+              <option value="">All Roles</option>
+              <option value="member">Member</option>
+              <option value="church_admin">Church Admin</option>
+              <option value="super_admin">Super Admin</option>
+            </select>
+            <select id="adminLoginDeviceFilter" class="admin-select">
+              <option value="">All Devices</option>
+              <option value="mobile">Mobile</option>
+              <option value="tablet">Tablet</option>
+              <option value="desktop">Desktop</option>
+            </select>
+            <input type="date" id="adminLoginDateFrom" class="admin-input" aria-label="From date">
+            <input type="date" id="adminLoginDateTo" class="admin-input" aria-label="To date">
+            <button type="button" class="outline-button" id="adminLoginFilterBtn">Apply Filters</button>
+          </div>
+          <div class="auth-stack" id="adminLoginsList"></div>
+          <div class="auth-pagination">
+            <button type="button" class="outline-button" id="adminLoginsPrevBtn">← Previous</button>
+            <button type="button" class="outline-button" id="adminLoginsNextBtn">Next →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ADDITIVE: ACTIVE SESSIONS SECTION -->
+      <div id="adminSessionsSection" hidden>
+        <div class="admin-editor-panel">
+          <div class="admin-editor-header">
+            <h3>Active Sessions</h3>
+            <button type="button" class="outline-button" id="adminRefreshSessionsBtn">↻ Refresh</button>
+          </div>
+          <div class="auth-stack" id="adminSessionsList"></div>
+        </div>
+      </div>
+
+      <!-- ADDITIVE: AUDIT LOGS SECTION (SUPER ADMIN ONLY) -->
+      <div id="adminAuditSection" hidden>
+        <div class="admin-editor-panel">
+          <div class="admin-editor-header">
+            <h3>Administrative Audit Log</h3>
+            <button type="button" class="outline-button" id="adminRefreshAuditBtn">↻ Refresh</button>
+          </div>
+          <div class="auth-stack" id="adminAuditLogsList"></div>
+        </div>
+      </div>
+
+      <div id="adminLibrarySection">
       <!-- LIVE STREAM BROADCAST SETUP PANEL -->
       <div class="admin-editor-panel" id="adminLivePanel" hidden>
         <div class="admin-editor-header">
@@ -5714,6 +6575,7 @@ function doPost(e) {
 
       <!-- LIBRARY ITEMS LIST -->
       <div class="admin-list" id="adminItemsList"></div>
+      </div>
     </div>
   </div>
 </section>
@@ -5859,12 +6721,41 @@ function doPost(e) {
   </div>
 </aside>
 
+<!-- ONE-TIME SECRET CODE MODAL (SHOWN ONCE ON CREATE / RESET) -->
+<div class="modal-backdrop" id="authSecretCodeModal" hidden role="dialog" aria-modal="true" aria-labelledby="authSecretModalTitle">
+  <div class="modal-card">
+    <h3 id="authSecretModalTitle">One-Time Setup Code</h3>
+    <p class="auth-desc" id="authSecretModalNote">Share this single-use code privately. It will not be shown again.</p>
+    <div class="auth-secret-box">
+      <div class="auth-muted">Member ID</div>
+      <div class="auth-secret-code" id="authSecretModalMemberId" style="font-size:16px;">—</div>
+      <div class="auth-muted" style="margin-top:10px;">One-Time Code</div>
+      <div class="auth-secret-code" id="authSecretModalCode">—</div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <button type="button" class="gold-button" id="authSecretModalCopyBtn" style="flex:1;justify-content:center;">Copy Code</button>
+      <button type="button" class="outline-button" id="authSecretModalCloseBtn" style="flex:1;justify-content:center;">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- MEMBER DETAIL & VERIFICATION MODAL -->
+<div class="modal-backdrop" id="adminMemberDetailModal" hidden role="dialog" aria-modal="true" aria-label="Member Details">
+  <div class="modal-card auth-detail-modal-card">
+    <div style="display:flex;justify-content:flex-end;margin-bottom:6px;">
+      <button type="button" class="outline-button" id="adminMemberDetailCloseBtn">Close</button>
+    </div>
+    <div id="adminMemberDetailBody"></div>
+  </div>
+</div>
+
 <!-- TOAST CONFIRMATION -->
 
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
-<!-- PUBLIC LIBRARY CONNECTION -->
-<script src="./app.js?v=41"></script>
+<!-- AUTHENTICATION & LIBRARY CONNECTION -->
+<script src="./auth-ui.js?v=42"></script>
+<script src="./app.js?v=42"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 

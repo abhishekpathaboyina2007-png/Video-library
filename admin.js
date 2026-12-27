@@ -188,7 +188,10 @@ document.getElementById("setupForm").addEventListener("submit", async event => {
   }
   const { ok, data } = await apiRequest("./api/admin/setup", {
     method: "POST",
-    body: JSON.stringify({ password: pw })
+    body: JSON.stringify({
+      mobile: document.getElementById("setupIdentifier")?.value.trim() || "",
+      password: pw
+    })
   });
   if (ok && data.success && data.token) {
     adminToken = data.token;
@@ -203,10 +206,14 @@ document.getElementById("setupForm").addEventListener("submit", async event => {
 document.getElementById("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
   statusText.textContent = "Verifying...";
+  const idInput = document.getElementById("identifier");
   const pwInput = document.getElementById("password");
   const { ok, data } = await apiRequest("./api/admin/login", {
     method: "POST",
-    body: JSON.stringify({ password: pwInput.value })
+    body: JSON.stringify({
+      identifier: idInput ? idInput.value.trim() : "",
+      password: pwInput.value
+    })
   });
   if (ok && data.success && data.token) {
     adminToken = data.token;

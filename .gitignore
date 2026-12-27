@@ -3,6 +3,9 @@ node_modules/
 .env.*
 !.env.example
 .data/admin-auth.json
+.data/church-auth.json
+.data/backups/
+.data/*.tmp
 www/
 android/app/build/
 android/build/

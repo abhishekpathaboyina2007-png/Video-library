@@ -1,8 +1,9 @@
-const CACHE_NAME = "shalom-tabernacle-v41";
+const CACHE_NAME = "shalom-tabernacle-v42";
 
 const CORE_FILES_TO_CACHE = [
   "./",
   "./index.html",
+  "./auth-ui.js",
   "./app.js",
   "./manifest.json",
   "./logo.png",
