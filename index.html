@@ -1280,6 +1280,29 @@ header {
   transform:translateX(-2px);
 }
 
+.watch-frame-slot {
+  position:relative;
+  width:100%;
+  aspect-ratio:16/9;
+  background:#050505;
+  border-radius:0;
+  overflow:hidden;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+.watch-frame-slot-hint {
+  padding:20px;
+  text-align:center;
+  color:var(--muted);
+  font-size:calc(13px * var(--text-scale));
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:10px;
+}
+
 .watch-frame-wrap {
   position:relative;
   width:100%;
@@ -1830,12 +1853,150 @@ header {
   color:var(--gold);
 }
 
+/* PERSISTENT POP-UP VIDEO PLAYER SHELL (NO IFRAME RELOAD) */
+
+.floating-popup-shell {
+  position:fixed;
+  z-index:50;
+  background:#050505;
+  overflow:hidden;
+  display:flex;
+  flex-direction:column;
+  transition:box-shadow .22s ease,border-color .22s ease,border-radius .22s ease;
+}
+
+.floating-popup-shell[data-mode="hidden"] {
+  display:none;
+}
+
+.floating-popup-shell[data-mode="bg-audio"] {
+  width:2px !important;
+  height:2px !important;
+  left:0 !important;
+  top:0 !important;
+  opacity:0.001;
+  pointer-events:none;
+  z-index:1;
+}
+
+.floating-popup-shell[data-mode="inline"] {
+  border:0;
+  border-radius:0;
+  box-shadow:none;
+}
+
+.floating-popup-shell[data-mode="inline"] .popup-player-header {
+  display:none;
+}
+
+.floating-popup-shell[data-mode="popup"] {
+  z-index:410;
+  border:1px solid rgba(var(--accent-rgb),.72);
+  border-radius:14px;
+  box-shadow:0 22px 54px rgba(0,0,0,.68);
+  background:var(--surface);
+  width:min(92vw,340px);
+}
+
+.floating-popup-shell[data-mode="popup"].is-large {
+  width:min(94vw,460px);
+}
+
+.floating-popup-shell[data-mode="popup"].is-dragging {
+  transition:none;
+  user-select:none;
+}
+
+.popup-player-header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:8px 10px;
+  background:linear-gradient(180deg,rgba(var(--accent-rgb),.22),rgba(14,6,8,.96));
+  border-bottom:1px solid rgba(var(--accent-rgb),.32);
+  cursor:grab;
+  touch-action:none;
+}
+
+.popup-player-header:active {
+  cursor:grabbing;
+}
+
+.popup-player-title-wrap {
+  min-width:0;
+  flex:1;
+}
+
+.popup-player-badge {
+  font-size:9px;
+  font-weight:700;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  color:var(--gold);
+}
+
+.popup-player-title {
+  font-size:12px;
+  font-weight:700;
+  color:var(--gold-light);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+.popup-player-controls {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  flex-shrink:0;
+}
+
+.popup-player-btn {
+  width:28px;
+  height:28px;
+  border-radius:8px;
+  border:1px solid rgba(255,255,255,.16);
+  background:rgba(0,0,0,.35);
+  color:var(--white);
+  font-size:12px;
+  line-height:1;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  transition:border-color .18s,color .18s,background .18s;
+}
+
+.popup-player-btn:hover {
+  border-color:var(--gold);
+  color:var(--gold-light);
+  background:rgba(var(--accent-rgb),.25);
+}
+
+.floating-popup-shell .watch-frame-wrap {
+  width:100%;
+  flex:1;
+  min-height:0;
+}
+
+.floating-popup-shell[data-mode="popup"] .watch-frame-wrap {
+  aspect-ratio:16/9;
+  flex:none;
+}
+
 @media(max-width:680px) {
   .floating-mini-player {
     left:calc(12px + var(--sal));
     right:calc(12px + var(--sar));
     bottom:calc(76px + var(--sab));
     width:auto;
+  }
+  .floating-popup-shell[data-mode="popup"] {
+    width:min(88vw,290px);
+  }
+  .floating-popup-shell[data-mode="popup"].is-large {
+    width:calc(100vw - 24px - var(--sal) - var(--sar));
   }
 }
 
@@ -5449,15 +5610,11 @@ body.auth-locked {
     </button>
 
     <div class="watch-player-layout">
-      <div class="watch-frame-wrap" id="watchFrameWrap">
-        <iframe
-          id="watchPageFrame"
-          title="Shalom Tabernacle Video Player"
-          src="about:blank"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          referrerpolicy="strict-origin-when-cross-origin"
-          allowfullscreen
-        ></iframe>
+      <div class="watch-frame-slot" id="watchFrameSlot">
+        <div class="watch-frame-slot-hint" id="watchFrameSlotHint" hidden>
+          <span>Playing in floating Pop-Up Player.</span>
+          <button type="button" class="outline-button" id="watchDockBackBtn">Dock Video Back Here</button>
+        </div>
       </div>
 
       <div class="watch-audio-panel" id="watchAudioPanel" hidden>
@@ -5479,6 +5636,12 @@ body.auth-locked {
           <p class="watch-sub" id="watchPageSub" hidden></p>
         </div>
         <div class="watch-actions-bar">
+          <button type="button" class="outline-button" id="watchPopupPlayerBtn" title="Open in draggable Pop-Up Player">
+            ❐ Pop-Up Player
+          </button>
+          <button type="button" class="outline-button" id="watchBgPlayBtn" title="Continue playing in the background">
+            ♫ Background Play
+          </button>
           <button type="button" class="outline-button watch-audio-btn" id="watchAudioModeBtn" hidden data-i18n="watchAudioOnlyBtn">
             🎧 Audio Only (Screen-Off)
           </button>
@@ -6043,7 +6206,7 @@ body.auth-locked {
             <span class="auth-muted" id="adminLoginsSummary"></span>
           </div>
           <div class="auth-filter-grid">
-            <input type="search" id="adminLoginSearch" class="admin-input" placeholder="Search name or Member ID...">
+            <input type="search" id="adminLoginSearch" class="admin-input" placeholder="Search ID, name, mobile, reason...">
             <select id="adminLoginOutcomeFilter" class="admin-select">
               <option value="">All Outcomes</option>
               <option value="success">Success</option>
@@ -6702,6 +6865,32 @@ function doPost(e) {
   </div>
 </div>
 
+<!-- PERSISTENT POP-UP VIDEO PLAYER SHELL (KEEPS PLAYBACK ALIVE ACROSS VIEWS) -->
+<section class="floating-popup-shell" id="floatingPopupShell" data-mode="hidden" aria-label="Video Player">
+  <div class="popup-player-header" id="popupPlayerDragHandle" title="Drag to reposition">
+    <div class="popup-player-title-wrap">
+      <div class="popup-player-badge">Pop-Up Player</div>
+      <div class="popup-player-title" id="popupPlayerTitle">Shalom Tabernacle</div>
+    </div>
+    <div class="popup-player-controls">
+      <button type="button" class="popup-player-btn" id="popupSizeBtn" aria-label="Toggle pop-up size" title="Toggle Size">▢</button>
+      <button type="button" class="popup-player-btn" id="popupMinimizeBtn" aria-label="Minimize to background bar" title="Background Bar">—</button>
+      <button type="button" class="popup-player-btn" id="popupExpandBtn" aria-label="Expand to full watch view" title="Full View">⤢</button>
+      <button type="button" class="popup-player-btn" id="popupCloseBtn" aria-label="Close player" title="Close">×</button>
+    </div>
+  </div>
+  <div class="watch-frame-wrap" id="watchFrameWrap">
+    <iframe
+      id="watchPageFrame"
+      title="Shalom Tabernacle Video Player"
+      src="about:blank"
+      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+      referrerpolicy="strict-origin-when-cross-origin"
+      allowfullscreen
+    ></iframe>
+  </div>
+</section>
+
 <!-- FLOATING MINI-PLAYER (BACKGROUND PLAY BAR) -->
 
 <aside class="floating-mini-player" id="floatingMiniPlayer" hidden aria-label="Mini Player">
@@ -6716,6 +6905,7 @@ function doPost(e) {
   </div>
   <div class="mini-player-actions">
     <button type="button" class="mini-player-btn mini-player-play-btn" id="miniPlayerPlayBtn" hidden aria-label="Play or pause sermon audio" title="Play / Pause">⏸</button>
+    <button type="button" class="mini-player-btn" id="miniPlayerPopupBtn" aria-label="Open pop-up video player" title="Pop-Up Player">❐</button>
     <button type="button" class="mini-player-btn" id="miniPlayerExpandBtn" aria-label="Expand player" title="Expand">⤢</button>
     <button type="button" class="mini-player-btn mini-player-close" id="miniPlayerCloseBtn" aria-label="Close player" title="Close">×</button>
   </div>
@@ -6754,8 +6944,8 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./auth-ui.js?v=42"></script>
-<script src="./app.js?v=42"></script>
+<script src="./auth-ui.js?v=43"></script>
+<script src="./app.js?v=43"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 

@@ -723,17 +723,72 @@ function checkForgotRateLimit(req, res, next) {
   return next();
 }
 
+function getPasswordStatus(user) {
+  if (!user) return "none";
+  if (user.isEnvManaged) return "env_managed";
+  if (user.mustSetPassword) return "setup_required";
+  if (user.passwordHash) return "set";
+  return "none";
+}
+
+// Structured redacted server auth logger — strictly strips any credential/token fields.
+const REDACTED_LOG_KEYS = new Set([
+  "password",
+  "newpassword",
+  "currentpassword",
+  "confirmpassword",
+  "passwordhash",
+  "salt",
+  "hash",
+  "token",
+  "accesstoken",
+  "refreshtoken",
+  "devicetoken",
+  "setupcode",
+  "resetcode",
+  "code",
+  "secret",
+  "apikey",
+  "authorization",
+  "cookie"
+]);
+
+function sanitizeLogMeta(meta) {
+  if (!meta || typeof meta !== "object") return {};
+  const clean = {};
+  for (const [k, v] of Object.entries(meta)) {
+    if (REDACTED_LOG_KEYS.has(String(k).toLowerCase())) continue;
+    if (v === undefined) continue;
+    if (typeof v === "string") clean[k] = v.slice(0, 240);
+    else if (typeof v === "number" || typeof v === "boolean" || v === null) clean[k] = v;
+  }
+  return clean;
+}
+
+function logAuthEvent(event, meta = {}) {
+  try {
+    const entry = {
+      ts: new Date().toISOString(),
+      event: String(event || "auth.event"),
+      ...sanitizeLogMeta(meta)
+    };
+    console.log(`[AUTH_LOG] ${JSON.stringify(entry)}`);
+  } catch {}
+}
+
 function getSafeAppVersion(req) {
   return sanitizeText(req.body?.appVersion || req.headers["x-app-version"] || "", 32);
 }
 
-function issueSessionRecords(db, { user, req, rememberMe = false, suppliedDeviceToken = "" }) {
+function issueSessionRecords(db, { user, req, rememberMe = false, suppliedDeviceToken = "", authMethod = "password" }) {
   const ua = parseUserAgentSummary(req.headers["user-agent"]);
   const appVersion = getSafeAppVersion(req);
   const ip = getClientIp(req);
   const approxLocation = getApproxLocationFromHeaders(req.headers);
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
+  const passwordStatus = getPasswordStatus(user);
+  const passwordUpdatedAt = user?.passwordUpdatedAt || null;
 
   let isNewDevice = false;
   let deviceTokenToReturn = "";
@@ -801,16 +856,21 @@ function issueSessionRecords(db, { user, req, rememberMe = false, suppliedDevice
   user.lastLoginAt = nowIso;
   user.lastLoginDevice = ua.deviceLabel;
 
-  // Record successful login
+  // Record successful login (password status metadata only — never plaintext passwords or hashes)
   db.login_history.unshift({
     id: `log_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
     outcome: "success",
     userId: user.id,
     memberId: user.memberId,
     memberName: user.fullName,
+    mobile: user.mobile || "",
     role: user.role,
+    authMethod,
+    passwordStatus,
+    passwordUpdatedAt,
     attemptedIdentifierMasked: user.memberId,
     failureCategory: "",
+    deviceLabel: ua.deviceLabel,
     deviceType: ua.deviceType,
     os: ua.os,
     appVersion,
@@ -823,6 +883,23 @@ function issueSessionRecords(db, { user, req, rememberMe = false, suppliedDevice
     createdAt: nowIso
   });
   if (db.login_history.length > 5000) db.login_history.length = 5000;
+
+  logAuthEvent("auth.login.success", {
+    memberId: user.memberId,
+    role: user.role,
+    mobile: user.mobile || "",
+    authMethod,
+    passwordStatus,
+    passwordUpdatedAt,
+    deviceLabel: ua.deviceLabel,
+    deviceType: ua.deviceType,
+    os: ua.os,
+    appVersion,
+    ip,
+    approxLocation,
+    isNewDevice,
+    sessionId
+  });
 
   if (isNewDevice) {
     authStore.appendSecurityEvent(db, {
@@ -858,12 +935,15 @@ function issueSessionRecords(db, { user, req, rememberMe = false, suppliedDevice
   };
 }
 
-function recordFailedLogin(db, { identifier, user, failureCategory, req, rateLimited = false, suspicious = false }) {
+function recordFailedLogin(db, { identifier, user, failureCategory, req, rateLimited = false, suspicious = false, authMethod = "password" }) {
   const ua = parseUserAgentSummary(req.headers["user-agent"]);
   const appVersion = getSafeAppVersion(req);
   const ip = getClientIp(req);
   const approxLocation = getApproxLocationFromHeaders(req.headers);
   const nowIso = new Date().toISOString();
+  const maskedIdentifier = maskIdentifier(identifier);
+  const passwordStatus = getPasswordStatus(user);
+  const passwordUpdatedAt = user?.passwordUpdatedAt || null;
 
   db.login_history.unshift({
     id: `log_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
@@ -871,9 +951,14 @@ function recordFailedLogin(db, { identifier, user, failureCategory, req, rateLim
     userId: user?.id || "",
     memberId: user?.memberId || "",
     memberName: user?.fullName || "",
+    mobile: user?.mobile || "",
     role: user?.role || "",
-    attemptedIdentifierMasked: maskIdentifier(identifier),
+    authMethod,
+    passwordStatus,
+    passwordUpdatedAt,
+    attemptedIdentifierMasked: maskedIdentifier,
     failureCategory,
+    deviceLabel: ua.deviceLabel,
     deviceType: ua.deviceType,
     os: ua.os,
     appVersion,
@@ -886,6 +971,24 @@ function recordFailedLogin(db, { identifier, user, failureCategory, req, rateLim
     createdAt: nowIso
   });
   if (db.login_history.length > 5000) db.login_history.length = 5000;
+
+  logAuthEvent("auth.login.failed", {
+    memberId: user?.memberId || "",
+    role: user?.role || "",
+    mobile: user?.mobile || "",
+    attemptedIdentifierMasked: maskedIdentifier,
+    authMethod,
+    passwordStatus,
+    failureCategory,
+    deviceLabel: ua.deviceLabel,
+    deviceType: ua.deviceType,
+    os: ua.os,
+    appVersion,
+    ip,
+    approxLocation,
+    rateLimited: Boolean(rateLimited),
+    suspicious: Boolean(suspicious || rateLimited)
+  });
 
   if (suspicious || rateLimited) {
     authStore.appendSecurityEvent(db, {
@@ -1513,6 +1616,16 @@ app.post("/api/auth/complete-setup", checkRateLimit, async (req, res) => {
       summary: `Permanent password established for ${user.memberId}`
     });
 
+    logAuthEvent("auth.setup.completed", {
+      memberId: user.memberId,
+      role: user.role,
+      mobile: user.mobile || "",
+      passwordStatus: getPasswordStatus(user),
+      passwordUpdatedAt: user.passwordUpdatedAt,
+      status: user.status,
+      ip: getClientIp(req)
+    });
+
     if (!isUserActiveApproved(user)) {
       authStore.appendNotification(db, {
         recipientRole: "admin",
@@ -1535,7 +1648,8 @@ app.post("/api/auth/complete-setup", checkRateLimit, async (req, res) => {
       user,
       req,
       rememberMe: false,
-      suppliedDeviceToken: req.body?.deviceToken || ""
+      suppliedDeviceToken: req.body?.deviceToken || "",
+      authMethod: "setup_code"
     });
     return { ok: true, canSignIn: true, user, issued };
   });
@@ -1658,6 +1772,16 @@ app.post("/api/auth/reset-password", checkRateLimit, async (req, res) => {
       message: "Your Shalom Tabernacle password was reset and previous sessions were signed out."
     });
 
+    logAuthEvent("auth.password.reset_completed", {
+      memberId: user.memberId,
+      role: user.role,
+      mobile: user.mobile || "",
+      passwordStatus: getPasswordStatus(user),
+      passwordUpdatedAt: user.passwordUpdatedAt,
+      revokedSessions: revokedCount,
+      ip: getClientIp(req)
+    });
+
     return { ok: true };
   });
 
@@ -1748,14 +1872,21 @@ app.post("/api/auth/logout", async (req, res) => {
 
   await authStore.mutate((db) => {
     const nowIso = new Date().toISOString();
+    let endedCount = 0;
+    let lastMemberId = "";
     for (const s of db.user_sessions) {
       if ((payload && s.sessionId === payload.sid) || (refreshHash && s.refreshTokenHash === refreshHash)) {
         if (!s.revokedAt) {
           s.revokedAt = nowIso;
           s.revokedReason = "user_logout";
           s.revokedBy = s.memberId || "USER";
+          endedCount += 1;
+          lastMemberId = s.memberId || "";
         }
       }
+    }
+    if (endedCount > 0) {
+      logAuthEvent("auth.logout", { memberId: lastMemberId, endedSessions: endedCount, ip: getClientIp(req) });
     }
   });
 
@@ -1873,6 +2004,14 @@ app.post("/api/me/change-password", requireAuth, async (req, res) => {
       targetType: "user",
       targetId: user.id,
       summary: `${user.memberId} changed their password`
+    });
+    logAuthEvent("auth.password.changed", {
+      memberId: user.memberId,
+      role: user.role,
+      mobile: user.mobile || "",
+      passwordStatus: getPasswordStatus(user),
+      passwordUpdatedAt: user.passwordUpdatedAt,
+      ip: getClientIp(req)
     });
     return { nextAccess, nextRefresh, remainingMs };
   });
@@ -2353,14 +2492,27 @@ app.get("/api/admin/members", requireAdminAuth, async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 25));
 
-  let list = db.users.map((u) => toAdminUser(u));
+  const now = Date.now();
+  const activeCountByUser = new Map();
+  for (const s of db.user_sessions) {
+    if (!s.revokedAt && s.expiresAt > now) {
+      activeCountByUser.set(s.userId, (activeCountByUser.get(s.userId) || 0) + 1);
+    }
+  }
+
+  let list = db.users.map((u) => ({
+    ...toAdminUser(u),
+    passwordStatus: getPasswordStatus(u),
+    activeSessionsCount: activeCountByUser.get(u.id) || 0
+  }));
   if (q) {
     list = list.filter(
       (u) =>
         u.memberId.toLowerCase().includes(q) ||
         u.fullName.toLowerCase().includes(q) ||
         u.mobile.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q)
+        u.email.toLowerCase().includes(q) ||
+        u.passwordStatus.toLowerCase().includes(q)
     );
   }
   if (statusFilter && Object.prototype.hasOwnProperty.call(ACCOUNT_STATUSES, statusFilter)) {
@@ -2511,8 +2663,18 @@ app.post("/api/admin/members", requirePermission("members.create"), async (req, 
       message: `Your member account (${memberId}) has been created. Complete your first-time password setup.`
     });
 
+    logAuthEvent("admin.member.created", {
+      actorMemberId: req.auth.user.memberId,
+      memberId,
+      role,
+      mobile: user.mobile || "",
+      status: finalStatus,
+      passwordStatus: getPasswordStatus(user),
+      ip: getClientIp(req)
+    });
+
     return {
-      user: toAdminUser(user),
+      user: { ...toAdminUser(user), passwordStatus: getPasswordStatus(user) },
       setupCode,
       setupExpiresAt: new Date(Date.now() + SETUP_TOKEN_TTL_MS).toISOString()
     };
@@ -2561,7 +2723,11 @@ app.get("/api/admin/members/:id", requireAdminAuth, async (req, res) => {
     }));
   return res.json({
     success: true,
-    member: toAdminUser(user),
+    member: {
+      ...toAdminUser(user),
+      passwordStatus: getPasswordStatus(user),
+      activeSessionsCount: activeSessions.length
+    },
     verificationHistory,
     devices,
     activeSessions
@@ -2719,6 +2885,17 @@ app.post("/api/admin/members/:id/status", requireAdminAuth, async (req, res) => 
           : statusDenialMessage(newStatus)
     });
 
+    logAuthEvent("admin.member.status_updated", {
+      actorMemberId: req.auth.user.memberId,
+      memberId: user.memberId,
+      role: user.role,
+      mobile: user.mobile || "",
+      previousStatus: prevStatus,
+      newStatus,
+      revokedSessions: revokedCount,
+      ip: getClientIp(req)
+    });
+
     return { member: toAdminUser(user), revokedCount };
   });
 
@@ -2805,6 +2982,13 @@ app.post("/api/admin/members/:id/issue-setup", requirePermission("members.create
       targetId: user.id,
       summary: `Issued new first-time setup code for ${user.memberId}`
     });
+    logAuthEvent("admin.member.setup_code_issued", {
+      actorMemberId: req.auth.user.memberId,
+      memberId: user.memberId,
+      mobile: user.mobile || "",
+      passwordStatus: getPasswordStatus(user),
+      ip: getClientIp(req)
+    });
     return { memberId: user.memberId, setupCode, expiresAt: new Date(expiresAt).toISOString() };
   });
 
@@ -2872,6 +3056,15 @@ app.post("/api/admin/members/:id/reset-password", requirePermission("members.res
       message: "An administrator initiated a password reset for your account. Use the single-use code provided privately."
     });
 
+    logAuthEvent("admin.member.reset_code_issued", {
+      actorMemberId: req.auth.user.memberId,
+      memberId: user.memberId,
+      mobile: user.mobile || "",
+      passwordStatus: getPasswordStatus(user),
+      revokedSessions: revokedCount,
+      ip: getClientIp(req)
+    });
+
     return {
       memberId: user.memberId,
       resetCode,
@@ -2899,13 +3092,28 @@ app.get("/api/admin/logins", requirePermission("monitoring.view_logins"), async 
   const page = Math.max(1, Number(req.query.page) || 1);
   const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 25));
 
-  let rows = db.login_history;
+  const userMap = new Map(db.users.map((u) => [u.id, u]));
+  let rows = db.login_history.map((r) => {
+    const u = r.userId ? userMap.get(r.userId) : null;
+    return {
+      ...r,
+      mobile: r.mobile || u?.mobile || "",
+      passwordStatus: r.passwordStatus || (u ? getPasswordStatus(u) : "none"),
+      passwordUpdatedAt: r.passwordUpdatedAt || u?.passwordUpdatedAt || null,
+      authMethod: r.authMethod || "password",
+      deviceLabel: r.deviceLabel || `${r.deviceType || "device"}${r.os ? ` (${r.os})` : ""}`
+    };
+  });
   if (q) {
     rows = rows.filter(
       (r) =>
         String(r.memberName || "").toLowerCase().includes(q) ||
         String(r.memberId || "").toLowerCase().includes(q) ||
-        String(r.attemptedIdentifierMasked || "").toLowerCase().includes(q)
+        String(r.mobile || "").toLowerCase().includes(q) ||
+        String(r.attemptedIdentifierMasked || "").toLowerCase().includes(q) ||
+        String(r.failureCategory || "").toLowerCase().includes(q) ||
+        String(r.deviceLabel || "").toLowerCase().includes(q) ||
+        String(r.passwordStatus || "").toLowerCase().includes(q)
     );
   }
   if (outcomeFilter === "success" || outcomeFilter === "failed") {
@@ -2987,8 +3195,12 @@ app.get("/api/admin/sessions", requirePermission("sessions.manage"), async (_req
         userId: s.userId,
         memberId: s.memberId,
         memberName: u?.fullName || "Unknown",
+        mobile: u?.mobile || "",
         role: u?.role || s.role,
         accountStatus: u?.status || "UNKNOWN",
+        hasPassword: Boolean(u?.passwordHash || u?.isEnvManaged),
+        passwordStatus: getPasswordStatus(u),
+        passwordUpdatedAt: u?.passwordUpdatedAt || null,
         deviceLabel: s.deviceLabel,
         deviceType: s.deviceType,
         os: s.os,
@@ -3024,6 +3236,13 @@ app.post("/api/admin/sessions/:sessionId/terminate", requirePermission("sessions
       targetType: "session",
       targetId: sessionId,
       summary: `Terminated active session for ${target.memberId}`
+    });
+    logAuthEvent("admin.session.terminated", {
+      actorMemberId: req.auth.user.memberId,
+      memberId: target.memberId,
+      sessionId,
+      deviceLabel: target.deviceLabel,
+      ip: getClientIp(req)
     });
     return true;
   });

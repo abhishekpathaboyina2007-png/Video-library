@@ -1055,6 +1055,18 @@
         );
       }
 
+      const pwStatusText =
+        m.passwordStatus === "env_managed"
+          ? "Password: Env Managed"
+          : m.passwordStatus === "setup_required" || m.mustSetPassword
+          ? "Password: Setup Required"
+          : m.passwordStatus === "set" || m.hasPassword
+          ? `Password: Set${m.passwordUpdatedAt ? ` (${formatDateTime(m.passwordUpdatedAt)})` : ""}`
+          : "Password: Not Set";
+      const sessionBadge = Number(m.activeSessionsCount) > 0
+        ? el("span", { class: "st-badge st-badge-ok", text: `${m.activeSessionsCount} Active` })
+        : null;
+
       const row = el("div", { class: "auth-member-card" }, [
         el("div", { class: "auth-member-info" }, [
           el("div", { class: "auth-member-title" }, [
@@ -1063,11 +1075,13 @@
             " ",
             el("span", { class: statusBadgeClass(m.status), text: m.status }),
             " ",
-            el("span", { class: "st-badge st-badge-gold", text: formatRole(m.role) })
+            el("span", { class: "st-badge st-badge-gold", text: formatRole(m.role) }),
+            sessionBadge ? " " : null,
+            sessionBadge
           ]),
           el("div", {
             class: "auth-item-sub",
-            text: `${m.mobile || "No mobile"}${m.email ? ` · ${m.email}` : ""}${m.mustSetPassword ? " · Awaiting first password" : ""} · Last login: ${formatDateTime(m.lastLoginAt)}`
+            text: `Mobile: ${m.mobile || "No mobile"}${m.email ? ` · ${m.email}` : ""} · ${pwStatusText} · Last login: ${formatDateTime(m.lastLoginAt)}${m.lastLoginDevice ? ` (${m.lastLoginDevice})` : ""}`
           })
         ]),
         el("div", { class: "auth-member-actions" }, actions)
@@ -1142,6 +1156,15 @@
     }
 
     const m = data.member;
+    const detailPwLabel =
+      m.passwordStatus === "env_managed"
+        ? "Env Managed"
+        : m.passwordStatus === "setup_required" || m.mustSetPassword
+        ? "Setup Required"
+        : m.passwordStatus === "set" || m.hasPassword
+        ? `Set${m.passwordUpdatedAt ? ` · Updated ${formatDateTime(m.passwordUpdatedAt)}` : ""}`
+        : "Not Set";
+
     body.appendChild(
       el("div", { class: "auth-detail-head" }, [
         el("h3", { text: `${m.fullName} (${m.memberId})` }),
@@ -1149,7 +1172,12 @@
           el("span", { class: statusBadgeClass(m.status), text: m.status }),
           el("span", { class: "st-badge st-badge-muted", text: `Verification: ${m.verificationStatus}` }),
           el("span", { class: "st-badge st-badge-gold", text: formatRole(m.role) })
-        ])
+        ]),
+        el("div", {
+          class: "auth-item-sub",
+          style: "margin-top:8px;",
+          text: `Mobile: ${m.mobile || "—"} · Password Status: ${detailPwLabel} · Active Sessions: ${Number(m.activeSessionsCount) || 0} · Last Login: ${formatDateTime(m.lastLoginAt)}${m.lastLoginDevice ? ` (${m.lastLoginDevice})` : ""}`
+        })
       ])
     );
 
@@ -1424,6 +1452,17 @@
     }
 
     rows.forEach((r) => {
+      const pwLabel =
+        r.passwordStatus === "env_managed"
+          ? "Env Managed"
+          : r.passwordStatus === "setup_required"
+          ? "Setup Required"
+          : r.passwordStatus === "set"
+          ? "Password Set"
+          : "None";
+      const pwUpdated = r.passwordUpdatedAt ? ` (${formatDateTime(r.passwordUpdatedAt)})` : "";
+      const mobileText = r.mobile ? r.mobile : r.attemptedIdentifierMasked || "—";
+
       list.appendChild(
         el("div", { class: "auth-item-row" }, [
           el("div", { class: "auth-item-meta" }, [
@@ -1432,12 +1471,18 @@
               " ",
               `${r.memberName || r.attemptedIdentifierMasked || "Unknown"} `,
               r.memberId ? el("span", { class: "auth-muted", text: `(${r.memberId})` }) : null,
+              r.role ? " " : null,
+              r.role ? el("span", { class: "st-badge st-badge-gold", text: formatRole(r.role) }) : null,
               r.isNewDevice ? el("span", { class: "st-badge st-badge-warn", text: "NEW DEVICE" }) : null,
               r.suspicious ? el("span", { class: "st-badge st-badge-bad", text: "SUSPICIOUS" }) : null
             ]),
             el("div", {
               class: "auth-item-sub",
-              text: `${r.deviceLabel || "Device"} · ${r.os || "OS"} · IP: ${r.ip || "—"} · ${r.approxLocation || "—"}${r.failureCategory ? ` · Reason: ${r.failureCategory}` : ""}`
+              text: `Mobile/ID: ${mobileText} · Auth: ${r.authMethod || "password"} · Password: ${pwLabel}${pwUpdated}`
+            }),
+            el("div", {
+              class: "auth-item-sub",
+              text: `${r.deviceLabel || r.deviceType || "Device"} · ${r.os || "OS"}${r.appVersion ? ` · App ${r.appVersion}` : ""} · IP: ${r.ip || "—"} · ${r.approxLocation || "—"}${r.failureCategory ? ` · Reason: ${r.failureCategory}` : ""}`
             }),
             el("div", { class: "auth-item-time", text: formatDateTime(r.createdAt) })
           ])
@@ -1457,6 +1502,14 @@
     }
     data.sessions.forEach((s) => {
       const canEnd = !(s.role === "super_admin" && state.currentUser?.role !== "super_admin");
+      const pwLabel =
+        s.passwordStatus === "env_managed"
+          ? "Env Managed"
+          : s.passwordStatus === "setup_required"
+          ? "Setup Required"
+          : s.passwordStatus === "set" || s.hasPassword
+          ? `Set${s.passwordUpdatedAt ? ` (${formatDateTime(s.passwordUpdatedAt)})` : ""}`
+          : "None";
       list.appendChild(
         el("div", { class: "auth-item-row" }, [
           el("div", { class: "auth-item-meta" }, [
@@ -1467,7 +1520,11 @@
             ]),
             el("div", {
               class: "auth-item-sub",
-              text: `${s.deviceLabel || "Device"} · ${s.os || ""} · IP: ${s.ip || "—"} · ${s.approxLocation || "—"} · Started ${formatDateTime(s.createdAt)} · Active ${formatDateTime(s.lastActivityAt)}`
+              text: `Mobile: ${s.mobile || "—"} · Password: ${pwLabel}`
+            }),
+            el("div", {
+              class: "auth-item-sub",
+              text: `${s.deviceLabel || "Device"} · ${s.os || ""}${s.appVersion ? ` · App ${s.appVersion}` : ""} · IP: ${s.ip || "—"} · ${s.approxLocation || "—"} · Started ${formatDateTime(s.createdAt)} · Active ${formatDateTime(s.lastActivityAt)}`
             })
           ]),
           canEnd
