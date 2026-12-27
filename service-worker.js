@@ -1,4 +1,4 @@
-const CACHE_NAME = "shalom-tabernacle-v43";
+const CACHE_NAME = "shalom-tabernacle-v44";
 
 const CORE_FILES_TO_CACHE = [
   "./",

@@ -979,6 +979,13 @@
     if (countEl) {
       countEl.textContent = `${state.membersTotal} account(s) · Page ${state.membersPage}`;
     }
+    const isSuperAdmin = state.currentUser?.role === "super_admin";
+    const exportBtn = document.getElementById("adminExportMembersXlsxBtn");
+    const dlCredsBtn = document.getElementById("adminDownloadCredsXlsxBtn");
+    const genCredsBtn = document.getElementById("adminGenerateCredsXlsxBtn");
+    if (exportBtn) exportBtn.hidden = !isSuperAdmin;
+    if (dlCredsBtn) dlCredsBtn.hidden = !isSuperAdmin;
+    if (genCredsBtn) genCredsBtn.hidden = !isSuperAdmin;
 
     const members = Array.isArray(data.members) ? data.members : [];
     if (!members.length) {
@@ -1590,6 +1597,51 @@
         state.membersPage += 1;
         loadAdminMembers();
       }
+    });
+
+    async function downloadAuthedXlsx(url, method, fallbackName) {
+      try {
+        const res = await fetch(url, {
+          method,
+          credentials: "same-origin",
+          headers: {
+            "X-Requested-With": "ShalomTabernacle",
+            ...(state.accessToken ? { Authorization: `Bearer ${state.accessToken}` } : {})
+          }
+        });
+        if (!res.ok) {
+          let msg = "Excel download failed.";
+          try {
+            const errJson = await res.json();
+            if (errJson?.message) msg = errJson.message;
+          } catch {}
+          notifyToast(msg);
+          return;
+        }
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = fallbackName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+        notifyToast(`Downloaded ${fallbackName}`);
+      } catch {
+        notifyToast("Unable to download Excel sheet.");
+      }
+    }
+
+    document.getElementById("adminExportMembersXlsxBtn")?.addEventListener("click", () => {
+      downloadAuthedXlsx("./api/admin/members/export-xlsx", "GET", "shalom-tabernacle-members.xlsx");
+    });
+    document.getElementById("adminDownloadCredsXlsxBtn")?.addEventListener("click", () => {
+      downloadAuthedXlsx("./api/admin/members/download-credentials-xlsx", "GET", "shalom-tabernacle-credentials.xlsx");
+    });
+    document.getElementById("adminGenerateCredsXlsxBtn")?.addEventListener("click", async () => {
+      await downloadAuthedXlsx("./api/admin/members/generate-credentials-xlsx", "POST", "shalom-tabernacle-credentials.xlsx");
+      loadAdminMembers();
     });
 
     document.getElementById("adminLoginFilterBtn")?.addEventListener("click", () => {

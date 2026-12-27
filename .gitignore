@@ -5,6 +5,7 @@ node_modules/
 .data/admin-auth.json
 .data/church-auth.json
 .data/backups/
+.data/exports/
 .data/*.tmp
 www/
 android/app/build/

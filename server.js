@@ -4,6 +4,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import ExcelJS from "exceljs";
 import {
   ACCESS_TOKEN_TTL_MS,
   ACCOUNT_STATUSES,
@@ -48,6 +49,8 @@ const UPSTREAM_API_URL = `${UPSTREAM_BASE_URL}?action=publicData`;
 const UPSTREAM_CACHE_MS = 60 * 1000;
 
 const DATA_DIR = path.join(__dirname, ".data");
+const EXPORTS_DIR = path.join(DATA_DIR, "exports");
+const CREDENTIALS_XLSX_PATH = path.join(EXPORTS_DIR, "shalom-tabernacle-credentials.xlsx");
 const AUTH_STORE_PATH = path.join(DATA_DIR, "admin-auth.json");
 const LIBRARY_STORE_PATH = path.join(DATA_DIR, "library-store.json");
 const LIVE_SETTINGS_PATH = path.join(DATA_DIR, "live-settings.json");
@@ -2535,6 +2538,192 @@ app.get("/api/admin/members", requireAdminAuth, async (req, res) => {
     pageSize,
     allPermissions: [...ALL_ADMIN_PERMISSIONS]
   });
+});
+
+function generateStrongReadablePassword() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  const bytes = crypto.randomBytes(12);
+  let body = "";
+  for (let i = 0; i < 10; i++) {
+    body += chars[bytes[i] % chars.length];
+  }
+  const digit = "23456789"[bytes[10] % 8];
+  return `ST-${body.slice(0, 5)}-${body.slice(5, 10)}${digit}!`;
+}
+
+function styleExcelHeader(sheet) {
+  const headerRow = sheet.getRow(1);
+  headerRow.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+  headerRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF6E1423" } };
+  headerRow.alignment = { vertical: "middle", horizontal: "left" };
+  headerRow.height = 24;
+  sheet.views = [{ state: "frozen", ySplit: 1 }];
+}
+
+app.get("/api/admin/members/export-xlsx", requirePermission("super_admin"), async (_req, res) => {
+  try {
+    const db = await authStore.readDb();
+    const now = Date.now();
+    const activeCountByUser = new Map();
+    for (const s of db.user_sessions) {
+      if (!s.revokedAt && s.expiresAt > now) {
+        activeCountByUser.set(s.userId, (activeCountByUser.get(s.userId) || 0) + 1);
+      }
+    }
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "Shalom Tabernacle";
+    wb.created = new Date();
+    const sheet = wb.addWorksheet("Members Directory");
+    sheet.columns = [
+      { header: "Member ID", key: "memberId", width: 16 },
+      { header: "Full Name", key: "fullName", width: 26 },
+      { header: "Mobile Number", key: "mobile", width: 20 },
+      { header: "Email", key: "email", width: 28 },
+      { header: "Role", key: "role", width: 16 },
+      { header: "Status", key: "status", width: 14 },
+      { header: "Verification", key: "verificationStatus", width: 14 },
+      { header: "Password Status", key: "passwordStatus", width: 18 },
+      { header: "Password Updated (UTC)", key: "passwordUpdatedAt", width: 24 },
+      { header: "Active Sessions", key: "activeSessions", width: 16 },
+      { header: "Last Login (UTC)", key: "lastLoginAt", width: 24 },
+      { header: "Last Device", key: "lastLoginDevice", width: 26 }
+    ];
+    styleExcelHeader(sheet);
+
+    const sorted = [...db.users].sort((a, b) => String(a.memberId || "").localeCompare(String(b.memberId || "")));
+    for (const u of sorted) {
+      sheet.addRow({
+        memberId: u.memberId || "",
+        fullName: u.fullName || "",
+        mobile: u.mobile || "",
+        email: u.email || "",
+        role: u.role || "",
+        status: u.status || "",
+        verificationStatus: u.verificationStatus || "",
+        passwordStatus: getPasswordStatus(u),
+        passwordUpdatedAt: u.passwordUpdatedAt || "",
+        activeSessions: activeCountByUser.get(u.id) || 0,
+        lastLoginAt: u.lastLoginAt || "",
+        lastLoginDevice: u.lastLoginDevice || ""
+      });
+    }
+
+    const buf = await wb.xlsx.writeBuffer();
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", 'attachment; filename="shalom-tabernacle-members.xlsx"');
+    return res.send(Buffer.from(buf));
+  } catch (err) {
+    console.error("EXPORT_XLSX_ERR:", err?.message || err);
+    return res.status(500).json({ success: false, message: "Unable to generate Excel roster." });
+  }
+});
+
+app.post("/api/admin/members/generate-credentials-xlsx", requirePermission("super_admin"), async (req, res) => {
+  try {
+    const nowIso = new Date().toISOString();
+    const generatedRows = await authStore.mutate((db) => {
+      const rows = [];
+      const sorted = [...db.users].sort((a, b) => String(a.memberId || "").localeCompare(String(b.memberId || "")));
+      for (const user of sorted) {
+        if (user.isEnvManaged || authStore.isEnvPasswordActiveForUser(user)) {
+          rows.push({
+            memberId: user.memberId || "",
+            fullName: user.fullName || "",
+            mobile: user.mobile || "",
+            role: user.role || "",
+            status: user.status || "",
+            password: "(Managed by ADMIN_PASSWORD env secret)",
+            passwordStatus: "env_managed",
+            updatedAt: user.passwordUpdatedAt || nowIso,
+            notes: "Super Admin password is controlled via ADMIN_PASSWORD environment variable."
+          });
+          continue;
+        }
+        const nextPassword = generateStrongReadablePassword();
+        user.passwordHash = hashPasswordWithScrypt(nextPassword);
+        user.passwordUpdatedAt = nowIso;
+        user.mustSetPassword = false;
+        user.updatedAt = nowIso;
+        authStore.revokeSessionsForUser(db, user.id, "credentials_excel_rotated", req.auth.user.memberId);
+
+        rows.push({
+          memberId: user.memberId || "",
+          fullName: user.fullName || "",
+          mobile: user.mobile || "",
+          role: user.role || "",
+          status: user.status || "",
+          password: nextPassword,
+          passwordStatus: "set",
+          updatedAt: nowIso,
+          notes: "Sign in with Member ID or registered mobile number. Store this sheet privately."
+        });
+      }
+
+      const rotatedCount = rows.filter((r) => r.passwordStatus === "set").length;
+      authStore.appendAuditLog(db, {
+        actor: req.auth.user,
+        action: "admin.credentials.excel_generated",
+        targetType: "users",
+        targetId: "bulk",
+        summary: `Rotated passwords for ${rotatedCount} account(s) and generated Excel credentials sheet`
+      });
+      logAuthEvent("admin.credentials.excel_generated", {
+        actorMemberId: req.auth.user.memberId,
+        rotatedCount,
+        ip: getClientIp(req)
+      });
+      return rows;
+    });
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "Shalom Tabernacle";
+    wb.created = new Date();
+    const sheet = wb.addWorksheet("Member Credentials");
+    sheet.columns = [
+      { header: "Member ID", key: "memberId", width: 16 },
+      { header: "Full Name", key: "fullName", width: 26 },
+      { header: "Mobile Number", key: "mobile", width: 20 },
+      { header: "Role", key: "role", width: 16 },
+      { header: "Status", key: "status", width: 14 },
+      { header: "Login Password", key: "password", width: 34 },
+      { header: "Password Status", key: "passwordStatus", width: 16 },
+      { header: "Updated (UTC)", key: "updatedAt", width: 24 },
+      { header: "Notes", key: "notes", width: 48 }
+    ];
+    styleExcelHeader(sheet);
+    for (const row of generatedRows) {
+      sheet.addRow(row);
+    }
+
+    await fsp.mkdir(EXPORTS_DIR, { recursive: true });
+    const buf = await wb.xlsx.writeBuffer();
+    await fsp.writeFile(CREDENTIALS_XLSX_PATH, Buffer.from(buf));
+
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", 'attachment; filename="shalom-tabernacle-credentials.xlsx"');
+    return res.send(Buffer.from(buf));
+  } catch (err) {
+    console.error("GEN_CREDS_XLSX_ERR:", err?.message || err);
+    return res.status(500).json({ success: false, message: "Unable to generate credentials Excel sheet." });
+  }
+});
+
+app.get("/api/admin/members/download-credentials-xlsx", requirePermission("super_admin"), async (_req, res) => {
+  try {
+    const buf = await fsp.readFile(CREDENTIALS_XLSX_PATH);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", 'attachment; filename="shalom-tabernacle-credentials.xlsx"');
+    return res.send(buf);
+  } catch {
+    return res.status(404).json({
+      success: false,
+      message: "No credentials sheet found yet. Click 'Generate New Passwords (.xlsx)' first."
+    });
+  }
 });
 
 app.post("/api/admin/members", requirePermission("members.create"), async (req, res) => {
