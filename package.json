@@ -10,7 +10,8 @@
     "build": "node --check server.js && node --check app.js && node --check admin.js && node --check service-worker.js",
     "lint": "node --check server.js && node --check app.js && node --check admin.js && node --check service-worker.js",
     "apk:prepare": "node scripts/prepare-apk-web.mjs",
-    "apk:sync": "node scripts/prepare-apk-web.mjs && npx cap sync android"
+    "apk:sync": "node scripts/prepare-apk-web.mjs && npx cap sync android",
+    "ota:build": "node scripts/build-ota-bundle.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8",
@@ -19,6 +20,7 @@
     "@capacitor/core": "8",
     "@capacitor/splash-screen": "8",
     "@capacitor/status-bar": "8",
+    "@capawesome/capacitor-live-update": "8.10.0",
     "express": "^5.3.0"
   }
 }

@@ -11,6 +11,7 @@
         "@capacitor/core": "8",
         "@capacitor/splash-screen": "8",
         "@capacitor/status-bar": "8",
+        "@capawesome/capacitor-live-update": "8.10.0",
         "express": "^5.3.0",
       },
     },
@@ -27,6 +28,10 @@
     "@capacitor/splash-screen": ["@capacitor/splash-screen@8.0.3", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-OB2VUTdaUEw4ldFuncx+jtP4XMkmghN+tZSf5HxI9Q5I//ZEYLXGTnnWc0byY/1sXopF1jWce6g1H5FyUWIS+A=="],
 
     "@capacitor/status-bar": ["@capacitor/status-bar@8.0.5", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-6pNQfq4/DRcpSUs3UT0G7Q8NjwjwVYbEbISOjtJYkQBrA+PfmQDMUTRXcsSPUq3bbQPQpfw1MIQHp8ej+Z55cA=="],
+
+    "@capawesome/capacitor-live-update": ["@capawesome/capacitor-live-update@8.10.0", "", { "dependencies": { "@capawesome/electron-live-update": "^0.3.0" }, "peerDependencies": { "@capacitor/core": ">=8.0.0", "@capawesome/capacitor-electron": ">=0.2.0" }, "optionalPeers": ["@capawesome/capacitor-electron"] }, "sha512-93PDuD/gP3DDa6HHpZ+mPrpF7TaNipwQsZnv8UmNVdEKCKOYMwyRpxx1t/lU7/jaKrNbFjPBrzDsEzmDTPsCgw=="],
+
+    "@capawesome/electron-live-update": ["@capawesome/electron-live-update@0.3.1", "", { "dependencies": { "yauzl": "^3.2.0" }, "peerDependencies": { "electron": ">=28.0.0" }, "optionalPeers": ["electron"] }, "sha512-DCfsiN5gQpg93jgQFYR52cRZA8iUQk/O2cxkgJuUO0tVBT7qXEODZKCnUeGIPg2wdoUGhaww5fq8vqX/k2hpqg=="],
 
     "@ionic/cli-framework-output": ["@ionic/cli-framework-output@2.2.8", "", { "dependencies": { "@ionic/utils-terminal": "2.3.5", "debug": "^4.0.0", "tslib": "^2.0.1" } }, "sha512-TshtaFQsovB4NWRBydbNFawql6yul7d5bMiW1WYYf17hd99V6xdDdk3vtF51bw6sLkxON3bDQpWsnUc9/hVo3g=="],
 
@@ -321,6 +326,8 @@
     "xmlbuilder": ["xmlbuilder@15.1.1", "", {}, "sha512-yMqGBqtXyeN1e3TGYvgNgDVZ3j84W4cwkOXQswghol6APgZWaff9lnbvN7MHYJOiXsvGPXtjTYJEiC9J2wv9Eg=="],
 
     "yauzl": ["yauzl@2.10.0", "", { "dependencies": { "buffer-crc32": "~0.2.3", "fd-slicer": "~1.1.0" } }, "sha512-p4a9I6X6nu6IhoGmBqAcbJy1mlC4j27vEPZX9F4L4/vZT3Lyq1VkFHw/V/PUcB9Buo+DG3iHkT0x3Qya58zc3g=="],
+
+    "@capawesome/electron-live-update/yauzl": ["yauzl@3.4.0", "", { "dependencies": { "pend": "~1.2.0" } }, "sha512-jIH9yLR9wqr0wOS0TpBvo/g/2UgZH5qePVbjgRliiF0BYvOZyaBknKsF+x9Iht0O6sqgnB93rCICdOZFecJuDw=="],
 
     "@ionic/utils-fs/fs-extra": ["fs-extra@9.1.0", "", { "dependencies": { "at-least-node": "^1.0.0", "graceful-fs": "^4.2.0", "jsonfile": "^6.0.1", "universalify": "^2.0.0" } }, "sha512-hcg3ZmepS30/7BSFqRvoo3DOMQu7IjqxO5nCDt+zM9XWjb33Wg7ziNT+Qvqbuc3+gWpzO02JubVyk2G4Zvo1OQ=="],
 

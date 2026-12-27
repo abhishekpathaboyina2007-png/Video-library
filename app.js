@@ -33,10 +33,15 @@ const INSTALL_DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
 const APP_UPDATE_CONFIG = {
   githubRepo: "__GITHUB_REPO__",
   currentVersion: "__APP_VERSION__",
-  checkIntervalMs: 6 * 60 * 60 * 1000
+  builtInBundleId: "__OTA_BUNDLE_ID__",
+  checkIntervalMs: 6 * 60 * 60 * 1000,
+  otaCheckIntervalMs: 15 * 60 * 1000,
+  otaPollIntervalMs: 30 * 60 * 1000
 };
 const UPDATE_LAST_CHECK_KEY = "shalomUpdateLastCheckedAt";
 const UPDATE_DISMISSED_TAG_KEY = "shalomUpdateDismissedTag";
+const OTA_LAST_CHECK_KEY = "shalomOtaLastCheckedAt";
+const OTA_LAST_STATUS_KEY = "shalomOtaLastStatus";
 
 const LEGACY_LIGHT_THEMES = new Set([
   "light", "purewhite", "olive", "sky", "lavender", "sand", "mint", "rose",
@@ -938,6 +943,8 @@ function applyFonts(enKey, teKey) {
       const link = document.createElement("link");
       link.id = "dynamicFontStylesheet";
       link.rel = "stylesheet";
+      link.media = "print";
+      link.onload = () => { link.media = "all"; };
       link.href = href;
       document.head.appendChild(link);
     }
@@ -6623,6 +6630,9 @@ function initPastorAdmin() {
 initThumbnailDelegation();
 
 document.addEventListener("DOMContentLoaded", () => {
+  // Signal healthy boot immediately to prevent LiveUpdate rollback timer.
+  markLiveUpdateReady();
+
   seedWatchedFromHistory();
   initLanguageSwitcher();
   initThemeSwitcher();
@@ -6640,6 +6650,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initIntroReveal();
   initCapacitorNativeFeatures();
   initAppUpdateChecker();
+  initSilentOtaUpdater();
   if (typeof renderHistory === "function") renderHistory();
   renderContinueWatching();
   renderFavorites();
@@ -6917,8 +6928,11 @@ function initAppUpdateChecker() {
   const checkBtn = document.getElementById("checkUpdateBtn");
   const dismissBtn = document.getElementById("updateBannerDismissBtn");
 
-  checkBtn?.addEventListener("click", () => {
-    checkForAppUpdate({ manual: true });
+  checkBtn?.addEventListener("click", async () => {
+    await checkForAppUpdate({ manual: true });
+    if (isNativeCapacitorApp()) {
+      await checkAndStageOtaUpdate({ manual: true });
+    }
   });
 
   dismissBtn?.addEventListener("click", () => {
@@ -6930,14 +6944,7 @@ function initAppUpdateChecker() {
     }
   });
 
-  getInstalledAppVersion().then((ver) => {
-    const versionLabel = document.getElementById("settingsCurrentVersion");
-    if (versionLabel) {
-      versionLabel.textContent = isNativeCapacitorApp()
-        ? `Android App v${ver}`
-        : `Web Version (${ver}) — updates automatically`;
-    }
-  });
+  refreshUpdateVersionLabels();
 
   if (isNativeCapacitorApp()) {
     setTimeout(() => {
@@ -6945,4 +6952,347 @@ function initAppUpdateChecker() {
     }, 2500);
   }
 }
+
+/* ==========================================
+   SILENT AUTOMATIC OTA UPDATES
+   (@capawesome/capacitor-live-update v8)
+   Lifecycle: Publish -> Detect -> Download
+   silently -> Verify SHA-256 -> Prepare ->
+   Activate on next launch (never reloads)
+========================================== */
+
+let otaCheckInFlight = false;
+let otaReadyCalled = false;
+let otaPollTimerId = null;
+
+function getLiveUpdatePlugin() {
+  if (!isNativeCapacitorApp()) return null;
+  return window.Capacitor?.Plugins?.LiveUpdate || null;
+}
+
+function getBuiltInBundleId() {
+  const raw = String(APP_UPDATE_CONFIG.builtInBundleId || "").trim();
+  if (!raw || /^__.*__$/.test(raw)) return "";
+  return raw;
+}
+
+function isValidSha256Hex(value) {
+  return typeof value === "string" && /^[a-fA-F0-9]{64}$/.test(value.trim());
+}
+
+function isValidOtaBundleId(value) {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.toLowerCase() === "public") return false;
+  if (trimmed.length > 80) return false;
+  return /^[A-Za-z0-9._-]+$/.test(trimmed);
+}
+
+function isSafeOtaDownloadUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === "github.com" ||
+      host.endsWith(".githubusercontent.com")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function saveOtaStatus(text) {
+  try {
+    localStorage.setItem(OTA_LAST_STATUS_KEY, String(text || ""));
+  } catch {}
+}
+
+async function refreshUpdateVersionLabels() {
+  const versionLabel = document.getElementById("settingsCurrentVersion");
+  const otaLabel = document.getElementById("settingsOtaBundleInfo");
+  const ver = await getInstalledAppVersion();
+  const liveUpdate = getLiveUpdatePlugin();
+
+  if (versionLabel) {
+    if (isNativeCapacitorApp()) {
+      let codeSuffix = "";
+      try {
+        const codeRes = await liveUpdate?.getVersionCode?.();
+        if (codeRes?.versionCode) codeSuffix = ` (build ${codeRes.versionCode})`;
+      } catch {}
+      versionLabel.textContent = `Android App v${ver}${codeSuffix}`;
+    } else {
+      versionLabel.textContent = `Web Version (${ver}) — updates automatically`;
+    }
+  }
+
+  if (otaLabel) {
+    if (!isNativeCapacitorApp()) {
+      otaLabel.textContent = "Web app updates automatically when deployed";
+      return;
+    }
+    if (!liveUpdate) {
+      otaLabel.textContent = "OTA plugin unavailable in this APK build";
+      return;
+    }
+    try {
+      const [currentRes, nextRes] = await Promise.all([
+        liveUpdate.getCurrentBundle().catch(() => ({ bundleId: null })),
+        liveUpdate.getNextBundle().catch(() => ({ bundleId: null }))
+      ]);
+      const activeId = currentRes?.bundleId || getBuiltInBundleId() || "Built-in";
+      const nextId = nextRes?.bundleId || null;
+      if (nextId && nextId !== currentRes?.bundleId) {
+        otaLabel.textContent = `Active: ${activeId} · Ready for next launch: ${nextId}`;
+      } else {
+        otaLabel.textContent = `Active: ${activeId}`;
+      }
+    } catch {
+      otaLabel.textContent = getBuiltInBundleId() || "Built-in version";
+    }
+  }
+}
+
+async function markLiveUpdateReady() {
+  if (otaReadyCalled) return;
+  const liveUpdate = getLiveUpdatePlugin();
+  if (!liveUpdate || typeof liveUpdate.ready !== "function") return;
+  otaReadyCalled = true;
+  try {
+    const result = await liveUpdate.ready();
+    if (result?.rollback) {
+      saveOtaStatus("Previous web update rolled back safely to a working bundle.");
+    }
+  } catch {
+    // Allow retry later if bridge wasn't ready yet
+    otaReadyCalled = false;
+  }
+}
+
+async function fetchOtaManifest(repo) {
+  const directUrl = `https://github.com/${repo}/releases/download/ota-latest/ota-manifest.json?t=${Date.now()}`;
+  try {
+    const res = await fetch(directUrl, { cache: "no-store" });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {}
+
+  // Fallback: locate ota-manifest.json asset via GitHub Releases API
+  const apiRes = await fetch(`https://api.github.com/repos/${repo}/releases/tags/ota-latest`, {
+    headers: { Accept: "application/vnd.github+json" },
+    cache: "no-store"
+  });
+  if (!apiRes.ok) {
+    if (apiRes.status === 404) return null;
+    throw new Error(`Manifest fetch failed: ${apiRes.status}`);
+  }
+  const release = await apiRes.json();
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+  const manifestAsset = assets.find(
+    (asset) =>
+      asset?.name === "ota-manifest.json" &&
+      isSafeOtaDownloadUrl(asset.browser_download_url)
+  );
+  if (!manifestAsset) return null;
+
+  const assetRes = await fetch(manifestAsset.browser_download_url, { cache: "no-store" });
+  if (!assetRes.ok) {
+    throw new Error(`Manifest asset fetch failed: ${assetRes.status}`);
+  }
+  return await assetRes.json();
+}
+
+function isOtaManifestCompatible(manifest, installedVersionCode) {
+  const minCode = Number(manifest?.minNativeVersionCode);
+  if (Number.isFinite(minCode) && minCode > 0 && installedVersionCode < minCode) {
+    return { ok: false, reason: `Requires native APK build ${minCode} or newer.` };
+  }
+  if (manifest?.maxNativeVersionCode !== null && manifest?.maxNativeVersionCode !== undefined) {
+    const maxCode = Number(manifest.maxNativeVersionCode);
+    if (Number.isFinite(maxCode) && maxCode > 0 && installedVersionCode > maxCode) {
+      return { ok: false, reason: "This web bundle targets an older native APK." };
+    }
+  }
+  return { ok: true, reason: "" };
+}
+
+async function checkAndStageOtaUpdate({ manual = false } = {}) {
+  const liveUpdate = getLiveUpdatePlugin();
+  if (!liveUpdate) return;
+  if (otaCheckInFlight) return;
+
+  const repo = getConfiguredUpdateRepo();
+  if (!repo) {
+    if (manual) {
+      setUpdateStatus("OTA repository is not configured in this build yet.");
+    }
+    return;
+  }
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return;
+  }
+
+  if (!manual) {
+    try {
+      const last = parseInt(localStorage.getItem(OTA_LAST_CHECK_KEY) || "0", 10);
+      if (Number.isFinite(last) && Date.now() - last < APP_UPDATE_CONFIG.otaCheckIntervalMs) {
+        return;
+      }
+    } catch {}
+  }
+
+  otaCheckInFlight = true;
+  try {
+    await markLiveUpdateReady();
+
+    try {
+      localStorage.setItem(OTA_LAST_CHECK_KEY, String(Date.now()));
+    } catch {}
+
+    const manifest = await fetchOtaManifest(repo);
+    if (!manifest || typeof manifest !== "object") {
+      if (manual) {
+        await refreshUpdateVersionLabels();
+      }
+      return;
+    }
+
+    const bundleId = String(manifest.bundleId || "").trim();
+    const downloadUrl = String(manifest.url || "").trim();
+    const checksum = String(manifest.checksum || "").trim().toLowerCase();
+    const signature = manifest.signature ? String(manifest.signature).trim() : undefined;
+
+    // Strict manifest integrity validation
+    if (!isValidOtaBundleId(bundleId)) return;
+    if (!isSafeOtaDownloadUrl(downloadUrl)) return;
+    if (!isValidSha256Hex(checksum)) return;
+
+    // Check native APK compatibility before downloading anything
+    let installedVersionCode = 0;
+    try {
+      const vcRes = await liveUpdate.getVersionCode();
+      installedVersionCode = parseInt(String(vcRes?.versionCode || "0"), 10) || 0;
+    } catch {}
+
+    const compat = isOtaManifestCompatible(manifest, installedVersionCode);
+    if (!compat.ok) {
+      if (manual) {
+        setUpdateStatus(`Web update ${bundleId} requires a newer APK. ${compat.reason}`);
+      }
+      return;
+    }
+
+    // Read device bundle state to prevent duplicate/rolled-back downloads
+    const [currentRes, nextRes, downloadedRes, blockedRes] = await Promise.all([
+      liveUpdate.getCurrentBundle().catch(() => ({ bundleId: null })),
+      liveUpdate.getNextBundle().catch(() => ({ bundleId: null })),
+      liveUpdate.getDownloadedBundles().catch(() => ({ bundleIds: [] })),
+      liveUpdate.getBlockedBundles().catch(() => ({ bundleIds: [] }))
+    ]);
+
+    const currentId = currentRes?.bundleId || "";
+    const nextId = nextRes?.bundleId || "";
+    const builtInId = getBuiltInBundleId();
+    const downloadedIds = Array.isArray(downloadedRes?.bundleIds) ? downloadedRes.bundleIds : [];
+    const blockedIds = Array.isArray(blockedRes?.bundleIds) ? blockedRes.bundleIds : [];
+
+    // Already running this bundle (either via OTA or built into the APK)
+    if (bundleId === currentId || (!currentId && builtInId && bundleId === builtInId)) {
+      await refreshUpdateVersionLabels();
+      return;
+    }
+
+    // Already downloaded and queued for the next launch
+    if (bundleId === nextId) {
+      if (manual) {
+        setUpdateStatus(`Web update ${bundleId} is already downloaded and will activate next time you open the app.`, true);
+      }
+      await refreshUpdateVersionLabels();
+      return;
+    }
+
+    // Automatically skip bundles that previously failed and were rolled back
+    if (blockedIds.includes(bundleId)) {
+      return;
+    }
+
+    // If already downloaded locally on device, stage it without re-downloading
+    if (!downloadedIds.includes(bundleId)) {
+      const downloadOptions = {
+        artifactType: "zip",
+        bundleId,
+        url: downloadUrl,
+        checksum
+      };
+      if (signature) {
+        downloadOptions.signature = signature;
+      }
+
+      // Silent background download & native SHA-256 verification inside OkHttp
+      await liveUpdate.downloadBundle(downloadOptions);
+    }
+
+    // Stage for next app launch ONLY — never reload mid-session
+    await liveUpdate.setNextBundle({ bundleId });
+    saveOtaStatus(`Staged ${bundleId} for next launch`);
+    await refreshUpdateVersionLabels();
+
+    if (manual) {
+      setUpdateStatus(
+        `Update ${bundleId} downloaded and verified. It will activate automatically the next time you open the app.`,
+        true
+      );
+    }
+  } catch {
+    // Silent failure for background OTA so playback and browsing are never disrupted.
+    // On failure, clean native bundle state leaves the current working bundle untouched.
+    if (manual) {
+      await refreshUpdateVersionLabels();
+    }
+  } finally {
+    otaCheckInFlight = false;
+  }
+}
+
+function initSilentOtaUpdater() {
+  const liveUpdate = getLiveUpdatePlugin();
+  if (!liveUpdate) return;
+
+  markLiveUpdateReady();
+  refreshUpdateVersionLabels();
+
+  // Check shortly after launch without blocking initial paint or playback
+  setTimeout(() => {
+    checkAndStageOtaUpdate({ manual: false });
+  }, 3500);
+
+  // Check when returning to foreground (throttled by otaCheckIntervalMs)
+  const capApp = window.Capacitor?.Plugins?.App;
+  if (capApp && typeof capApp.addListener === "function") {
+    capApp.addListener("appStateChange", (state) => {
+      if (state && state.isActive) {
+        checkAndStageOtaUpdate({ manual: false });
+      }
+    });
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      checkAndStageOtaUpdate({ manual: false });
+    }
+  });
+
+  // Periodic background check while app remains open
+  if (otaPollTimerId) clearInterval(otaPollTimerId);
+  otaPollTimerId = setInterval(() => {
+    if (document.visibilityState === "visible") {
+      checkAndStageOtaUpdate({ manual: false });
+    }
+  }, APP_UPDATE_CONFIG.otaPollIntervalMs);
+}
+
 

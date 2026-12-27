@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK & OTA Updates
 
 on:
   push:
@@ -9,8 +9,18 @@ on:
       - "v*"
   workflow_dispatch:
     inputs:
+      mode:
+        description: "What to build"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - ota-only
+          - apk-only
+          - both
       build_type:
-        description: "Build variant (auto uses release when signing secrets are set)"
+        description: "APK build variant (auto uses release when signing secrets are set)"
         required: false
         default: "auto"
         type: choice
@@ -23,8 +33,292 @@ permissions:
   contents: write
 
 jobs:
+  detect-changes:
+    name: Detect Web vs Native Changes
+    runs-on: ubuntu-latest
+    outputs:
+      build_ota: ${{ steps.filter.outputs.build_ota }}
+      build_apk: ${{ steps.filter.outputs.build_apk }}
+      ota_bundle_id: ${{ steps.meta.outputs.ota_bundle_id }}
+      ota_web_version: ${{ steps.meta.outputs.ota_web_version }}
+      apk_version_name: ${{ steps.meta.outputs.apk_version_name }}
+      apk_version_code: ${{ steps.meta.outputs.apk_version_code }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute separate OTA and APK version metadata
+        id: meta
+        shell: bash
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          OTA_BUNDLE_ID="ota-b${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
+          OTA_WEB_VERSION="1.0.${GITHUB_RUN_NUMBER}"
+
+          APK_VERSION_CODE="${GITHUB_RUN_NUMBER}"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            APK_VERSION_NAME="${GITHUB_REF#refs/tags/v}"
+          else
+            APK_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          fi
+
+          echo "ota_bundle_id=${OTA_BUNDLE_ID}" >> "$GITHUB_OUTPUT"
+          echo "ota_web_version=${OTA_WEB_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "apk_version_name=${APK_VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_version_code=${APK_VERSION_CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Decide whether to build OTA bundle and/or APK
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ github.event.inputs.mode || 'auto' }}
+          BEFORE_SHA: ${{ github.event.before || '' }}
+          ZERO_SHA: "0000000000000000000000000000000000000000"
+        run: |
+          BUILD_OTA="false"
+          BUILD_APK="false"
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            case "$INPUT_MODE" in
+              ota-only) BUILD_OTA="true"; BUILD_APK="false" ;;
+              apk-only) BUILD_OTA="false"; BUILD_APK="true" ;;
+              both) BUILD_OTA="true"; BUILD_APK="true" ;;
+              *) BUILD_OTA="true"; BUILD_APK="true" ;;
+            esac
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            # Version tags (v*) always build the native APK release
+            BUILD_APK="true"
+            BUILD_OTA="false"
+          else
+            # Compare github.event.before..github.sha so multi-commit pushes never miss native changes.
+            # Fall back to building both on initial pushes, force pushes, or missing history.
+            if [[ -z "$BEFORE_SHA" || "$BEFORE_SHA" == "$ZERO_SHA" ]]; then
+              echo "Initial push or missing before SHA; building both OTA and APK."
+              CHANGED="ALL"
+            elif ! git cat-file -e "${BEFORE_SHA}^{commit}" >/dev/null 2>&1; then
+              echo "Previous commit ${BEFORE_SHA} unavailable (force push or shallow history); building both OTA and APK."
+              CHANGED="ALL"
+            elif ! git merge-base --is-ancestor "$BEFORE_SHA" "$GITHUB_SHA" >/dev/null 2>&1; then
+              echo "Force push detected (${BEFORE_SHA} is not an ancestor of ${GITHUB_SHA}); building both OTA and APK."
+              CHANGED="ALL"
+            elif ! CHANGED="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")"; then
+              echo "Unable to diff ${BEFORE_SHA}..${GITHUB_SHA}; building both OTA and APK."
+              CHANGED="ALL"
+            fi
+
+            echo "Diff range: ${BEFORE_SHA:-<none>}..${GITHUB_SHA}"
+            echo "Changed files:"
+            echo "$CHANGED"
+
+            if [[ "$CHANGED" == "ALL" ]]; then
+              BUILD_OTA="true"
+              BUILD_APK="true"
+            else
+              if echo "$CHANGED" | grep -qE '^(android/|capacitor\.config\.json$|package\.json$|package-lock\.json$|bun\.lock$|\.github/workflows/build-android-apk\.yml$)'; then
+                BUILD_APK="true"
+              fi
+              if echo "$CHANGED" | grep -qE '^(index\.html$|app\.js$|admin\.html$|admin\.js$|manifest\.json$|service-worker\.js$|logo\.png$|app-icon-192\.png$|app-icon-512\.png$|intro\.mp4$|Dash\.jpg$|ota-config\.json$|scripts/prepare-apk-web\.mjs$|scripts/build-ota-bundle\.mjs$)'; then
+                BUILD_OTA="true"
+              fi
+            fi
+          fi
+
+          echo "build_ota=${BUILD_OTA}" >> "$GITHUB_OUTPUT"
+          echo "build_apk=${BUILD_APK}" >> "$GITHUB_OUTPUT"
+          echo "Decision -> build_ota=${BUILD_OTA}, build_apk=${BUILD_APK}"
+
+  publish-ota-bundle:
+    name: Build & Publish OTA Web Bundle
+    needs: detect-changes
+    if: needs.detect-changes.outputs.build_ota == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Extract short commit message
+        id: msg
+        shell: bash
+        run: |
+          NOTES="$(git log -1 --pretty=%s | tr -d '\r\n' | cut -c1-180)"
+          echo "notes=${NOTES}" >> "$GITHUB_OUTPUT"
+
+      - name: Build OTA ZIP and SHA-256 manifest
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_SHA: ${{ github.sha }}
+          OTA_BUNDLE_ID: ${{ needs.detect-changes.outputs.ota_bundle_id }}
+          OTA_WEB_VERSION: ${{ needs.detect-changes.outputs.ota_web_version }}
+          OTA_NOTES: ${{ steps.msg.outputs.notes }}
+          OTA_PRIVATE_KEY_PEM: ${{ secrets.OTA_PRIVATE_KEY_PEM }}
+        run: node scripts/build-ota-bundle.mjs
+
+      - name: Upload OTA bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShalomTabernacle-OTA-${{ needs.detect-changes.outputs.ota_bundle_id }}
+          path: ota-dist/*
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish immutable OTA bundle release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.detect-changes.outputs.ota_bundle_id }}
+          name: "OTA Web Update ${{ needs.detect-changes.outputs.ota_web_version }} (${{ needs.detect-changes.outputs.ota_bundle_id }})"
+          body: |
+            Automatic Over-The-Air web bundle for **Shalom Tabernacle**.
+            - Bundle ID: `${{ needs.detect-changes.outputs.ota_bundle_id }}`
+            - Web Version: `${{ needs.detect-changes.outputs.ota_web_version }}`
+            - Change: ${{ steps.msg.outputs.notes }}
+          prerelease: true
+          make_latest: "false"
+          files: |
+            ota-dist/${{ needs.detect-changes.outputs.ota_bundle_id }}.zip
+            ota-dist/ota-manifest.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update rolling ota-latest manifest pointer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          BUNDLE_ID: ${{ needs.detect-changes.outputs.ota_bundle_id }}
+        run: |
+          set -euo pipefail
+          MANIFEST_FILE="ota-dist/ota-manifest.json"
+          if [[ ! -s "$MANIFEST_FILE" ]]; then
+            echo "Error: missing or empty ${MANIFEST_FILE}"
+            exit 1
+          fi
+
+          # Validate manifest JSON and matching bundleId before touching ota-latest
+          node -e '
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            if (data.bundleId !== process.argv[2]) {
+              throw new Error(`Manifest bundleId mismatch: ${data.bundleId} !== ${process.argv[2]}`);
+            }
+          ' "$MANIFEST_FILE" "$BUNDLE_ID"
+
+          EXPECTED_SIZE="$(wc -c < "$MANIFEST_FILE" | tr -d '[:space:]')"
+
+          if ! RELEASE_JSON="$(gh api "repos/${REPO}/releases/tags/ota-latest" 2>/dev/null)"; then
+            gh release create ota-latest "$MANIFEST_FILE" \
+              --repo "$REPO" \
+              --title "Latest OTA Manifest" \
+              --notes "Rolling pointer manifest for silent automatic OTA updates. Do not delete." \
+              --prerelease \
+              --latest=false
+            exit 0
+          fi
+
+          # Parse release ID, existing live manifest ID, and any stale staged assets
+          RELEASE_ID="$(printf '%s' "$RELEASE_JSON" | node -e '
+            const r = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            console.log(r.id || "");
+          ')"
+          OLD_ASSET_ID="$(printf '%s' "$RELEASE_JSON" | node -e '
+            const r = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const a = (r.assets || []).find((x) => x.name === "ota-manifest.json");
+            console.log(a ? a.id : "");
+          ')"
+          STALE_TEMP_IDS="$(printf '%s' "$RELEASE_JSON" | node -e '
+            const r = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            for (const a of (r.assets || [])) {
+              if (a.name && a.name.startsWith("ota-manifest.tmp-")) console.log(a.id);
+            }
+          ')"
+
+          if [[ -z "$RELEASE_ID" ]]; then
+            echo "Error: could not resolve ota-latest release ID"
+            exit 1
+          fi
+
+          # 1. Stage the new manifest under a temporary asset name so the live
+          #    ota-manifest.json continues serving throughout the entire upload.
+          TEMP_NAME="ota-manifest.tmp-${BUNDLE_ID}.json"
+          UPLOAD_RESPONSE="$(curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "Content-Type: application/json" \
+            --data-binary "@${MANIFEST_FILE}" \
+            "https://uploads.github.com/repos/${REPO}/releases/${RELEASE_ID}/assets?name=${TEMP_NAME}")"
+
+          TEMP_ASSET_ID="$(printf '%s' "$UPLOAD_RESPONSE" | node -e '
+            const a = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            if (!a.id || a.state !== "uploaded" || Number(a.size) !== Number(process.argv[1])) {
+              throw new Error(`Staged asset verification failed: id=${a.id} state=${a.state} size=${a.size} expected=${process.argv[1]}`);
+            }
+            console.log(a.id);
+          ' "$EXPECTED_SIZE")" || {
+            FAILED_ID="$(printf '%s' "$UPLOAD_RESPONSE" | node -e '
+              try { const a = JSON.parse(require("fs").readFileSync(0, "utf8")); if (a.id) console.log(a.id); } catch {}
+            ')"
+            if [[ -n "$FAILED_ID" ]]; then
+              gh api -X DELETE "repos/${REPO}/releases/assets/${FAILED_ID}" >/dev/null 2>&1 || true
+            fi
+            echo "Error: staged manifest upload failed verification; existing ota-manifest.json left untouched."
+            exit 1
+          }
+
+          # 2. Swap in the already-uploaded asset: delete old asset and immediately
+          #    rename the verified staged asset (tiny metadata window instead of full upload).
+          if [[ -n "$OLD_ASSET_ID" ]]; then
+            gh api -X DELETE "repos/${REPO}/releases/assets/${OLD_ASSET_ID}" >/dev/null
+          fi
+
+          RENAMED="false"
+          for attempt in 1 2 3; do
+            if gh api -X PATCH "repos/${REPO}/releases/assets/${TEMP_ASSET_ID}" -f name="ota-manifest.json" >/dev/null; then
+              RENAMED="true"
+              break
+            fi
+            echo "Rename attempt ${attempt} failed; retrying..."
+            sleep 1
+          done
+
+          if [[ "$RENAMED" != "true" ]]; then
+            echo "Error: failed to rename staged asset ${TEMP_ASSET_ID} to ota-manifest.json"
+            exit 1
+          fi
+
+          # 3. Verify final live asset size and clean up any stale temp assets from prior runs
+          FINAL_ASSET_SIZE="$(gh api "repos/${REPO}/releases/tags/ota-latest" | node -e '
+            const r = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const a = (r.assets || []).find((x) => x.name === "ota-manifest.json");
+            console.log(a ? a.size : "");
+          ')"
+          if [[ "$FINAL_ASSET_SIZE" != "$EXPECTED_SIZE" ]]; then
+            echo "Error: final ota-manifest.json size mismatch (${FINAL_ASSET_SIZE} !== ${EXPECTED_SIZE})"
+            exit 1
+          fi
+
+          for stale_id in $STALE_TEMP_IDS; do
+            if [[ "$stale_id" != "$TEMP_ASSET_ID" ]]; then
+              gh api -X DELETE "repos/${REPO}/releases/assets/${stale_id}" >/dev/null 2>&1 || true
+            fi
+          done
+
+          echo "Updated ota-latest/ota-manifest.json safely for ${BUNDLE_ID} (${EXPECTED_SIZE} bytes)."
+
   build-android-apk:
     name: Build Shalom Tabernacle APK
+    needs: detect-changes
+    if: needs.detect-changes.outputs.build_apk == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -45,24 +339,11 @@ jobs:
             npm install
           fi
 
-      - name: Determine version metadata
-        id: meta
-        shell: bash
-        run: |
-          VERSION_CODE="${GITHUB_RUN_NUMBER}"
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            RAW_TAG="${GITHUB_REF#refs/tags/v}"
-            VERSION_NAME="${RAW_TAG}"
-          else
-            VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
-          fi
-          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
-          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-
-      - name: Prepare web assets, inject update config, and sync Capacitor Android
+      - name: Prepare web assets, inject update & OTA config, and sync Capacitor Android
         env:
           APP_REPO: ${{ github.repository }}
-          APP_VERSION: ${{ steps.meta.outputs.version_name }}
+          APP_VERSION: ${{ needs.detect-changes.outputs.apk_version_name }}
+          OTA_BUNDLE_ID: ${{ needs.detect-changes.outputs.ota_bundle_id }}
         run: |
           npm run apk:prepare
           node -e '
@@ -71,7 +352,8 @@ jobs:
             let content = fs.readFileSync(p, "utf8");
             content = content
               .replace("__GITHUB_REPO__", process.env.APP_REPO || "")
-              .replace("__APP_VERSION__", process.env.APP_VERSION || "1.0.0");
+              .replace("__APP_VERSION__", process.env.APP_VERSION || "1.0.0")
+              .replace("__OTA_BUNDLE_ID__", process.env.OTA_BUNDLE_ID || "");
             fs.writeFileSync(p, content, "utf8");
           '
           npx cap sync android
@@ -113,8 +395,8 @@ jobs:
         working-directory: android
         shell: bash
         env:
-          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
-          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ needs.detect-changes.outputs.apk_version_code }}
+          VERSION_NAME: ${{ needs.detect-changes.outputs.apk_version_name }}
           ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}

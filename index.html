@@ -126,6 +126,8 @@
             var fontLink = document.createElement("link");
             fontLink.id = "dynamicFontStylesheet";
             fontLink.rel = "stylesheet";
+            fontLink.media = "print";
+            fontLink.onload = function() { this.media = "all"; };
             fontLink.href = "https://fonts.googleapis.com/css2?" + families.join("&") + "&display=swap";
             document.head.appendChild(fontLink);
           }
@@ -141,12 +143,17 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://img.youtube.com" crossorigin>
 
-  <!-- Prime Video geometric sans font + matching Telugu fallbacks -->
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Telugu:wght@400;500;600;700;800&family=Noto+Serif+Telugu:wght@500;600;700&display=swap" rel="stylesheet">
+  <!-- Prime Video geometric sans font + matching Telugu fallbacks (non-blocking so slow/offline networks never delay startup) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Telugu:wght@400;500;600;700;800&family=Noto+Serif+Telugu:wght@500;600;700&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Telugu:wght@400;500;600;700;800&family=Noto+Serif+Telugu:wght@500;600;700&display=swap"></noscript>
 
 <style>
 :root {
   --text-scale:1;
+  --sat:max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --sar:max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  --sab:max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --sal:max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
   --bg:#00050D;
   --surface:#0F171E;
   --surface-alt:#19222C;
@@ -269,6 +276,8 @@
 html {
   scroll-behavior:smooth;
   -webkit-text-size-adjust:100%;
+  width:100%;
+  overflow-x:hidden;
 }
 
 body {
@@ -278,7 +287,9 @@ body {
   color:var(--white);
   font-family:var(--body);
   line-height:1.65;
+  width:100%;
   min-height:100vh;
+  min-height:100dvh;
   overflow-x:hidden;
   transition:background-color .2s ease,color .2s ease;
 }
@@ -294,8 +305,8 @@ a {
 /* HEADER */
 
 header {
-  min-height:78px;
-  padding:max(12px,env(safe-area-inset-top)) max(7%,env(safe-area-inset-right)) 12px max(7%,env(safe-area-inset-left));
+  min-height:calc(78px + var(--sat));
+  padding:calc(12px + var(--sat)) max(7%,var(--sar)) 12px max(7%,var(--sal));
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -1821,9 +1832,9 @@ header {
 
 @media(max-width:680px) {
   .floating-mini-player {
-    left:12px;
-    right:12px;
-    bottom:calc(76px + env(safe-area-inset-bottom));
+    left:calc(12px + var(--sal));
+    right:calc(12px + var(--sar));
+    bottom:calc(76px + var(--sab));
     width:auto;
   }
 }
@@ -2561,7 +2572,7 @@ header {
   display:flex;
   flex-direction:column;
   justify-content:space-between;
-  padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(26px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));
+  padding:calc(18px + var(--sat)) max(18px,var(--sar)) calc(26px + var(--sab)) max(18px,var(--sal));
 }
 
 .intro-top-bar {
@@ -3261,7 +3272,7 @@ header {
   display:flex;
   align-items:center;
   justify-content:center;
-  padding:20px;
+  padding:calc(16px + var(--sat)) max(16px,var(--sar)) calc(16px + var(--sab)) max(16px,var(--sal));
 }
 
 .modal-card {
@@ -3299,7 +3310,7 @@ header {
 
 .player-backdrop {
   z-index:340;
-  padding:16px;
+  padding:calc(12px + var(--sat)) max(12px,var(--sar)) calc(12px + var(--sab)) max(12px,var(--sal));
 }
 
 .player-card {
@@ -3476,14 +3487,17 @@ footer strong {
 /* TABLET */
 
 @media(max-width:920px) {
-  header { padding:11px 5%; }
+  header {
+    min-height:calc(70px + var(--sat));
+    padding:calc(11px + var(--sat)) max(5%,var(--sar)) 11px max(5%,var(--sal));
+  }
   .desktop-nav { gap:2px; }
   .nav-link { padding:8px 9px; font-size:11px; }
 
   .home-content,
   .page-content {
-    padding-left:5%;
-    padding-right:5%;
+    padding-left:max(5%,var(--sal));
+    padding-right:max(5%,var(--sar));
   }
 }
 
@@ -3491,27 +3505,28 @@ footer strong {
 
 @media(max-width:680px) {
   body {
-    padding-bottom:calc(72px + env(safe-area-inset-bottom));
+    padding-bottom:calc(72px + var(--sab));
   }
 
   header {
-    min-height:65px;
-    padding:9px 5%;
+    min-height:calc(64px + var(--sat));
+    padding:calc(9px + var(--sat)) max(4%,var(--sar)) 9px max(4%,var(--sal));
+    gap:10px;
     backdrop-filter:none;
     -webkit-backdrop-filter:none;
   }
 
-  .brand { gap:9px; min-width:0; }
-  .brand img { width:38px; height:38px; }
-  .brand-name { font-size:13px; letter-spacing:1.5px; }
-  .brand-name span { font-size:9px; letter-spacing:3px; }
-  .header-right { gap:6px; flex-shrink:0; }
+  .brand { gap:8px; min-width:0; flex-shrink:1; }
+  .brand img { width:36px; height:36px; flex-shrink:0; }
+  .brand-name { font-size:12.5px; letter-spacing:1.2px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .brand-name span { font-size:8.5px; letter-spacing:2.4px; }
+  .header-right { gap:5px; flex-shrink:0; }
   .desktop-nav { display:none; }
   .theme-toggle span,
   .settings-header-btn span { display:none; }
   .theme-toggle,
-  .settings-header-btn { padding:8px 10px; }
-  .lang-toggle { padding:8px 10px; font-size:10px; }
+  .settings-header-btn { padding:8px 9px; }
+  .lang-toggle { padding:8px 9px; font-size:10px; }
 
   .hero {
     min-height:390px;
@@ -3649,7 +3664,7 @@ footer strong {
   }
 
   .pwa-banner {
-    bottom:calc(80px + env(safe-area-inset-bottom));
+    bottom:calc(80px + var(--sab));
     flex-direction:column;
     align-items:stretch;
     gap:10px;
@@ -3660,7 +3675,7 @@ footer strong {
   }
 
   .toast {
-    bottom:calc(84px + env(safe-area-inset-bottom));
+    bottom:calc(84px + var(--sab));
   }
 
   .history-tools { align-items:center; }
@@ -3677,8 +3692,8 @@ footer strong {
     bottom:0;
     left:0;
     width:100%;
-    min-height:68px;
-    padding:7px 2% calc(7px + env(safe-area-inset-bottom));
+    min-height:calc(68px + var(--sab));
+    padding:7px max(2%,var(--sar)) calc(7px + var(--sab)) max(2%,var(--sal));
     justify-content:space-around;
     align-items:center;
     background:var(--bottom-nav-bg);
@@ -3722,6 +3737,12 @@ footer strong {
 
 @media(max-width:360px) {
   .grid { grid-template-columns:1fr; }
+  .brand img { width:32px; height:32px; }
+  .brand-name { font-size:11.5px; letter-spacing:1px; }
+  .brand-name span { font-size:7.5px; letter-spacing:1.8px; }
+  .theme-toggle,
+  .settings-header-btn,
+  .lang-toggle { padding:7px 8px; }
   .bottom-nav button { font-size:7.5px; }
 }
 
@@ -5102,7 +5123,7 @@ footer strong {
       <!-- APP UPDATES -->
       <div class="settings-card" id="settingsUpdatesCard">
         <h2 class="settings-card-title">App Updates</h2>
-        <p class="settings-card-desc">Check for the newest Android APK release directly from GitHub Releases.</p>
+        <p class="settings-card-desc">Web updates install silently in the background for the next app launch. Native APK updates are checked from GitHub Releases.</p>
 
         <div class="settings-row">
           <div class="settings-row-info">
@@ -5112,6 +5133,13 @@ footer strong {
           <div class="settings-actions" style="margin-top:0;">
             <button type="button" class="outline-button" id="checkUpdateBtn">Check for Updates</button>
             <a class="gold-button" id="settingsDownloadUpdateBtn" href="#" target="_blank" rel="noopener noreferrer" hidden style="text-decoration:none;display:inline-flex;align-items:center;">Download Update</a>
+          </div>
+        </div>
+
+        <div class="settings-row" id="settingsOtaRow">
+          <div class="settings-row-info">
+            <div class="settings-row-title">Web Bundle (OTA)</div>
+            <div class="settings-row-sub" id="settingsOtaBundleInfo">Built-in version</div>
           </div>
         </div>
 
@@ -5836,7 +5864,7 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- PUBLIC LIBRARY CONNECTION -->
-<script src="./app.js?v=39"></script>
+<script src="./app.js?v=41"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 
@@ -6176,99 +6204,128 @@ renderHistory();
 <!-- PWA SERVICE WORKER -->
 
 <script>
-if ("serviceWorker" in navigator) {
+(function() {
+  var isNativeCap = Boolean(
+    window.Capacitor &&
+    typeof window.Capacitor.isNativePlatform === "function" &&
+    window.Capacitor.isNativePlatform()
+  );
 
-  window.addEventListener("load", () => {
-
-    const hadController = Boolean(navigator.serviceWorker.controller);
-    const updateBanner = document.getElementById("pwaUpdateBanner");
-    const installBanner = document.getElementById("pwaInstallBanner");
-    const refreshBtn = document.getElementById("pwaUpdateRefreshBtn");
-    const dismissBtn = document.getElementById("pwaUpdateDismissBtn");
-    let waitingWorker = null;
-    let updateDismissed = false;
-    let refreshing = false;
-
-    function showUpdatePrompt(worker) {
-      if (!worker || !navigator.serviceWorker.controller) return;
-      waitingWorker = worker;
-      if (updateDismissed || !updateBanner) return;
-      if (installBanner) installBanner.hidden = true;
-      updateBanner.hidden = false;
+  // Inside Capacitor Android, OTA bundles are managed by @capawesome/capacitor-live-update.
+  // Do not run the PWA service worker in native WebView so it cannot serve stale files
+  // from a previous OTA bundle. Keep user localStorage and IndexedDB untouched.
+  if (isNativeCap) {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function(regs) {
+        regs.forEach(function(reg) { reg.unregister().catch(function() {}); });
+      }).catch(function() {});
     }
+    if ("caches" in window) {
+      caches.keys().then(function(keys) {
+        keys.forEach(function(key) {
+          if (key.indexOf("shalom-tabernacle-") === 0) {
+            caches.delete(key).catch(function() {});
+          }
+        });
+      }).catch(function() {});
+    }
+    return;
+  }
 
-    function watchRegistration(registration) {
-      if (registration.waiting && navigator.serviceWorker.controller) {
-        showUpdatePrompt(registration.waiting);
+  if ("serviceWorker" in navigator) {
+
+    window.addEventListener("load", () => {
+
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      const updateBanner = document.getElementById("pwaUpdateBanner");
+      const installBanner = document.getElementById("pwaInstallBanner");
+      const refreshBtn = document.getElementById("pwaUpdateRefreshBtn");
+      const dismissBtn = document.getElementById("pwaUpdateDismissBtn");
+      let waitingWorker = null;
+      let updateDismissed = false;
+      let refreshing = false;
+
+      function showUpdatePrompt(worker) {
+        if (!worker || !navigator.serviceWorker.controller) return;
+        waitingWorker = worker;
+        if (updateDismissed || !updateBanner) return;
+        if (installBanner) installBanner.hidden = true;
+        updateBanner.hidden = false;
       }
 
-      registration.addEventListener("updatefound", () => {
-        const newWorker = registration.installing;
-        if (!newWorker) return;
+      function watchRegistration(registration) {
+        if (registration.waiting && navigator.serviceWorker.controller) {
+          showUpdatePrompt(registration.waiting);
+        }
 
-        newWorker.addEventListener("statechange", () => {
-          if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
-            showUpdatePrompt(newWorker);
+        registration.addEventListener("updatefound", () => {
+          const newWorker = registration.installing;
+          if (!newWorker) return;
+
+          newWorker.addEventListener("statechange", () => {
+            if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+              showUpdatePrompt(newWorker);
+            }
+          });
+        });
+      }
+
+      if (refreshBtn) {
+        refreshBtn.addEventListener("click", () => {
+          if (!waitingWorker) {
+            window.location.reload();
+            return;
+          }
+          refreshBtn.disabled = true;
+          refreshBtn.textContent = typeof t === "function" ? t("updatingBtn") : "Updating...";
+          waitingWorker.postMessage({ type: "SKIP_WAITING" });
+
+          setTimeout(() => {
+            if (!refreshing) {
+              refreshing = true;
+              window.location.reload();
+            }
+          }, 1800);
+        });
+      }
+
+      if (dismissBtn && updateBanner) {
+        dismissBtn.addEventListener("click", () => {
+          updateDismissed = true;
+          updateBanner.hidden = true;
+          if (typeof syncInstallUI === "function") {
+            syncInstallUI();
           }
         });
+      }
+
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!hadController || refreshing) return;
+        refreshing = true;
+        window.location.reload();
       });
-    }
 
-    if (refreshBtn) {
-      refreshBtn.addEventListener("click", () => {
-        if (!waitingWorker) {
-          window.location.reload();
-          return;
-        }
-        refreshBtn.disabled = true;
-        refreshBtn.textContent = typeof t === "function" ? t("updatingBtn") : "Updating...";
-        waitingWorker.postMessage({ type: "SKIP_WAITING" });
+      navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" })
+        .then((registration) => {
+          console.log("Shalom App Ready");
+          watchRegistration(registration);
 
-        setTimeout(() => {
-          if (!refreshing) {
-            refreshing = true;
-            window.location.reload();
-          }
-        }, 1800);
-      });
-    }
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") {
+              registration.update().catch(() => {});
+            }
+          });
 
-    if (dismissBtn && updateBanner) {
-      dismissBtn.addEventListener("click", () => {
-        updateDismissed = true;
-        updateBanner.hidden = true;
-        if (typeof syncInstallUI === "function") {
-          syncInstallUI();
-        }
-      });
-    }
+          setInterval(() => {
+            registration.update().catch(() => {});
+          }, 30 * 60 * 1000);
+        })
+        .catch(error => console.error("App setup error:", error));
 
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (!hadController || refreshing) return;
-      refreshing = true;
-      window.location.reload();
     });
 
-    navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" })
-      .then((registration) => {
-        console.log("Shalom App Ready");
-        watchRegistration(registration);
-
-        document.addEventListener("visibilitychange", () => {
-          if (document.visibilityState === "visible") {
-            registration.update().catch(() => {});
-          }
-        });
-
-        setInterval(() => {
-          registration.update().catch(() => {});
-        }, 30 * 60 * 1000);
-      })
-      .catch(error => console.error("App setup error:", error));
-
-  });
-
-}
+  }
+})();
 </script>
 
 </body>
