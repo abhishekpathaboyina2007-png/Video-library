@@ -1,0 +1,15 @@
+# ============================================================================
+# Shalom Tabernacle — Caddy Reverse Proxy (Free Automatic HTTPS / Let's Encrypt)
+# Replace app.yourchurch.org with your real domain pointed at this server's IP.
+#
+# Usage on Ubuntu/Debian:
+#   sudo apt install -y caddy
+#   sudo cp Caddyfile.example /etc/caddy/Caddyfile
+#   sudo nano /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+# ============================================================================
+
+app.yourchurch.org {
+    encode gzip
+    reverse_proxy 127.0.0.1:3000
+}

@@ -58,6 +58,15 @@ const MAX_SECURITY_EVENTS = 2000;
 const MAX_AUDIT_LOGS = 5000;
 const MAX_NOTIFICATIONS = 2000;
 
+export const SPLIT_FILES = Object.freeze({
+  families: "families.json",
+  devices: "devices.json",
+  sessions: "sessions.json",
+  loginHistory: "login-history.json",
+  securityEvents: "security-events.json",
+  auditLogs: "audit-logs.json"
+});
+
 export function normalizeMobile(raw) {
   if (typeof raw !== "string") return "";
   const digits = raw.replace(/[^\d+]/g, "").trim();
@@ -107,12 +116,15 @@ export function hashOpaqueToken(token) {
   return crypto.createHash("sha256").update(String(token || ""), "utf8").digest("hex");
 }
 
+export function sha256Buffer(buf) {
+  return crypto.createHash("sha256").update(buf).digest("hex");
+}
+
 export function generateOpaqueToken(bytes = 32) {
   return crypto.randomBytes(bytes).toString("base64url");
 }
 
 export function generateReadableCode() {
-  // High-entropy (~96 bits) single-use code grouped cleanly for verbal/in-person handoff
   const raw = crypto.randomBytes(12).toString("hex").toUpperCase();
   return `${raw.slice(0, 6)}-${raw.slice(6, 12)}-${raw.slice(12, 18)}-${raw.slice(18, 24)}`;
 }
@@ -232,6 +244,7 @@ export function userHasPermission(user, permission) {
 export function isUserActiveApproved(user) {
   return Boolean(
     user &&
+      !user.isBlocked &&
       user.status === ACCOUNT_STATUSES.APPROVED &&
       user.verificationStatus === VERIFICATION_STATUSES.VERIFIED
   );
@@ -256,6 +269,7 @@ export function toPublicUser(user) {
         : [],
     status: user.status,
     verificationStatus: user.verificationStatus,
+    isBlocked: Boolean(user.isBlocked),
     mustSetPassword: Boolean(user.mustSetPassword),
     createdAt: user.createdAt,
     lastLoginAt: user.lastLoginAt || null,
@@ -267,6 +281,9 @@ export function toAdminUser(user) {
   if (!user) return null;
   return {
     ...toPublicUser(user),
+    blockedReason: user.blockedReason || "",
+    blockedAt: user.blockedAt || null,
+    blockedBy: user.blockedBy || "",
     adminNotes: user.adminNotes || "",
     createdBy: user.createdBy || "",
     updatedAt: user.updatedAt || user.createdAt,
@@ -278,7 +295,7 @@ export function toAdminUser(user) {
 
 function emptyDb() {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     migration: null,
     counters: { memberSeqByYear: {} },
     roles: {
@@ -303,7 +320,7 @@ function normalizeDb(raw) {
   const base = emptyDb();
   if (!raw || typeof raw !== "object") return base;
   return {
-    schemaVersion: Number(raw.schemaVersion) || 1,
+    schemaVersion: Number(raw.schemaVersion) || 2,
     migration: raw.migration || null,
     counters: {
       memberSeqByYear:
@@ -325,42 +342,403 @@ function normalizeDb(raw) {
   };
 }
 
-export function createAuthStore({ dataDir, legacyAdminAuthPath, getEnvAdminPassword }) {
-  const dbPath = path.join(dataDir, "church-auth.json");
+function dbToSplitPayloads(db) {
+  return {
+    [SPLIT_FILES.families]: {
+      schemaVersion: db.schemaVersion || 2,
+      migration: db.migration || null,
+      counters: db.counters || { memberSeqByYear: {} },
+      roles: db.roles,
+      users: db.users,
+      member_verification: db.member_verification,
+      setup_tokens: db.setup_tokens,
+      password_reset_tokens: db.password_reset_tokens,
+      notifications: db.notifications
+    },
+    [SPLIT_FILES.devices]: {
+      schemaVersion: 2,
+      devices: db.registered_devices
+    },
+    [SPLIT_FILES.sessions]: {
+      schemaVersion: 2,
+      sessions: db.user_sessions
+    },
+    [SPLIT_FILES.loginHistory]: {
+      schemaVersion: 2,
+      entries: db.login_history
+    },
+    [SPLIT_FILES.securityEvents]: {
+      schemaVersion: 2,
+      events: db.security_events
+    },
+    [SPLIT_FILES.auditLogs]: {
+      schemaVersion: 2,
+      logs: db.audit_logs
+    }
+  };
+}
+
+const BACKUP_FILE_ALLOWLIST = [
+  SPLIT_FILES.families,
+  SPLIT_FILES.devices,
+  SPLIT_FILES.sessions,
+  SPLIT_FILES.loginHistory,
+  SPLIT_FILES.securityEvents,
+  SPLIT_FILES.auditLogs,
+  "sermons.json",
+  "app-config.json",
+  "app-updates.json",
+  "live-settings.json",
+  "library-store.json"
+];
+
+export function createAuthStore({
+  dataDir,
+  legacyAdminAuthPath,
+  getEnvAdminPassword = () => "",
+  getBackupKeepCount = () => 30
+}) {
+  const legacyDbPath = path.join(dataDir, "church-auth.json");
+  const familiesPath = path.join(dataDir, SPLIT_FILES.families);
+  const devicesPath = path.join(dataDir, SPLIT_FILES.devices);
+  const sessionsPath = path.join(dataDir, SPLIT_FILES.sessions);
+  const loginHistoryPath = path.join(dataDir, SPLIT_FILES.loginHistory);
+  const securityEventsPath = path.join(dataDir, SPLIT_FILES.securityEvents);
+  const auditLogsPath = path.join(dataDir, SPLIT_FILES.auditLogs);
+  const lockPath = path.join(dataDir, "church-auth.lock");
   const backupDir = path.join(dataDir, "backups");
+
   let writeChain = Promise.resolve();
   let initialized = false;
+  let lastAutoBackupAt = 0;
+
+  function maxBackups() {
+    const n = Number(getBackupKeepCount());
+    return Number.isInteger(n) && n >= 1 && n <= 500 ? n : 30;
+  }
 
   function ensureDirsSync() {
     if (!fs.existsSync(dataDir)) {
       fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    } else {
+      try {
+        fs.chmodSync(dataDir, 0o700);
+      } catch {}
     }
   }
 
-  async function readRaw(filePath, fallback) {
+  function ensureBackupDirSync() {
+    ensureDirsSync();
+    if (!fs.existsSync(backupDir)) {
+      fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
+    }
+  }
+
+  async function acquireFileLock(timeoutMs = 8000) {
+    ensureDirsSync();
+    const start = Date.now();
+    while (true) {
+      try {
+        const handle = await fsp.open(lockPath, "wx", 0o600);
+        await handle.writeFile(JSON.stringify({ pid: process.pid, at: Date.now() }), "utf8");
+        return handle;
+      } catch (err) {
+        if (err?.code !== "EEXIST") throw err;
+        try {
+          const st = await fsp.stat(lockPath);
+          if (Date.now() - st.mtimeMs > 15000) {
+            await fsp.unlink(lockPath).catch(() => {});
+            continue;
+          }
+        } catch {}
+        if (Date.now() - start > timeoutMs) {
+          throw new Error("Timed out acquiring storage lock.");
+        }
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    }
+  }
+
+  async function releaseFileLock(handle) {
+    if (handle) {
+      await handle.close().catch(() => {});
+    }
+    await fsp.unlink(lockPath).catch(() => {});
+  }
+
+  async function readStrictJson(filePath, requiredLabel) {
+    if (!fs.existsSync(filePath)) return null;
+    const text = await fsp.readFile(filePath, "utf8");
     try {
-      const text = await fsp.readFile(filePath, "utf8");
       const parsed = JSON.parse(text);
-      return parsed && typeof parsed === "object" ? parsed : fallback;
-    } catch {
-      return fallback;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("Expected a JSON object");
+      }
+      return parsed;
+    } catch (err) {
+      throw new Error(
+        `Corrupted data file "${requiredLabel}" (${filePath}): ${err.message}. ` +
+          `Recovery: restore from a snapshot folder in .data/backups/ before restarting.`
+      );
     }
   }
 
-  async function writeAtomic(filePath, payload) {
+  async function writeAtomicText(filePath, text) {
     ensureDirsSync();
     const tmpPath = `${filePath}.${crypto.randomUUID()}.tmp`;
-    await fsp.writeFile(tmpPath, JSON.stringify(payload, null, 2), {
-      encoding: "utf8",
-      mode: 0o600
-    });
+    await fsp.writeFile(tmpPath, text, { encoding: "utf8", mode: 0o600 });
+    await fsp.chmod(tmpPath, 0o600).catch(() => {});
     await fsp.rename(tmpPath, filePath);
+    await fsp.chmod(filePath, 0o600).catch(() => {});
+  }
+
+  async function writeSplitDb(db, prevSerialized = null) {
+    const payloads = dbToSplitPayloads(db);
+    for (const [fileName, obj] of Object.entries(payloads)) {
+      const text = JSON.stringify(obj, null, 2);
+      if (prevSerialized && prevSerialized[fileName] === text) continue;
+      await writeAtomicText(path.join(dataDir, fileName), text);
+    }
+  }
+
+  async function loadSplitDbStrict() {
+    const families = await readStrictJson(familiesPath, SPLIT_FILES.families);
+    if (!families) return null;
+    if (!Array.isArray(families.users)) {
+      throw new Error(`Invalid ${SPLIT_FILES.families}: missing users array. Restore from .data/backups/.`);
+    }
+    const devices = (await readStrictJson(devicesPath, SPLIT_FILES.devices)) || { devices: [] };
+    const sessions = (await readStrictJson(sessionsPath, SPLIT_FILES.sessions)) || { sessions: [] };
+    const loginHistory = (await readStrictJson(loginHistoryPath, SPLIT_FILES.loginHistory)) || { entries: [] };
+    const securityEvents = (await readStrictJson(securityEventsPath, SPLIT_FILES.securityEvents)) || { events: [] };
+    const auditLogs = (await readStrictJson(auditLogsPath, SPLIT_FILES.auditLogs)) || { logs: [] };
+
+    const db = normalizeDb({
+      schemaVersion: families.schemaVersion || 2,
+      migration: families.migration || null,
+      counters: families.counters,
+      roles: families.roles,
+      users: families.users,
+      member_verification: families.member_verification,
+      setup_tokens: families.setup_tokens,
+      password_reset_tokens: families.password_reset_tokens,
+      notifications: families.notifications,
+      registered_devices: Array.isArray(devices.devices) ? devices.devices : [],
+      user_sessions: Array.isArray(sessions.sessions) ? sessions.sessions : [],
+      login_history: Array.isArray(loginHistory.entries) ? loginHistory.entries : [],
+      security_events: Array.isArray(securityEvents.events) ? securityEvents.events : [],
+      audit_logs: Array.isArray(auditLogs.logs) ? auditLogs.logs : []
+    });
+    return db;
+  }
+
+  async function createBackup(label = "auto") {
+    ensureBackupDirSync();
+    const safeLabel = String(label || "auto").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "auto";
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const folderName = `snapshot-${safeLabel}-${stamp}`;
+    const destDir = path.join(backupDir, folderName);
+    await fsp.mkdir(destDir, { recursive: true, mode: 0o700 });
+
+    const manifestFiles = {};
+    let totalBytes = 0;
+    for (const fileName of BACKUP_FILE_ALLOWLIST) {
+      const src = path.join(dataDir, fileName);
+      if (!fs.existsSync(src)) continue;
+      const buf = await fsp.readFile(src);
+      const dest = path.join(destDir, fileName);
+      await fsp.writeFile(dest, buf, { mode: 0o600 });
+      await fsp.chmod(dest, 0o600).catch(() => {});
+      manifestFiles[fileName] = {
+        sizeBytes: buf.length,
+        sha256: sha256Buffer(buf)
+      };
+      totalBytes += buf.length;
+    }
+
+    if (Object.keys(manifestFiles).length === 0) {
+      await fsp.rm(destDir, { recursive: true, force: true }).catch(() => {});
+      return null;
+    }
+
+    const createdAt = new Date().toISOString();
+    const manifest = {
+      snapshotName: folderName,
+      label: safeLabel,
+      createdAt,
+      fileCount: Object.keys(manifestFiles).length,
+      totalBytes,
+      files: manifestFiles
+    };
+    const manifestText = JSON.stringify(manifest, null, 2);
+    await fsp.writeFile(path.join(destDir, "manifest.json"), manifestText, { encoding: "utf8", mode: 0o600 });
+    await fsp.chmod(path.join(destDir, "manifest.json"), 0o600).catch(() => {});
+
+    // Prune older snapshots ONLY while keeping at least 1 valid snapshot
+    try {
+      const keep = maxBackups();
+      const allEntries = await fsp.readdir(backupDir, { withFileTypes: true });
+      const snapDirs = allEntries
+        .filter((e) => e.isDirectory() && /^snapshot-[a-zA-Z0-9_-]+$/.test(e.name))
+        .map((e) => e.name)
+        .sort()
+        .reverse();
+      if (snapDirs.length > Math.max(1, keep)) {
+        for (const old of snapDirs.slice(Math.max(1, keep))) {
+          await fsp.rm(path.join(backupDir, old), { recursive: true, force: true }).catch(() => {});
+        }
+      }
+    } catch {}
+
+    lastAutoBackupAt = Date.now();
+    return {
+      fileName: folderName,
+      type: "snapshot",
+      createdAt,
+      fileCount: manifest.fileCount,
+      sizeBytes: totalBytes,
+      sha256: sha256Buffer(Buffer.from(manifestText, "utf8"))
+    };
+  }
+
+  async function listBackups() {
+    ensureBackupDirSync();
+    const entries = await fsp.readdir(backupDir, { withFileTypes: true });
+    const out = [];
+    for (const ent of entries) {
+      if (ent.isDirectory() && /^snapshot-[a-zA-Z0-9_-]+$/.test(ent.name)) {
+        const manifestPath = path.join(backupDir, ent.name, "manifest.json");
+        try {
+          const text = await fsp.readFile(manifestPath, "utf8");
+          const m = JSON.parse(text);
+          out.push({
+            fileName: ent.name,
+            type: "snapshot",
+            fileCount: m.fileCount || Object.keys(m.files || {}).length,
+            sizeBytes: m.totalBytes || 0,
+            sha256: sha256Buffer(Buffer.from(text, "utf8")),
+            createdAt: m.createdAt || (await fsp.stat(manifestPath)).mtime.toISOString()
+          });
+        } catch {}
+      } else if (ent.isFile() && /^church-auth-[a-zA-Z0-9_-]+\.json$/.test(ent.name)) {
+        try {
+          const full = path.join(backupDir, ent.name);
+          const buf = await fsp.readFile(full);
+          const st = await fsp.stat(full);
+          out.push({
+            fileName: ent.name,
+            type: "legacy_json",
+            fileCount: 1,
+            sizeBytes: st.size,
+            sha256: sha256Buffer(buf),
+            createdAt: st.mtime.toISOString()
+          });
+        } catch {}
+      }
+    }
+    return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  function resolveSafeBackupPath(fileName) {
+    const cleanName = path.basename(String(fileName || "").trim());
+    if (!/^(snapshot-[a-zA-Z0-9_-]+|church-auth-[a-zA-Z0-9_-]+\.json)$/.test(cleanName)) {
+      throw new Error("Invalid backup name.");
+    }
+    ensureBackupDirSync();
+    const resolved = path.resolve(backupDir, cleanName);
+    const basePrefix = backupDir.endsWith(path.sep) ? backupDir : backupDir + path.sep;
+    if (!resolved.startsWith(basePrefix) || !fs.existsSync(resolved)) {
+      throw new Error("Backup not found.");
+    }
+    return { cleanName, resolved };
+  }
+
+  async function verifyAndBuildBundle(fileName) {
+    const { cleanName, resolved } = resolveSafeBackupPath(fileName);
+    const st = await fsp.stat(resolved);
+    if (st.isFile()) {
+      const text = await fsp.readFile(resolved, "utf8");
+      const parsed = JSON.parse(text);
+      if (!parsed || !Array.isArray(parsed.users)) {
+        throw new Error("Backup JSON is corrupted or invalid.");
+      }
+      return {
+        name: cleanName,
+        type: "legacy_json",
+        createdAt: st.mtime.toISOString(),
+        sha256: sha256Buffer(Buffer.from(text, "utf8")),
+        data: parsed
+      };
+    }
+
+    const manifestPath = path.join(resolved, "manifest.json");
+    if (!fs.existsSync(manifestPath)) {
+      throw new Error("Snapshot manifest.json is missing.");
+    }
+    const manifest = JSON.parse(await fsp.readFile(manifestPath, "utf8"));
+    const filesOut = {};
+    for (const [fname, meta] of Object.entries(manifest.files || {})) {
+      if (!BACKUP_FILE_ALLOWLIST.includes(fname)) continue;
+      const fp = path.resolve(resolved, fname);
+      if (!fp.startsWith(resolved + path.sep) || !fs.existsSync(fp)) {
+        throw new Error(`Snapshot file missing: ${fname}`);
+      }
+      const buf = await fsp.readFile(fp);
+      const actualHash = sha256Buffer(buf);
+      if (meta?.sha256 && actualHash !== meta.sha256) {
+        throw new Error(`Backup integrity check failed for ${fname}.`);
+      }
+      filesOut[fname] = JSON.parse(buf.toString("utf8"));
+    }
+    return {
+      name: cleanName,
+      type: "snapshot",
+      createdAt: manifest.createdAt,
+      fileCount: Object.keys(filesOut).length,
+      files: filesOut
+    };
+  }
+
+  async function restoreBackup(fileName) {
+    const { cleanName, resolved } = resolveSafeBackupPath(fileName);
+    const st = await fsp.stat(resolved);
+    const lockHandle = await acquireFileLock();
+    try {
+      const safety = await createBackup("pre-restore");
+      if (st.isFile()) {
+        const raw = await fsp.readFile(resolved, "utf8");
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.users)) {
+          throw new Error("Backup file is invalid or corrupted.");
+        }
+        await writeSplitDb(normalizeDb(parsed));
+        return { restoredFrom: cleanName, safetyBackup: safety?.fileName || null, userCount: parsed.users.length };
+      }
+
+      const bundle = await verifyAndBuildBundle(cleanName);
+      const fam = bundle.files[SPLIT_FILES.families];
+      if (!fam || !Array.isArray(fam.users)) {
+        throw new Error("Snapshot is missing a valid families.json file.");
+      }
+      for (const [fname, obj] of Object.entries(bundle.files)) {
+        if (!BACKUP_FILE_ALLOWLIST.includes(fname)) continue;
+        await writeAtomicText(path.join(dataDir, fname), JSON.stringify(obj, null, 2));
+      }
+      return {
+        restoredFrom: cleanName,
+        safetyBackup: safety?.fileName || null,
+        userCount: fam.users.length,
+        verifiedFiles: Object.keys(bundle.files).length
+      };
+    } finally {
+      await releaseFileLock(lockHandle);
+    }
   }
 
   async function backupLegacyFileIfNeeded() {
-    if (!fs.existsSync(legacyAdminAuthPath)) return null;
+    if (!legacyAdminAuthPath || !fs.existsSync(legacyAdminAuthPath)) return null;
     try {
-      fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
+      ensureBackupDirSync();
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
       const dest = path.join(backupDir, `admin-auth.${stamp}.json`);
       await fsp.copyFile(legacyAdminAuthPath, dest);
@@ -375,7 +753,6 @@ export function createAuthStore({ dataDir, legacyAdminAuthPath, getEnvAdminPassw
     const key = String(year);
     const existingIds = new Set(db.users.map((u) => String(u.memberId || "").toUpperCase()));
     let seq = Number(db.counters.memberSeqByYear[key]) || 0;
-    // Scan existing IDs so a counter reset or manual edit can never collide or reuse an ID
     for (const id of existingIds) {
       const match = new RegExp(`^ST-${key}-(\\d+)$`).exec(id);
       if (match) {
@@ -479,6 +856,20 @@ export function createAuthStore({ dataDir, legacyAdminAuthPath, getEnvAdminPassw
     return count;
   }
 
+  function revokeSessionsForDevice(db, deviceId, reason, actorMemberId = "SYSTEM") {
+    const nowIso = new Date().toISOString();
+    let count = 0;
+    for (const s of db.user_sessions) {
+      if (s.deviceId === deviceId && !s.revokedAt) {
+        s.revokedAt = nowIso;
+        s.revokedReason = reason;
+        s.revokedBy = actorMemberId;
+        count += 1;
+      }
+    }
+    return count;
+  }
+
   function pruneExpiredTokens(db) {
     const now = Date.now();
     const keepCutoff = now - 30 * 24 * 60 * 60 * 1000;
@@ -496,14 +887,32 @@ export function createAuthStore({ dataDir, legacyAdminAuthPath, getEnvAdminPassw
     if (initialized) return;
     initialized = true;
     ensureDirsSync();
-    const existing = await readRaw(dbPath, null);
-    const db = normalizeDb(existing);
-    let dirty = !existing;
 
-    // Preserve existing Pastor/Admin account by migrating .data/admin-auth.json if present
+    let db = await loadSplitDbStrict();
+    let dirty = false;
+
+    if (!db) {
+      // Automatically migrate legacy single-file church-auth.json if present
+      if (fs.existsSync(legacyDbPath)) {
+        const legacyRaw = await readStrictJson(legacyDbPath, "church-auth.json");
+        db = normalizeDb(legacyRaw);
+        db.schemaVersion = 2;
+        db.migration = {
+          ...(db.migration || {}),
+          splitMigratedFrom: "church-auth.json",
+          splitMigratedAt: new Date().toISOString()
+        };
+        dirty = true;
+      } else {
+        db = emptyDb();
+        dirty = true;
+      }
+    }
+
+    // Preserve existing legacy Pastor/Admin account if present and no super_admin exists yet
     const hasSuperAdmin = db.users.some((u) => u.role === ROLES.SUPER_ADMIN);
-    if (!hasSuperAdmin) {
-      const legacy = await readRaw(legacyAdminAuthPath, null);
+    if (!hasSuperAdmin && legacyAdminAuthPath && fs.existsSync(legacyAdminAuthPath)) {
+      const legacy = await readStrictJson(legacyAdminAuthPath, "admin-auth.json").catch(() => null);
       if (
         legacy &&
         typeof legacy.scryptSalt === "string" &&
@@ -517,9 +926,9 @@ export function createAuthStore({ dataDir, legacyAdminAuthPath, getEnvAdminPassw
         const superUser = {
           id: `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
           memberId,
-          fullName: sanitizeText(process.env.SUPER_ADMIN_NAME || "Pastor / Super Admin", 120),
-          mobile: normalizeMobile(process.env.SUPER_ADMIN_MOBILE || ""),
-          email: normalizeEmail(process.env.SUPER_ADMIN_EMAIL || ""),
+          fullName: "Pastor / Super Admin",
+          mobile: "",
+          email: "",
           profilePhotoUrl: "",
           familyInfo: "",
           role: ROLES.SUPER_ADMIN,
@@ -541,43 +950,21 @@ export function createAuthStore({ dataDir, legacyAdminAuthPath, getEnvAdminPassw
           isEnvManaged: false
         };
         db.users.push(superUser);
-        db.migration = {
-          source: "admin-auth.json",
-          migratedAt: nowIso,
-          migratedMemberId: memberId
-        };
-        appendVerificationRecord(db, {
-          user: superUser,
-          previousStatus: "LEGACY",
-          newStatus: ACCOUNT_STATUSES.APPROVED,
-          previousVerification: "LEGACY",
-          newVerification: VERIFICATION_STATUSES.VERIFIED,
-          actor: null,
-          reason: "Legacy Pastor Admin account preserved during auth migration"
-        });
-        appendAuditLog(db, {
-          actor: null,
-          action: "migration.legacy_super_admin",
-          targetType: "user",
-          targetId: superUser.id,
-          summary: `Migrated existing Pastor Admin account to ${memberId}`
-        });
         dirty = true;
       }
     }
 
-    // If ADMIN_PASSWORD env secret is set and no super_admin exists yet, create a metadata-only
-    // super_admin shell whose password is ALWAYS checked against process.env.ADMIN_PASSWORD.
+    // Optional env override (never required)
     const envPw = getEnvAdminPassword();
     if (envPw && !db.users.some((u) => u.role === ROLES.SUPER_ADMIN)) {
       const nowIso = new Date().toISOString();
       const memberId = allocateNextMemberId(db);
-      const superUser = {
+      db.users.push({
         id: `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
         memberId,
-        fullName: sanitizeText(process.env.SUPER_ADMIN_NAME || "Pastor / Super Admin", 120),
-        mobile: normalizeMobile(process.env.SUPER_ADMIN_MOBILE || ""),
-        email: normalizeEmail(process.env.SUPER_ADMIN_EMAIL || ""),
+        fullName: "Pastor / Super Admin",
+        mobile: "",
+        email: "",
         profilePhotoUrl: "",
         familyInfo: "",
         role: ROLES.SUPER_ADMIN,
@@ -587,41 +974,78 @@ export function createAuthStore({ dataDir, legacyAdminAuthPath, getEnvAdminPassw
         mustSetPassword: false,
         passwordHash: null,
         passwordUpdatedAt: nowIso,
-        adminNotes: "Managed via ADMIN_PASSWORD environment secret.",
+        adminNotes: "Managed via optional ADMIN_PASSWORD override.",
         createdAt: nowIso,
         createdBy: "env",
         updatedAt: nowIso,
         lastLoginAt: null,
         lastLoginDevice: "",
         isEnvManaged: true
-      };
-      db.users.push(superUser);
+      });
       dirty = true;
     }
 
     if (dirty) {
-      await writeAtomic(dbPath, db);
+      await writeSplitDb(db);
+    }
+    // Ensure all split files exist on disk with 0600 permissions
+    const payloads = dbToSplitPayloads(db);
+    for (const [fileName, obj] of Object.entries(payloads)) {
+      const fp = path.join(dataDir, fileName);
+      if (!fs.existsSync(fp)) {
+        await writeAtomicText(fp, JSON.stringify(obj, null, 2));
+      } else {
+        await fsp.chmod(fp, 0o600).catch(() => {});
+      }
     }
   }
 
   async function readDb() {
     await initInternal();
-    const raw = await readRaw(dbPath, null);
-    return normalizeDb(raw);
+    const db = await loadSplitDbStrict();
+    return db || emptyDb();
   }
 
   function mutate(fn) {
     const task = writeChain.then(async () => {
       await initInternal();
-      const raw = await readRaw(dbPath, null);
-      const db = normalizeDb(raw);
-      const result = await fn(db);
-      pruneExpiredTokens(db);
-      await writeAtomic(dbPath, db);
-      return result;
+      const lockHandle = await acquireFileLock();
+      try {
+        const db = (await loadSplitDbStrict()) || emptyDb();
+        const prevPayloads = dbToSplitPayloads(db);
+        const prevSerialized = {};
+        for (const [k, v] of Object.entries(prevPayloads)) {
+          prevSerialized[k] = JSON.stringify(v, null, 2);
+        }
+
+        const result = await fn(db);
+        pruneExpiredTokens(db);
+        if (Date.now() - lastAutoBackupAt > 30 * 60 * 1000 && fs.existsSync(familiesPath)) {
+          await createBackup("auto").catch(() => {});
+        }
+        await writeSplitDb(db, prevSerialized);
+        return result;
+      } finally {
+        await releaseFileLock(lockHandle);
+      }
     });
     writeChain = task.catch(() => {});
     return task;
+  }
+
+  async function detectReusedRefreshToken(presentedRawToken) {
+    const tokenHash = hashOpaqueToken(presentedRawToken);
+    const db = await readDb();
+    for (const s of db.user_sessions) {
+      if (
+        Array.isArray(s.usedRefreshTokenHashes) &&
+        s.usedRefreshTokenHashes.includes(tokenHash) &&
+        s.refreshTokenHash !== tokenHash
+      ) {
+        return { reused: true, sessionId: s.sessionId, userId: s.userId };
+      }
+    }
+    return { reused: false };
   }
 
   function mobilesMatch(a, b) {
@@ -640,11 +1064,9 @@ export function createAuthStore({ dataDir, legacyAdminAuthPath, getEnvAdminPassw
     const raw = String(identifier || "").trim();
     if (!raw) return null;
     const upper = raw.toUpperCase();
-    // Exact Member ID match (case-insensitive)
     const byId = db.users.find((u) => String(u.memberId || "").toUpperCase() === upper);
     if (byId) return byId;
 
-    // Compact Member ID match (ignores accidental spaces/hyphens, e.g. ST20260002 -> ST-2026-0002)
     const compactInput = upper.replace(/[\s-]+/g, "");
     if (/^[A-Z]{2,}[0-9]+$/.test(compactInput)) {
       const byCompactId = db.users.find(
@@ -653,7 +1075,6 @@ export function createAuthStore({ dataDir, legacyAdminAuthPath, getEnvAdminPassw
       if (byCompactId) return byCompactId;
     }
 
-    // Mobile number match (exact digits or >=10-digit national suffix for country code variants)
     const inputDigits = raw.replace(/\D/g, "");
     if (inputDigits.length >= 7) {
       const byMobile = db.users.find((u) => mobilesMatch(u.mobile, inputDigits));
@@ -673,7 +1094,6 @@ export function createAuthStore({ dataDir, legacyAdminAuthPath, getEnvAdminPassw
     const envPw = getEnvAdminPassword();
     if (envPw && user.role === ROLES.SUPER_ADMIN) {
       if (verifyPlaintextTimingSafe(password, envPw)) return true;
-      // When env secret is configured and user is strictly env-managed, reject other passwords
       if (user.isEnvManaged) return false;
     }
     if (!user.passwordHash) return false;
@@ -681,7 +1101,16 @@ export function createAuthStore({ dataDir, legacyAdminAuthPath, getEnvAdminPassw
   }
 
   return {
-    dbPath,
+    engine: "json",
+    dbPath: familiesPath,
+    files: {
+      families: familiesPath,
+      devices: devicesPath,
+      sessions: sessionsPath,
+      loginHistory: loginHistoryPath,
+      securityEvents: securityEventsPath,
+      auditLogs: auditLogsPath
+    },
     readDb,
     mutate,
     allocateNextMemberId,
@@ -690,9 +1119,15 @@ export function createAuthStore({ dataDir, legacyAdminAuthPath, getEnvAdminPassw
     appendNotification,
     appendVerificationRecord,
     revokeSessionsForUser,
+    revokeSessionsForDevice,
     findUserByIdentifier,
     isEnvPasswordActiveForUser,
     verifyUserPassword,
+    detectReusedRefreshToken,
+    createBackup,
+    listBackups,
+    verifyAndBuildBundle,
+    restoreBackup,
     async init() {
       await initInternal();
     }

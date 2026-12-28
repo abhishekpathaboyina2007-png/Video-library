@@ -9,6 +9,10 @@ const OUT_DIR = path.join(ROOT, "www");
 
 const REQUIRED_FILES = [
   "index.html",
+  "app-config.js",
+  "app-updater.js",
+  "google-sheets-client.js",
+  "firebase-applet-config.json",
   "auth-ui.js",
   "app.js",
   "manifest.json",

@@ -5,6 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import ExcelJS from "exceljs";
+import multer from "multer";
+import * as XLSX from "xlsx";
 import {
   ACCESS_TOKEN_TTL_MS,
   ACCOUNT_STATUSES,
@@ -35,6 +37,9 @@ import {
   userHasPermission,
   validatePasswordStrength
 } from "./auth-store.js";
+import { createServerConfig } from "./server-config.js";
+import { EXPECTED_PACKAGE_NAME, inspectAndVerifyApk } from "./apk-verifier.js";
+import { createAppUpdateStore } from "./app-update-store.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,17 +53,23 @@ const UPSTREAM_BASE_URL =
 const UPSTREAM_API_URL = `${UPSTREAM_BASE_URL}?action=publicData`;
 const UPSTREAM_CACHE_MS = 60 * 1000;
 
-const DATA_DIR = path.join(__dirname, ".data");
+const DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.join(__dirname, ".data");
+const PROTECTED_VIDEO_DIR = process.env.PROTECTED_VIDEO_DIR
+  ? path.resolve(process.env.PROTECTED_VIDEO_DIR)
+  : path.join(DATA_DIR, "protected-videos");
 const EXPORTS_DIR = path.join(DATA_DIR, "exports");
 const CREDENTIALS_XLSX_PATH = path.join(EXPORTS_DIR, "shalom-tabernacle-credentials.xlsx");
 const AUTH_STORE_PATH = path.join(DATA_DIR, "admin-auth.json");
 const LIBRARY_STORE_PATH = path.join(DATA_DIR, "library-store.json");
 const LIVE_SETTINGS_PATH = path.join(DATA_DIR, "live-settings.json");
+const SERMON_STORE_PATH = path.join(DATA_DIR, "sermons.json");
+const LEGACY_SERMON_STORE_PATH = path.join(DATA_DIR, "private-sermons.json");
 
-const SESSION_SECRET =
-  process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
-    ? process.env.SESSION_SECRET.trim()
-    : crypto.randomBytes(32).toString("hex");
+const serverConfig = createServerConfig(DATA_DIR);
+const loadedServerConfig = serverConfig.loadSync();
+const SESSION_SECRET = loadedServerConfig.sessionSecret;
 
 const TOKEN_TTL_MS = ACCESS_TOKEN_TTL_MS;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -429,7 +440,280 @@ function isEnvManaged() {
 const authStore = createAuthStore({
   dataDir: DATA_DIR,
   legacyAdminAuthPath: AUTH_STORE_PATH,
-  getEnvAdminPassword
+  getEnvAdminPassword,
+  getBackupKeepCount: () => serverConfig.get().backupKeepCount
+});
+
+const appUpdateStore = createAppUpdateStore({ dataDir: DATA_DIR });
+
+const apkUploadStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    appUpdateStore.ensureApkDirSync();
+    cb(null, appUpdateStore.apkDir);
+  },
+  filename: (_req, _file, cb) => {
+    cb(null, `shalom_release_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}.apk`);
+  }
+});
+
+const apkUpload = multer({
+  storage: apkUploadStorage,
+  limits: { fileSize: 150 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(String(file.originalname || "")).toLowerCase();
+    if (ext !== ".apk") {
+      return cb(new Error("Only signed Android .apk files are allowed."));
+    }
+    cb(null, true);
+  }
+});
+
+const excelUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 }
+});
+
+const sermonUploadStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    ensureProtectedVideoDirSync();
+    cb(null, PROTECTED_VIDEO_DIR);
+  },
+  filename: (_req, file, cb) => {
+    const ext = path.extname(String(file.originalname || "")).toLowerCase();
+    const safeExt = Object.prototype.hasOwnProperty.call(MIME_BY_EXT, ext) ? ext : ".mp4";
+    cb(null, `sermon_${crypto.randomUUID().replace(/-/g, "")}${safeExt}`);
+  }
+});
+
+const sermonUpload = multer({
+  storage: sermonUploadStorage,
+  limits: { fileSize: 250 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(String(file.originalname || "")).toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(MIME_BY_EXT, ext)) {
+      return cb(new Error("Only video/audio files (.mp4, .m4v, .webm, .mov, .mkv, .mp3, .m4a) are allowed."));
+    }
+    cb(null, true);
+  }
+});
+
+// Short-lived in-memory Excel/Sheets import previews (stores scrypt hashes ONLY, never plaintext passwords)
+const importPreviewMap = new Map();
+const IMPORT_PREVIEW_TTL_MS = 15 * 60 * 1000;
+
+function pruneImportPreviews() {
+  const now = Date.now();
+  for (const [key, val] of importPreviewMap.entries()) {
+    if (!val || now > val.expiresAt) {
+      importPreviewMap.delete(key);
+    }
+  }
+}
+
+function normalizeHeaderKey(raw) {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
+}
+
+function extractMappedImportRow(obj) {
+  const norm = {};
+  for (const [k, v] of Object.entries(obj || {})) {
+    norm[normalizeHeaderKey(k)] = v === null || v === undefined ? "" : String(v).trim();
+  }
+  const familyName =
+    norm.familyname || norm.fullname || norm.name || norm.headname || norm.membername || "";
+  const memberId =
+    norm.familymemberid || norm.memberid || norm.familyid || norm.id || "";
+  const password = norm.password || norm.passcode || norm.pin || "";
+  const mobile =
+    norm.mobilenumber || norm.mobile || norm.phone || norm.phonenumber || norm.contact || "";
+  const email = norm.email || norm.emailaddress || "";
+  const familyInfo =
+    norm.familydetails || norm.familyinfo || norm.details || norm.notes || norm.members || "";
+  const roleRaw = (norm.role || "").toLowerCase();
+  const role = roleRaw === "church_admin" || roleRaw === "church admin" ? ROLES.CHURCH_ADMIN : ROLES.MEMBER;
+  return { familyName, memberId, password, mobile, email, familyInfo, role };
+}
+
+function buildImportPreviewFromObjects(rawRows, db, sourceLabel) {
+  pruneImportPreviews();
+  const existingById = new Map();
+  for (const u of db.users) {
+    existingById.set(String(u.memberId || "").toUpperCase(), u);
+    existingById.set(String(u.memberId || "").toUpperCase().replace(/[\s-]+/g, ""), u);
+  }
+  const seenInBatch = new Set();
+  const previewRows = [];
+  const preparedEntries = [];
+  let validCount = 0;
+  let duplicateCount = 0;
+  let invalidCount = 0;
+
+  rawRows.forEach((raw, idx) => {
+    const rowNumber = idx + 2;
+    const mapped = extractMappedImportRow(raw);
+    const cleanName = sanitizeText(mapped.familyName, 120);
+    const cleanMemberId = sanitizeText(mapped.memberId, 40).toUpperCase();
+    const compactId = cleanMemberId.replace(/[\s-]+/g, "");
+    const cleanMobile = mapped.mobile ? normalizeMobile(mapped.mobile) : "";
+    const cleanEmail = mapped.email ? normalizeEmail(mapped.email) : "";
+    const cleanFamilyInfo = sanitizeText(mapped.familyInfo, 300);
+
+    const errors = [];
+    if (!cleanName) errors.push("Missing Family Name");
+    if (!cleanMemberId) errors.push("Missing Family Member ID");
+    else if (!/^[A-Z0-9_-]{3,40}$/.test(cleanMemberId)) {
+      errors.push("Member ID must use letters, numbers, dashes, or underscores (3–40 chars)");
+    }
+
+    if (compactId && seenInBatch.has(compactId)) {
+      errors.push("Duplicate Member ID in uploaded file");
+    }
+    if (compactId) seenInBatch.add(compactId);
+
+    const existingUser = compactId ? existingById.get(cleanMemberId) || existingById.get(compactId) || null : null;
+    const isExisting = Boolean(existingUser);
+    if (existingUser && existingUser.role === ROLES.SUPER_ADMIN) {
+      errors.push("Cannot overwrite Super Admin account via spreadsheet import");
+    }
+
+    const hasPassword = Boolean(mapped.password);
+    let passwordValid = false;
+    if (!hasPassword) {
+      errors.push("Missing Password");
+    } else {
+      const pwErr = validatePasswordStrength(mapped.password);
+      if (pwErr) errors.push(pwErr);
+      else passwordValid = true;
+    }
+
+    if (mapped.mobile && !cleanMobile) {
+      errors.push("Invalid mobile number format");
+    }
+    if (mapped.email && !cleanEmail) {
+      errors.push("Invalid email format");
+    }
+
+    const rowState = errors.length
+      ? errors.some((e) => e.includes("Duplicate"))
+        ? "duplicate"
+        : "invalid"
+      : isExisting
+      ? "existing"
+      : "new";
+
+    if (rowState === "duplicate") duplicateCount += 1;
+    else if (rowState === "invalid") invalidCount += 1;
+    else validCount += 1;
+
+    previewRows.push({
+      rowNumber,
+      familyName: cleanName,
+      memberId: cleanMemberId,
+      mobile: cleanMobile || mapped.mobile || "",
+      email: cleanEmail || "",
+      familyInfo: cleanFamilyInfo,
+      role: mapped.role,
+      passwordValid,
+      isExisting,
+      state: rowState,
+      errors
+    });
+
+    if (!errors.length && passwordValid) {
+      // Hash IMMEDIATELY on preview so plaintext passwords never persist in memory or on disk
+      const hashed = hashPasswordWithScrypt(mapped.password);
+      preparedEntries.push({
+        rowNumber,
+        familyName: cleanName,
+        memberId: cleanMemberId,
+        mobile: cleanMobile,
+        email: cleanEmail,
+        familyInfo: cleanFamilyInfo,
+        role: mapped.role,
+        passwordHash: hashed,
+        isExisting
+      });
+    }
+  });
+
+  const previewId = `imp_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+  importPreviewMap.set(previewId, {
+    previewId,
+    source: sourceLabel,
+    preparedEntries,
+    expiresAt: Date.now() + IMPORT_PREVIEW_TTL_MS
+  });
+
+  return {
+    previewId,
+    source: sourceLabel,
+    totalRows: rawRows.length,
+    validCount,
+    newCount: preparedEntries.filter((e) => !e.isExisting).length,
+    existingCount: preparedEntries.filter((e) => e.isExisting).length,
+    duplicateCount,
+    invalidCount,
+    rows: previewRows
+  };
+}
+
+function getGoogleBearerToken(req) {
+  const token = String(req.headers["x-google-access-token"] || "").trim();
+  if (!token || token.length < 20 || token.length > 4096) return "";
+  return token;
+}
+
+function isValidGoogleResourceId(id) {
+  return typeof id === "string" && /^[a-zA-Z0-9_-]{10,120}$/.test(id);
+}
+
+function isNativeAndroidClient(req) {
+  const headerVal = String(req.headers["x-client-platform"] || "").trim().toLowerCase();
+  const bodyVal = String(req.body?.clientPlatform || "").trim().toLowerCase();
+  return headerVal === "android" || bodyVal === "android";
+}
+
+function getEffectiveRefreshTtlRememberMs() {
+  const days = Number(process.env.REFRESH_TTL_REMEMBER_DAYS);
+  if (Number.isFinite(days) && days >= 1 && days <= 365) {
+    return Math.floor(days) * 24 * 60 * 60 * 1000;
+  }
+  return REFRESH_TTL_REMEMBER_MS;
+}
+
+function ensureProtectedVideoDirSync() {
+  if (!fs.existsSync(PROTECTED_VIDEO_DIR)) {
+    fs.mkdirSync(PROTECTED_VIDEO_DIR, { recursive: true, mode: 0o700 });
+  }
+}
+
+function resolveSafeProtectedVideoPath(storageKey) {
+  const cleanName = path.basename(String(storageKey || "").trim());
+  if (!cleanName || cleanName === "." || cleanName === ".." || cleanName.includes("\0")) {
+    return null;
+  }
+  ensureProtectedVideoDirSync();
+  const resolved = path.resolve(PROTECTED_VIDEO_DIR, cleanName);
+  const basePrefix = PROTECTED_VIDEO_DIR.endsWith(path.sep)
+    ? PROTECTED_VIDEO_DIR
+    : PROTECTED_VIDEO_DIR + path.sep;
+  if (!resolved.startsWith(basePrefix)) {
+    return null;
+  }
+  return resolved;
+}
+
+const MIME_BY_EXT = Object.freeze({
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".mkv": "video/x-matroska",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4"
 });
 
 function isRequestHttps(req) {
@@ -574,6 +858,16 @@ async function resolveActiveSession(req) {
   if (!user) {
     return { error: "ACCOUNT_NOT_FOUND", status: 401, message: "Account not found. Please sign in again." };
   }
+  if (user.isBlocked) {
+    return {
+      error: "ACCOUNT_BLOCKED",
+      accountStatus: ACCOUNT_STATUSES.SUSPENDED,
+      status: 403,
+      message: user.blockedReason
+        ? `Your account has been blocked by administration: ${user.blockedReason}`
+        : "Your account has been blocked by Shalom Tabernacle administration."
+    };
+  }
   if (!isUserActiveApproved(user)) {
     return {
       error: `ACCOUNT_${user.status}`,
@@ -584,6 +878,16 @@ async function resolveActiveSession(req) {
   }
   if (!session || session.revokedAt || Date.now() > session.expiresAt) {
     return { error: "SESSION_REVOKED", status: 401, message: "Your session has ended. Please sign in again." };
+  }
+  if (session.deviceId) {
+    const dev = db.registered_devices.find((d) => d.id === session.deviceId);
+    if (dev && dev.revokedAt) {
+      return {
+        error: "DEVICE_REVOKED",
+        status: 401,
+        message: "This device has been revoked by administration. Please contact the Pastor/Admin."
+      };
+    }
   }
   if (user.mustSetPassword) {
     return {
@@ -650,6 +954,31 @@ async function requireAuth(req, res, next) {
       tokenPayload: resolved.payload
     };
     req.adminSession = resolved.session;
+
+    // Enforce minimum_supported_version_code for Android clients on protected APIs
+    const reqPath = String(req.path || "").toLowerCase();
+    const isVersionExempt =
+      reqPath.startsWith("/api/auth/") ||
+      reqPath === "/api/me" ||
+      reqPath.startsWith("/api/me/sessions") ||
+      reqPath.startsWith("/api/me/notifications") ||
+      reqPath.startsWith("/api/app-update/") ||
+      reqPath.startsWith("/api/admin/app-updates");
+    if (!isVersionExempt) {
+      const verCheck = await appUpdateStore.checkVersionAllowed(req);
+      if (!verCheck.allowed) {
+        return res.status(426).json({
+          success: false,
+          code: verCheck.code,
+          installedVersionCode: verCheck.installedVersionCode,
+          minimumSupportedVersionCode: verCheck.minimumSupportedVersionCode,
+          latestVersion: verCheck.latestVersion,
+          latestVersionCode: verCheck.latestVersionCode,
+          message: verCheck.message
+        });
+      }
+    }
+
     next();
   } catch {
     return res.status(500).json({ success: false, message: "Authentication check failed." });
@@ -783,9 +1112,16 @@ function getSafeAppVersion(req) {
   return sanitizeText(req.body?.appVersion || req.headers["x-app-version"] || "", 32);
 }
 
+function getSafeAppVersionCode(req) {
+  const raw = req.body?.appVersionCode ?? req.headers["x-app-version-code"];
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 && n <= 2_000_000_000 ? n : null;
+}
+
 function issueSessionRecords(db, { user, req, rememberMe = false, suppliedDeviceToken = "", authMethod = "password" }) {
   const ua = parseUserAgentSummary(req.headers["user-agent"]);
   const appVersion = getSafeAppVersion(req);
+  const appVersionCode = getSafeAppVersionCode(req);
   const ip = getClientIp(req);
   const approxLocation = getApproxLocationFromHeaders(req.headers);
   const nowMs = Date.now();
@@ -800,8 +1136,9 @@ function issueSessionRecords(db, { user, req, rememberMe = false, suppliedDevice
   const cleanDeviceToken = typeof suppliedDeviceToken === "string" ? suppliedDeviceToken.trim() : "";
   if (cleanDeviceToken && cleanDeviceToken.length >= 24 && cleanDeviceToken.length <= 128) {
     const tokenHash = hashOpaqueToken(cleanDeviceToken);
-    deviceRecord = db.registered_devices.find((d) => d.userId === user.id && d.deviceTokenHash === tokenHash);
-    if (deviceRecord) {
+    const matched = db.registered_devices.find((d) => d.userId === user.id && d.deviceTokenHash === tokenHash);
+    if (matched && !matched.revokedAt) {
+      deviceRecord = matched;
       deviceRecord.lastSeenAt = nowIso;
       deviceRecord.deviceLabel = ua.deviceLabel;
       deviceRecord.deviceType = ua.deviceType;
@@ -810,27 +1147,41 @@ function issueSessionRecords(db, { user, req, rememberMe = false, suppliedDevice
   }
 
   if (!deviceRecord) {
-    const hadPriorDevices = db.registered_devices.some((d) => d.userId === user.id);
+    const maxDevices = serverConfig.get().maxDevicesPerFamily || 3;
+    const activeDevices = db.registered_devices.filter((d) => d.userId === user.id && !d.revokedAt);
+    if (user.role === ROLES.MEMBER && activeDevices.length >= maxDevices) {
+      return {
+        deviceLimitReached: true,
+        limit: maxDevices,
+        activeCount: activeDevices.length
+      };
+    }
+    const hadPriorDevices = activeDevices.length > 0;
     isNewDevice = hadPriorDevices;
     deviceTokenToReturn = generateOpaqueToken(24);
     deviceRecord = {
       id: `dev_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
       userId: user.id,
+      memberId: user.memberId,
       deviceTokenHash: hashOpaqueToken(deviceTokenToReturn),
       deviceLabel: ua.deviceLabel,
       deviceType: ua.deviceType,
       os: ua.os,
       firstSeenAt: nowIso,
       lastSeenAt: nowIso,
-      trusted: !hadPriorDevices
+      trusted: !hadPriorDevices,
+      revokedAt: null,
+      revokedBy: "",
+      revokedReason: ""
     };
     db.registered_devices.push(deviceRecord);
   }
 
-  const refreshTtl = rememberMe ? REFRESH_TTL_REMEMBER_MS : REFRESH_TTL_DEFAULT_MS;
+  const refreshTtl = rememberMe ? getEffectiveRefreshTtlRememberMs() : REFRESH_TTL_DEFAULT_MS;
   const refreshToken = generateOpaqueToken(32);
   const sessionId = `ses_${crypto.randomUUID().replace(/-/g, "").slice(0, 18)}`;
   const accessJti = crypto.randomUUID();
+  const clientPlatform = isNativeAndroidClient(req) ? "android" : "web";
 
   const session = {
     sessionId,
@@ -843,7 +1194,9 @@ function issueSessionRecords(db, { user, req, rememberMe = false, suppliedDevice
     deviceLabel: ua.deviceLabel,
     deviceType: ua.deviceType,
     os: ua.os,
+    clientPlatform,
     appVersion,
+    appVersionCode,
     ip,
     approxLocation,
     rememberMe: Boolean(rememberMe),
@@ -1330,8 +1683,8 @@ app.get("/api/auth/status", async (req, res) => {
   try {
     const db = await authStore.readDb();
     const envManaged = isEnvManaged();
-    const hasSuperAdmin = db.users.some((u) => u.role === ROLES.SUPER_ADMIN);
-    const needsSetup = !envManaged && !hasSuperAdmin;
+    const hasUsableSuperAdmin = db.users.some((u) => u.role === ROLES.SUPER_ADMIN && Boolean(u.passwordHash));
+    const needsSetup = !envManaged && !hasUsableSuperAdmin;
     const resolved = await resolveActiveSession(req);
     const authenticated = Boolean(resolved && !resolved.error);
     const otpProviderConfigured = Boolean(
@@ -1375,36 +1728,53 @@ app.post("/api/auth/setup-super-admin", checkRateLimit, async (req, res) => {
 
   try {
     const outcome = await authStore.mutate((db) => {
-      if (db.users.some((u) => u.role === ROLES.SUPER_ADMIN)) {
+      const existingShell = db.users.find((u) => u.role === ROLES.SUPER_ADMIN && !u.passwordHash);
+      if (db.users.some((u) => u.role === ROLES.SUPER_ADMIN && Boolean(u.passwordHash))) {
         return { alreadyClaimed: true };
       }
 
       const nowIso = new Date().toISOString();
-      const memberId = authStore.allocateNextMemberId(db);
-      const user = {
-        id: `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
-        memberId,
-        fullName,
-        mobile,
-        email,
-        profilePhotoUrl: "",
-        familyInfo: "",
-        role: ROLES.SUPER_ADMIN,
-        permissions: [...ALL_ADMIN_PERMISSIONS],
-        status: ACCOUNT_STATUSES.APPROVED,
-        verificationStatus: VERIFICATION_STATUSES.VERIFIED,
-        mustSetPassword: false,
-        passwordHash: hashPasswordWithScrypt(password),
-        passwordUpdatedAt: nowIso,
-        adminNotes: "Initial Super Admin setup.",
-        createdAt: nowIso,
-        createdBy: "bootstrap",
-        updatedAt: nowIso,
-        lastLoginAt: null,
-        lastLoginDevice: "",
-        isEnvManaged: false
-      };
-      db.users.push(user);
+      let user;
+      if (existingShell) {
+        existingShell.fullName = fullName || existingShell.fullName;
+        if (mobile) existingShell.mobile = mobile;
+        if (email) existingShell.email = email;
+        existingShell.passwordHash = hashPasswordWithScrypt(password);
+        existingShell.passwordUpdatedAt = nowIso;
+        existingShell.mustSetPassword = false;
+        existingShell.isEnvManaged = false;
+        existingShell.adminNotes = "Claimed initial Super Admin password (zero-env mode).";
+        existingShell.updatedAt = nowIso;
+        user = existingShell;
+      } else {
+        const memberId = authStore.allocateNextMemberId(db);
+        user = {
+          id: `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
+          memberId,
+          fullName,
+          mobile,
+          email,
+          profilePhotoUrl: "",
+          familyInfo: "",
+          role: ROLES.SUPER_ADMIN,
+          permissions: [...ALL_ADMIN_PERMISSIONS],
+          status: ACCOUNT_STATUSES.APPROVED,
+          verificationStatus: VERIFICATION_STATUSES.VERIFIED,
+          mustSetPassword: false,
+          passwordHash: hashPasswordWithScrypt(password),
+          passwordUpdatedAt: nowIso,
+          adminNotes: "Initial Super Admin setup.",
+          createdAt: nowIso,
+          createdBy: "bootstrap",
+          updatedAt: nowIso,
+          lastLoginAt: null,
+          lastLoginDevice: "",
+          isEnvManaged: false
+        };
+      }
+      if (!existingShell) {
+        db.users.push(user);
+      }
 
       authStore.appendVerificationRecord(db, {
         user,
@@ -1420,7 +1790,7 @@ app.post("/api/auth/setup-super-admin", checkRateLimit, async (req, res) => {
         action: "auth.setup_super_admin",
         targetType: "user",
         targetId: user.id,
-        summary: `Initial Super Admin account ${memberId} provisioned`
+        summary: `Initial Super Admin account ${user.memberId} provisioned`
       });
 
       const issued = issueSessionRecords(db, {
@@ -1462,8 +1832,9 @@ app.post("/api/auth/login", checkRateLimit, async (req, res) => {
   const suppliedDeviceToken = typeof req.body?.deviceToken === "string" ? req.body.deviceToken : "";
 
   const dbCheck = await authStore.readDb();
-  const hasSuperAdmin = dbCheck.users.some((u) => u.role === ROLES.SUPER_ADMIN);
-  if (!isEnvManaged() && !hasSuperAdmin) {
+  const hasUsableSuperAdmin = dbCheck.users.some((u) => u.role === ROLES.SUPER_ADMIN && Boolean(u.passwordHash));
+  const hasAnyUsers = dbCheck.users.some((u) => Boolean(u.passwordHash));
+  if (!isEnvManaged() && !hasUsableSuperAdmin && !hasAnyUsers) {
     return res.status(409).json({
       success: false,
       needsSetup: true,
@@ -1534,6 +1905,19 @@ app.post("/api/auth/login", checkRateLimit, async (req, res) => {
       };
     }
 
+    if (user.isBlocked) {
+      recordFailedLogin(db, { identifier, user, failureCategory: "account_blocked", req });
+      return {
+        ok: false,
+        status: 403,
+        code: "ACCOUNT_BLOCKED",
+        accountStatus: ACCOUNT_STATUSES.SUSPENDED,
+        message: user.blockedReason
+          ? `Your account has been blocked by administration: ${user.blockedReason}`
+          : "Your account has been blocked by Shalom Tabernacle administration."
+      };
+    }
+
     if (!isUserActiveApproved(user)) {
       recordFailedLogin(db, { identifier, user, failureCategory: `status_${user.status.toLowerCase()}`, req });
       return {
@@ -1546,6 +1930,15 @@ app.post("/api/auth/login", checkRateLimit, async (req, res) => {
     }
 
     const issued = issueSessionRecords(db, { user, req, rememberMe, suppliedDeviceToken });
+    if (issued?.deviceLimitReached) {
+      recordFailedLogin(db, { identifier, user, failureCategory: "device_limit_reached", req, suspicious: true });
+      return {
+        ok: false,
+        status: 403,
+        code: "DEVICE_LIMIT_REACHED",
+        message: `Maximum number of registered devices (${issued.limit}) reached for this family. Contact the Pastor/Admin to revoke an unused device.`
+      };
+    }
     return { ok: true, user, issued };
   });
 
@@ -1559,11 +1952,20 @@ app.post("/api/auth/login", checkRateLimit, async (req, res) => {
   }
 
   clearRateLimitFor(identAttemptMap, identKey);
-  setRefreshCookie(req, res, outcome.issued.refreshToken, outcome.issued.refreshTtl);
+  const nativeClient = isNativeAndroidClient(req);
+  if (!nativeClient) {
+    setRefreshCookie(req, res, outcome.issued.refreshToken, outcome.issued.refreshTtl);
+  }
   return res.json({
     success: true,
     token: outcome.issued.accessToken,
     accessToken: outcome.issued.accessToken,
+    ...(nativeClient
+      ? {
+          refreshToken: outcome.issued.refreshToken,
+          refreshExpiresInMs: outcome.issued.refreshTtl
+        }
+      : {}),
     deviceToken: outcome.issued.deviceToken || undefined,
     isNewDevice: outcome.issued.isNewDevice,
     user: toPublicUser(outcome.user)
@@ -1803,10 +2205,34 @@ app.post("/api/auth/refresh", async (req, res) => {
   if (!verifyCookieCsrf(req)) {
     return res.status(403).json({ success: false, message: "Invalid request origin." });
   }
+  const nativeClient = isNativeAndroidClient(req);
   const cookies = parseCookies(req.headers.cookie);
-  const rawRefresh = cookies[REFRESH_COOKIE_NAME];
+  const bodyRefresh = typeof req.body?.refreshToken === "string" ? req.body.refreshToken.trim() : "";
+  const rawRefresh = nativeClient && bodyRefresh ? bodyRefresh : cookies[REFRESH_COOKIE_NAME] || bodyRefresh;
   if (!rawRefresh || rawRefresh.length < 24) {
     return res.status(401).json({ success: false, code: "NO_SESSION", message: "No active session." });
+  }
+
+  // Detect rotated refresh-token reuse (possible token theft)
+  if (typeof authStore.detectReusedRefreshToken === "function") {
+    const reuse = await authStore.detectReusedRefreshToken(rawRefresh).catch(() => ({ reused: false }));
+    if (reuse.reused && reuse.userId) {
+      await authStore.mutate((db) => {
+        authStore.revokeSessionsForUser(db, reuse.userId, "refresh_token_reuse_detected", "SECURITY");
+        authStore.appendSecurityEvent(db, {
+          type: "refresh_token_reuse",
+          severity: "high",
+          userId: reuse.userId,
+          message: `Reused rotated refresh token detected for session ${reuse.sessionId}; all user sessions revoked.`
+        });
+      });
+      clearRefreshCookie(req, res);
+      return res.status(401).json({
+        success: false,
+        code: "SESSION_REVOKED",
+        message: "Security alert: session was revoked. Please sign in again."
+      });
+    }
   }
 
   const presentedHash = hashOpaqueToken(rawRefresh);
@@ -1815,24 +2241,55 @@ app.post("/api/auth/refresh", async (req, res) => {
     if (!session || session.revokedAt || Date.now() > session.expiresAt) {
       return { ok: false, status: 401, code: "SESSION_EXPIRED", message: "Session expired. Please sign in again." };
     }
+    if (session.deviceId) {
+      const dev = db.registered_devices.find((d) => d.id === session.deviceId);
+      if (dev && dev.revokedAt) {
+        return {
+          ok: false,
+          status: 401,
+          code: "DEVICE_REVOKED",
+          message: "This device has been revoked by administration."
+        };
+      }
+    }
     const user = db.users.find((u) => u.id === session.userId);
-    if (!user || !isUserActiveApproved(user) || user.mustSetPassword) {
-      authStore.revokeSessionsForUser(db, session.userId, "account_not_active");
+    if (!user || user.isBlocked || !isUserActiveApproved(user) || user.mustSetPassword) {
+      authStore.revokeSessionsForUser(db, session.userId, user?.isBlocked ? "account_blocked" : "account_not_active");
       return {
         ok: false,
         status: 403,
-        code: user ? `ACCOUNT_${user.status}` : "ACCOUNT_NOT_FOUND",
-        accountStatus: user?.status,
-        message: user ? statusDenialMessage(user.status) : "Account no longer exists."
+        code: user?.isBlocked ? "ACCOUNT_BLOCKED" : user ? `ACCOUNT_${user.status}` : "ACCOUNT_NOT_FOUND",
+        accountStatus: user?.isBlocked ? ACCOUNT_STATUSES.SUSPENDED : user?.status,
+        message: user?.isBlocked
+          ? (user.blockedReason
+              ? `Your account has been blocked by administration: ${user.blockedReason}`
+              : "Your account has been blocked by Shalom Tabernacle administration.")
+          : user
+          ? statusDenialMessage(user.status)
+          : "Account no longer exists."
       };
     }
 
-    // Rotate refresh token on every refresh
+    // Rotate refresh token on every refresh & track prior hash for reuse detection
     const nextRefresh = generateOpaqueToken(32);
     const remainingMs = Math.max(60 * 1000, session.expiresAt - Date.now());
+    if (!Array.isArray(session.usedRefreshTokenHashes)) {
+      session.usedRefreshTokenHashes = [];
+    }
+    if (session.refreshTokenHash) {
+      session.usedRefreshTokenHashes.unshift(session.refreshTokenHash);
+      if (session.usedRefreshTokenHashes.length > 20) {
+        session.usedRefreshTokenHashes.length = 20;
+      }
+    }
     session.refreshTokenHash = hashOpaqueToken(nextRefresh);
     session.accessJti = crypto.randomUUID();
     session.lastActivityAt = new Date().toISOString();
+    const refreshedVer = getSafeAppVersion(req);
+    const refreshedCode = getSafeAppVersionCode(req);
+    if (refreshedVer) session.appVersion = refreshedVer;
+    if (refreshedCode) session.appVersionCode = refreshedCode;
+    if (nativeClient) session.clientPlatform = "android";
 
     const accessToken = signAccessToken({
       user,
@@ -1853,11 +2310,19 @@ app.post("/api/auth/refresh", async (req, res) => {
     });
   }
 
-  setRefreshCookie(req, res, outcome.refreshToken, outcome.maxAgeMs);
+  if (!nativeClient) {
+    setRefreshCookie(req, res, outcome.refreshToken, outcome.maxAgeMs);
+  }
   return res.json({
     success: true,
     token: outcome.accessToken,
     accessToken: outcome.accessToken,
+    ...(nativeClient
+      ? {
+          refreshToken: outcome.refreshToken,
+          refreshExpiresInMs: outcome.maxAgeMs
+        }
+      : {}),
     user: toPublicUser(outcome.user)
   });
 });
@@ -1866,7 +2331,8 @@ app.post("/api/auth/logout", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const payload = decodeAndVerifyAccessToken(req.headers.authorization);
   const cookies = parseCookies(req.headers.cookie);
-  const rawRefresh = cookies[REFRESH_COOKIE_NAME];
+  const bodyRefresh = typeof req.body?.refreshToken === "string" ? req.body.refreshToken.trim() : "";
+  const rawRefresh = cookies[REFRESH_COOKIE_NAME] || bodyRefresh;
   const refreshHash = rawRefresh ? hashOpaqueToken(rawRefresh) : "";
 
   if (!payload && refreshHash && !verifyCookieCsrf(req)) {
@@ -1895,6 +2361,38 @@ app.post("/api/auth/logout", async (req, res) => {
 
   clearRefreshCookie(req, res);
   return res.json({ success: true });
+});
+
+app.post("/api/auth/logout-all", requireAuth, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const revokedCount = await authStore.mutate((db) => {
+    const count = authStore.revokeSessionsForUser(
+      db,
+      req.auth.user.id,
+      "user_logout_all_devices",
+      req.auth.user.memberId
+    );
+    authStore.appendAuditLog(db, {
+      actor: req.auth.user,
+      action: "auth.logout_all",
+      targetType: "user",
+      targetId: req.auth.user.id,
+      summary: `${req.auth.user.memberId} signed out from all devices (${count} session(s) revoked).`
+    });
+    logAuthEvent("auth.logout_all", {
+      memberId: req.auth.user.memberId,
+      revokedSessions: count,
+      ip: getClientIp(req)
+    });
+    return count;
+  });
+
+  clearRefreshCookie(req, res);
+  return res.json({
+    success: true,
+    revokedSessions: revokedCount,
+    message: `Signed out from all devices (${revokedCount} active session(s) ended).`
+  });
 });
 
 /* ==========================================
@@ -2560,6 +3058,482 @@ function styleExcelHeader(sheet) {
   sheet.views = [{ state: "frozen", ySplit: 1 }];
 }
 
+app.post(
+  "/api/admin/members/import-excel/preview",
+  requirePermission("members.create"),
+  (req, res, next) => {
+    if (String(req.headers["content-type"] || "").includes("multipart/form-data")) {
+      return excelUpload.single("file")(req, res, (err) => {
+        if (err) {
+          return res.status(400).json({ success: false, message: err.message || "Invalid file upload." });
+        }
+        next();
+      });
+    }
+    next();
+  },
+  async (req, res) => {
+    try {
+      let rawRows = [];
+      let sourceLabel = "excel";
+
+      if (req.file) {
+        const ext = path.extname(String(req.file.originalname || "")).toLowerCase();
+        if (ext !== ".xlsx" && ext !== ".xls") {
+          return res.status(400).json({
+            success: false,
+            message: "Only Excel files (.xlsx or .xls) are supported."
+          });
+        }
+        const workbook = XLSX.read(req.file.buffer, { type: "buffer" });
+        const firstSheetName = workbook.SheetNames?.[0];
+        if (!firstSheetName) {
+          return res.status(400).json({ success: false, message: "The Excel workbook contains no sheets." });
+        }
+        rawRows = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheetName], { defval: "" });
+        // Wipe buffer reference immediately so plaintext file contents are discarded from memory
+        req.file.buffer = null;
+        sourceLabel = sanitizeText(req.file.originalname || "excel", 80);
+      } else if (Array.isArray(req.body?.rows)) {
+        rawRows = req.body.rows;
+        sourceLabel = sanitizeText(req.body?.source || "google_sheets", 80);
+      } else {
+        return res.status(400).json({
+          success: false,
+          message: "Upload an .xlsx / .xls file or provide rows from Google Sheets."
+        });
+      }
+
+      if (!rawRows.length) {
+        return res.status(400).json({ success: false, message: "No rows found in the spreadsheet." });
+      }
+      if (rawRows.length > 2000) {
+        return res.status(400).json({ success: false, message: "Maximum 2,000 families per import batch." });
+      }
+
+      const db = await authStore.readDb();
+      const preview = buildImportPreviewFromObjects(rawRows, db, sourceLabel);
+      return res.json({ success: true, preview });
+    } catch {
+      return res.status(400).json({ success: false, message: "Unable to parse spreadsheet. Check file format and headers." });
+    }
+  }
+);
+
+app.post("/api/admin/members/import-excel/commit", requirePermission("members.create"), async (req, res) => {
+  pruneImportPreviews();
+  const previewId = sanitizeText(req.body?.previewId || "", 60);
+  const overwriteExisting = Boolean(req.body?.overwriteExisting);
+  const batch = importPreviewMap.get(previewId);
+  if (!batch) {
+    return res.status(404).json({
+      success: false,
+      message: "Import preview expired or not found. Please preview the spreadsheet again."
+    });
+  }
+  // Consume preview immediately so it cannot be replayed
+  importPreviewMap.delete(previewId);
+
+  try {
+    await authStore.createBackup("pre-excel-import").catch(() => {});
+    const summary = await authStore.mutate((db) => {
+      const nowIso = new Date().toISOString();
+      let createdCount = 0;
+      let updatedCount = 0;
+      let skippedCount = 0;
+
+      for (const entry of batch.preparedEntries) {
+        const existing = authStore.findUserByIdentifier(db, entry.memberId);
+        if (existing) {
+          if (existing.role === ROLES.SUPER_ADMIN || !overwriteExisting) {
+            skippedCount += 1;
+            continue;
+          }
+          existing.fullName = entry.familyName;
+          if (entry.mobile) existing.mobile = entry.mobile;
+          if (entry.email) existing.email = entry.email;
+          if (entry.familyInfo) existing.familyInfo = entry.familyInfo;
+          existing.passwordHash = entry.passwordHash;
+          existing.passwordUpdatedAt = nowIso;
+          existing.mustSetPassword = false;
+          existing.updatedAt = nowIso;
+          updatedCount += 1;
+        } else {
+          const newUser = {
+            id: `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
+            memberId: entry.memberId,
+            fullName: entry.familyName,
+            mobile: entry.mobile || "",
+            email: entry.email || "",
+            profilePhotoUrl: "",
+            familyInfo: entry.familyInfo || "",
+            role: entry.role === ROLES.CHURCH_ADMIN ? ROLES.CHURCH_ADMIN : ROLES.MEMBER,
+            permissions: entry.role === ROLES.CHURCH_ADMIN ? [...DEFAULT_CHURCH_ADMIN_PERMISSIONS] : [],
+            status: ACCOUNT_STATUSES.APPROVED,
+            verificationStatus: VERIFICATION_STATUSES.VERIFIED,
+            isBlocked: false,
+            blockedReason: "",
+            blockedAt: null,
+            blockedBy: "",
+            mustSetPassword: false,
+            passwordHash: entry.passwordHash,
+            passwordUpdatedAt: nowIso,
+            adminNotes: `Imported from ${batch.source}`,
+            createdAt: nowIso,
+            createdBy: req.auth.user.memberId,
+            updatedAt: nowIso,
+            lastLoginAt: null,
+            lastLoginDevice: "",
+            isEnvManaged: false
+          };
+          db.users.push(newUser);
+          createdCount += 1;
+        }
+      }
+
+      authStore.appendAuditLog(db, {
+        actor: req.auth.user,
+        action: "member.excel_import",
+        targetType: "batch",
+        targetId: previewId,
+        summary: `Imported from ${batch.source}: ${createdCount} created, ${updatedCount} updated, ${skippedCount} skipped (overwrite=${overwriteExisting}).`
+      });
+      logAuthEvent("admin.members.import_committed", {
+        actorMemberId: req.auth.user.memberId,
+        source: batch.source,
+        createdCount,
+        updatedCount,
+        skippedCount,
+        overwriteExisting,
+        ip: getClientIp(req)
+      });
+      return { createdCount, updatedCount, skippedCount };
+    });
+
+    return res.json({
+      success: true,
+      ...summary,
+      message: `Import complete: ${summary.createdCount} created, ${summary.updatedCount} updated, ${summary.skippedCount} skipped.`
+    });
+  } catch {
+    return res.status(500).json({ success: false, message: "Could not commit imported family accounts." });
+  }
+});
+
+app.get("/api/admin/backups", requirePermission("super_admin"), async (_req, res) => {
+  try {
+    const backups = await authStore.listBackups();
+    return res.json({ success: true, backups });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to list backups." });
+  }
+});
+
+app.post("/api/admin/backups", requirePermission("super_admin"), async (req, res) => {
+  try {
+    const created = await authStore.createBackup("manual");
+    logAuthEvent("admin.backup.created", { actorMemberId: req.auth.user.memberId, fileName: created?.fileName || "" });
+    return res.status(201).json({ success: true, backup: created, message: "Backup snapshot created." });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to create backup." });
+  }
+});
+
+app.post("/api/admin/backups/restore", requirePermission("super_admin"), async (req, res) => {
+  const fileName = sanitizeText(req.body?.fileName || "", 120);
+  if (!fileName) {
+    return res.status(400).json({ success: false, message: "Backup file name is required." });
+  }
+  try {
+    const result = await authStore.restoreBackup(fileName);
+    logAuthEvent("admin.backup.restored", {
+      actorMemberId: req.auth.user.memberId,
+      restoredFrom: result.restoredFrom,
+      safetyBackup: result.safetyBackup
+    });
+    return res.json({
+      success: true,
+      ...result,
+      message: `Restored ${result.userCount} account(s) from ${result.restoredFrom}.`
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err?.message || "Restore failed." });
+  }
+});
+
+app.get("/api/admin/backups/:name/download", requirePermission("super_admin"), async (req, res) => {
+  try {
+    const bundle = await authStore.verifyAndBuildBundle(req.params.name);
+    const safeDownloadName = `${String(bundle.name || "backup").replace(/[^a-zA-Z0-9_.-]/g, "")}.json`;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeDownloadName}"`);
+    res.setHeader("Cache-Control", "no-store");
+    return res.send(JSON.stringify(bundle, null, 2));
+  } catch (err) {
+    return res.status(404).json({ success: false, message: err?.message || "Backup not found." });
+  }
+});
+
+/* ---- Family Device Management & Policy ---- */
+
+app.get("/api/admin/devices", requirePermission("sessions.manage"), async (_req, res) => {
+  try {
+    const db = await authStore.readDb();
+    const userById = new Map(db.users.map((u) => [u.id, u]));
+    const activeSessionsByDevice = new Map();
+    for (const s of db.user_sessions) {
+      if (!s.revokedAt && Date.now() <= s.expiresAt && s.deviceId) {
+        activeSessionsByDevice.set(s.deviceId, (activeSessionsByDevice.get(s.deviceId) || 0) + 1);
+      }
+    }
+    const devices = [...db.registered_devices]
+      .sort((a, b) => String(b.lastSeenAt || "").localeCompare(String(a.lastSeenAt || "")))
+      .map((d) => {
+        const u = userById.get(d.userId);
+        return {
+          id: d.id,
+          userId: d.userId,
+          memberId: u?.memberId || d.memberId || "",
+          familyName: u?.fullName || "",
+          role: u?.role || "",
+          deviceLabel: d.deviceLabel || "Device",
+          deviceType: d.deviceType || "Unknown",
+          os: d.os || "Unknown OS",
+          firstSeenAt: d.firstSeenAt || null,
+          lastSeenAt: d.lastSeenAt || null,
+          revokedAt: d.revokedAt || null,
+          revokedBy: d.revokedBy || "",
+          revokedReason: d.revokedReason || "",
+          activeSessions: activeSessionsByDevice.get(d.id) || 0
+        };
+      });
+    return res.json({
+      success: true,
+      maxDevicesPerFamily: serverConfig.get().maxDevicesPerFamily,
+      devices
+    });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to load registered devices." });
+  }
+});
+
+app.post("/api/admin/devices/:deviceId/revoke", requirePermission("sessions.manage"), async (req, res) => {
+  const deviceId = sanitizeText(req.params.deviceId || "", 60);
+  if (!/^dev_[a-zA-Z0-9]+$/.test(deviceId)) {
+    return res.status(400).json({ success: false, message: "Invalid device ID." });
+  }
+  const outcome = await authStore.mutate((db) => {
+    const dev = db.registered_devices.find((d) => d.id === deviceId);
+    if (!dev) return { found: false };
+    const targetUser = db.users.find((u) => u.id === dev.userId);
+    if (targetUser?.role === ROLES.SUPER_ADMIN && req.auth.user.role !== ROLES.SUPER_ADMIN) {
+      return { forbidden: true };
+    }
+    const nowIso = new Date().toISOString();
+    dev.revokedAt = nowIso;
+    dev.revokedBy = req.auth.user.memberId;
+    dev.revokedReason = sanitizeText(req.body?.reason || "Revoked by administrator", 200);
+    const revokedSessions = authStore.revokeSessionsForDevice(db, deviceId, "device_revoked", req.auth.user.memberId);
+    authStore.appendSecurityEvent(db, {
+      type: "device_revoked",
+      severity: "warning",
+      userId: dev.userId,
+      memberId: targetUser?.memberId || "",
+      message: `Device ${dev.deviceLabel} revoked by ${req.auth.user.memberId}; ${revokedSessions} active session(s) ended.`
+    });
+    authStore.appendAuditLog(db, {
+      actor: req.auth.user,
+      action: "device.revoke",
+      targetType: "device",
+      targetId: deviceId,
+      summary: `Revoked device ${dev.deviceLabel} for ${targetUser?.memberId || dev.userId} (${revokedSessions} session(s) terminated).`
+    });
+    return { found: true, revokedSessions, memberId: targetUser?.memberId || "" };
+  });
+  if (!outcome.found) return res.status(404).json({ success: false, message: "Device not found." });
+  if (outcome.forbidden) return res.status(403).json({ success: false, message: "Only Super Admin can revoke a Super Admin device." });
+  return res.json({
+    success: true,
+    revokedSessions: outcome.revokedSessions,
+    message: `Device revoked (${outcome.revokedSessions} session(s) ended immediately).`
+  });
+});
+
+app.get("/api/admin/config/policy", requirePermission("super_admin"), (_req, res) => {
+  return res.json({ success: true, policy: serverConfig.getPublicPolicy() });
+});
+
+app.post("/api/admin/config/device-limit", requirePermission("super_admin"), async (req, res) => {
+  try {
+    const nextLimit = Number(req.body?.maxDevicesPerFamily);
+    const policy = await serverConfig.update({ maxDevicesPerFamily: nextLimit });
+    await authStore.mutate((db) => {
+      authStore.appendAuditLog(db, {
+        actor: req.auth.user,
+        action: "config.device_limit",
+        targetType: "config",
+        targetId: "maxDevicesPerFamily",
+        summary: `Updated max registered devices per family to ${policy.maxDevicesPerFamily}.`
+      });
+    });
+    return res.json({
+      success: true,
+      policy,
+      message: `Maximum devices per family updated to ${policy.maxDevicesPerFamily}.`
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err?.message || "Invalid device limit." });
+  }
+});
+
+/* ---- Google Sheets OAuth Proxy (client sends Google token in X-Google-Access-Token) ---- */
+
+app.get("/api/google-sheets/spreadsheets", requirePermission("members.create"), async (req, res) => {
+  const googleToken = getGoogleBearerToken(req);
+  if (!googleToken) {
+    return res.status(401).json({ success: false, code: "GOOGLE_AUTH_REQUIRED", message: "Please connect Google Sheets first." });
+  }
+  try {
+    const url = "https://www.googleapis.com/drive/v3/files?q=" +
+      encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false") +
+      "&fields=" + encodeURIComponent("files(id,name,modifiedTime)") +
+      "&orderBy=modifiedTime%20desc&pageSize=30";
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${googleToken}` } });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      return res.status(r.status === 401 ? 401 : 502).json({
+        success: false,
+        message: data?.error?.message || "Unable to list Google Spreadsheets."
+      });
+    }
+    return res.json({ success: true, files: Array.isArray(data.files) ? data.files : [] });
+  } catch {
+    return res.status(502).json({ success: false, message: "Could not reach Google Drive API." });
+  }
+});
+
+app.get("/api/google-sheets/:spreadsheetId/tabs", requirePermission("members.create"), async (req, res) => {
+  const googleToken = getGoogleBearerToken(req);
+  if (!googleToken) {
+    return res.status(401).json({ success: false, code: "GOOGLE_AUTH_REQUIRED", message: "Please connect Google Sheets first." });
+  }
+  const spreadsheetId = String(req.params.spreadsheetId || "").trim();
+  if (!isValidGoogleResourceId(spreadsheetId)) {
+    return res.status(400).json({ success: false, message: "Invalid Google Spreadsheet ID." });
+  }
+  try {
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=properties.title,sheets.properties(sheetId,title)`;
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${googleToken}` } });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      return res.status(r.status === 401 ? 401 : 502).json({
+        success: false,
+        message: data?.error?.message || "Unable to load spreadsheet tabs."
+      });
+    }
+    const tabs = Array.isArray(data.sheets)
+      ? data.sheets.map((s) => ({ sheetId: s.properties?.sheetId, title: s.properties?.title || "" })).filter((t) => t.title)
+      : [];
+    return res.json({ success: true, title: data.properties?.title || "", tabs });
+  } catch {
+    return res.status(502).json({ success: false, message: "Could not reach Google Sheets API." });
+  }
+});
+
+app.post("/api/google-sheets/:spreadsheetId/read", requirePermission("members.create"), async (req, res) => {
+  const googleToken = getGoogleBearerToken(req);
+  if (!googleToken) {
+    return res.status(401).json({ success: false, code: "GOOGLE_AUTH_REQUIRED", message: "Please connect Google Sheets first." });
+  }
+  const spreadsheetId = String(req.params.spreadsheetId || "").trim();
+  const tabName = sanitizeText(req.body?.tabName || "", 120);
+  if (!isValidGoogleResourceId(spreadsheetId) || !tabName) {
+    return res.status(400).json({ success: false, message: "Valid spreadsheet ID and tab name are required." });
+  }
+  try {
+    const safeRange = `'${tabName.replace(/'/g, "''")}'!A1:Z2001`;
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(safeRange)}`;
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${googleToken}` } });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      return res.status(r.status === 401 ? 401 : 502).json({
+        success: false,
+        message: data?.error?.message || "Unable to read Google Sheet rows."
+      });
+    }
+    const values = Array.isArray(data.values) ? data.values : [];
+    if (values.length < 2) {
+      return res.json({ success: true, headers: values[0] || [], rows: [] });
+    }
+    const headers = values[0].map((h) => String(h || "").trim());
+    const rows = values.slice(1).map((row) => {
+      const obj = {};
+      headers.forEach((h, i) => {
+        if (h) obj[h] = row[i] !== undefined ? String(row[i]) : "";
+      });
+      return obj;
+    });
+    return res.json({ success: true, headers, rows });
+  } catch {
+    return res.status(502).json({ success: false, message: "Could not read from Google Sheets API." });
+  }
+});
+
+app.post("/api/google-sheets/:spreadsheetId/export-families", requirePermission("super_admin"), async (req, res) => {
+  const googleToken = getGoogleBearerToken(req);
+  if (!googleToken) {
+    return res.status(401).json({ success: false, code: "GOOGLE_AUTH_REQUIRED", message: "Please connect Google Sheets first." });
+  }
+  const spreadsheetId = String(req.params.spreadsheetId || "").trim();
+  const tabName = sanitizeText(req.body?.tabName || "", 120);
+  if (!isValidGoogleResourceId(spreadsheetId) || !tabName) {
+    return res.status(400).json({ success: false, message: "Valid spreadsheet ID and tab name are required." });
+  }
+  try {
+    // Strictly export non-sensitive family roster ONLY — never passwords or hashes!
+    const db = await authStore.readDb();
+    const sorted = [...db.users].sort((a, b) => String(a.memberId || "").localeCompare(String(b.memberId || "")));
+    const values = [
+      ["Family Member ID", "Family Name", "Mobile Number", "Email", "Family Details", "Role", "Status", "Blocked", "Last Login (UTC)"],
+      ...sorted.map((u) => [
+        u.memberId || "",
+        u.fullName || "",
+        u.mobile || "",
+        u.email || "",
+        u.familyInfo || "",
+        u.role || "",
+        u.status || "",
+        u.isBlocked ? "YES" : "NO",
+        u.lastLoginAt || ""
+      ])
+    ];
+    const safeRange = `'${tabName.replace(/'/g, "''")}'!A1`;
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(safeRange)}?valueInputOption=RAW`;
+    const r = await fetch(url, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${googleToken}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ values })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      return res.status(r.status === 401 ? 401 : 502).json({
+        success: false,
+        message: data?.error?.message || "Unable to export family roster to Google Sheet."
+      });
+    }
+    return res.json({
+      success: true,
+      exportedCount: sorted.length,
+      message: `Exported ${sorted.length} family record(s) to "${tabName}" (passwords excluded).`
+    });
+  } catch {
+    return res.status(502).json({ success: false, message: "Could not write to Google Sheets API." });
+  }
+});
+
 app.get("/api/admin/members/export-xlsx", requirePermission("super_admin"), async (_req, res) => {
   try {
     const db = await authStore.readDb();
@@ -3064,8 +4038,17 @@ app.post("/api/admin/members/:id/status", requireAdminAuth, async (req, res) => 
     user.status = newStatus;
     if (newStatus === ACCOUNT_STATUSES.APPROVED) {
       user.verificationStatus = VERIFICATION_STATUSES.VERIFIED;
+      user.isBlocked = false;
+      user.blockedReason = "";
+      user.blockedAt = null;
+      user.blockedBy = "";
     } else if (newStatus === ACCOUNT_STATUSES.REJECTED) {
       user.verificationStatus = VERIFICATION_STATUSES.REJECTED;
+    } else if (newStatus === ACCOUNT_STATUSES.SUSPENDED || newStatus === ACCOUNT_STATUSES.REVOKED) {
+      user.isBlocked = true;
+      user.blockedReason = reason || `Account ${newStatus.toLowerCase()} by administration`;
+      user.blockedAt = new Date().toISOString();
+      user.blockedBy = req.auth.user.memberId;
     }
     if (internalNote) {
       user.adminNotes = internalNote;
@@ -3141,6 +4124,104 @@ app.post("/api/admin/members/:id/status", requireAdminAuth, async (req, res) => 
     member: outcome.member,
     revokedSessions: outcome.revokedCount,
     message: `Account updated to ${outcome.member.status}.${outcome.revokedCount ? ` ${outcome.revokedCount} active session(s) ended immediately.` : ""}`
+  });
+});
+
+app.post("/api/admin/members/:id/block", requirePermission("members.suspend"), async (req, res) => {
+  const id = sanitizeText(req.params.id, 80);
+  const reason = sanitizeText(req.body?.reason || "Blocked by church administration", 240);
+
+  const outcome = await authStore.mutate((db) => {
+    const user = db.users.find((u) => u.id === id || u.memberId === id);
+    if (!user) return { error: "Member not found.", status: 404 };
+    if (user.role === ROLES.SUPER_ADMIN) {
+      return { error: "Super Admin account cannot be blocked.", status: 403 };
+    }
+    if (user.id === req.auth.user.id) {
+      return { error: "You cannot block your own account.", status: 400 };
+    }
+    const nowIso = new Date().toISOString();
+    const prevStatus = user.status;
+    user.isBlocked = true;
+    user.blockedReason = reason;
+    user.blockedAt = nowIso;
+    user.blockedBy = req.auth.user.memberId;
+    user.status = ACCOUNT_STATUSES.SUSPENDED;
+    user.updatedAt = nowIso;
+
+    const revokedCount = authStore.revokeSessionsForUser(
+      db,
+      user.id,
+      "account_blocked",
+      req.auth.user.memberId
+    );
+    authStore.appendSecurityEvent(db, {
+      type: "account_blocked",
+      severity: "high",
+      userId: user.id,
+      memberId: user.memberId,
+      message: `${user.memberId} blocked by ${req.auth.user.memberId}: ${reason} (${revokedCount} session(s) revoked).`
+    });
+    authStore.appendAuditLog(db, {
+      actor: req.auth.user,
+      action: "member.blocked",
+      targetType: "user",
+      targetId: user.id,
+      summary: `Blocked ${user.memberId} (${prevStatus} → SUSPENDED), revoked ${revokedCount} session(s).`
+    });
+    logAuthEvent("admin.member.blocked", {
+      actorMemberId: req.auth.user.memberId,
+      memberId: user.memberId,
+      revokedSessions: revokedCount,
+      ip: getClientIp(req)
+    });
+    return { member: toAdminUser(user), revokedCount };
+  });
+
+  if (outcome.error) return res.status(outcome.status).json({ success: false, message: outcome.error });
+  return res.json({
+    success: true,
+    member: outcome.member,
+    revokedSessions: outcome.revokedCount,
+    message: `${outcome.member.memberId} blocked and ${outcome.revokedCount} active session(s) revoked immediately.`
+  });
+});
+
+app.post("/api/admin/members/:id/unblock", requirePermission("members.approve"), async (req, res) => {
+  const id = sanitizeText(req.params.id, 80);
+
+  const outcome = await authStore.mutate((db) => {
+    const user = db.users.find((u) => u.id === id || u.memberId === id);
+    if (!user) return { error: "Member not found.", status: 404 };
+    const nowIso = new Date().toISOString();
+    user.isBlocked = false;
+    user.blockedReason = "";
+    user.blockedAt = null;
+    user.blockedBy = "";
+    user.status = ACCOUNT_STATUSES.APPROVED;
+    user.verificationStatus = VERIFICATION_STATUSES.VERIFIED;
+    user.updatedAt = nowIso;
+
+    authStore.appendAuditLog(db, {
+      actor: req.auth.user,
+      action: "member.unblocked",
+      targetType: "user",
+      targetId: user.id,
+      summary: `Unblocked ${user.memberId} and restored APPROVED access.`
+    });
+    logAuthEvent("admin.member.unblocked", {
+      actorMemberId: req.auth.user.memberId,
+      memberId: user.memberId,
+      ip: getClientIp(req)
+    });
+    return { member: toAdminUser(user) };
+  });
+
+  if (outcome.error) return res.status(outcome.status).json({ success: false, message: outcome.error });
+  return res.json({
+    success: true,
+    member: outcome.member,
+    message: `${outcome.member.memberId} unblocked and restored to APPROVED.`
   });
 });
 
@@ -3716,13 +4797,686 @@ app.delete("/api/admin/videos/:id", requirePermission("videos.manage"), async (r
    STATIC FILE GUARD & SPA ROUTING
 ========================================== */
 
+async function readLocalSermonsFallback() {
+  if (!fs.existsSync(SERMON_STORE_PATH) && fs.existsSync(LEGACY_SERMON_STORE_PATH)) {
+    const legacy = await readJsonFile(LEGACY_SERMON_STORE_PATH, { sermons: [] });
+    if (Array.isArray(legacy.sermons)) {
+      await writeJsonFileAtomic(SERMON_STORE_PATH, { sermons: legacy.sermons }).catch(() => {});
+      return legacy.sermons;
+    }
+  }
+  const data = await readJsonFile(SERMON_STORE_PATH, { sermons: [] });
+  return Array.isArray(data.sermons) ? data.sermons : [];
+}
+
+async function writeLocalSermonsFallback(sermons) {
+  await writeJsonFileAtomic(SERMON_STORE_PATH, { sermons });
+}
+
+function formatSermonForClient(s) {
+  return {
+    id: s.id,
+    title: s.title,
+    category: s.category || "General",
+    preacher: s.preacher || "",
+    description: s.description || "",
+    sermonDate: s.sermonDate || "",
+    isPublished: Boolean(s.isPublished),
+    isFeatured: Boolean(s.isFeatured),
+    accessLevel: s.accessLevel || "approved_members",
+    sourceType: s.sourceType || "protected_file",
+    hasProtectedFile: Boolean(s.videoMeta?.storageKey || s.storageKey),
+    streamUrl: s.sourceType === "external_embed" ? "" : `./api/sermons/${encodeURIComponent(s.id)}/stream`,
+    externalUrl: s.sourceType === "external_embed" ? s.externalUrl || "" : "",
+    audioUrl: s.audioUrl || "",
+    mimeType: s.videoMeta?.mimeType || s.mimeType || "video/mp4",
+    durationSeconds: Number(s.videoMeta?.durationSeconds || s.durationSeconds) || 0,
+    publishedAt: s.publishedAt || null,
+    createdAt: s.createdAt || null
+  };
+}
+
+app.get("/api/sermons", requireAuth, async (req, res) => {
+  try {
+    const isAdmin = req.auth.user.role === ROLES.SUPER_ADMIN || req.auth.user.role === ROLES.CHURCH_ADMIN;
+    if (typeof authStore.listSermons === "function") {
+      const items = await authStore.listSermons({
+        includeUnpublished: isAdmin && req.query.includeUnpublished === "1",
+        memberPk: req.auth.user.id,
+        isAdmin
+      });
+      return res.json({ success: true, engine: "json", sermons: items.map(formatSermonForClient) });
+    }
+    const all = await readLocalSermonsFallback();
+    const filtered = all.filter((s) => {
+      if (!isAdmin && !s.isPublished) return false;
+      if (!isAdmin && s.accessLevel === "admin_only") return false;
+      if (!isAdmin && s.accessLevel === "restricted") {
+        return Array.isArray(s.allowedMemberIds) && s.allowedMemberIds.includes(req.auth.user.id);
+      }
+      return true;
+    });
+    return res.json({ success: true, engine: "json", sermons: filtered.map(formatSermonForClient) });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to load sermons." });
+  }
+});
+
+app.get("/api/sermons/:id/stream", requireAuth, async (req, res) => {
+  const sermonId = sanitizeText(req.params.id, 80);
+  if (!isSafeRecordId(sermonId)) {
+    return res.status(400).json({ success: false, message: "Invalid sermon ID." });
+  }
+
+  try {
+    const user = req.auth.user;
+    const isAdmin = user.role === ROLES.SUPER_ADMIN || user.role === ROLES.CHURCH_ADMIN;
+    let sermon = null;
+    if (typeof authStore.getSermonById === "function") {
+      sermon = await authStore.getSermonById(sermonId);
+    } else {
+      const all = await readLocalSermonsFallback();
+      sermon = all.find((s) => s.id === sermonId) || null;
+    }
+
+    if (!sermon) {
+      return res.status(404).json({ success: false, message: "Sermon not found." });
+    }
+    if (!sermon.isPublished && !isAdmin) {
+      return res.status(403).json({ success: false, message: "This sermon is not currently published." });
+    }
+    if (!isAdmin) {
+      if (typeof authStore.hasMemberSermonAccess === "function") {
+        const ok = await authStore.hasMemberSermonAccess(user.id, sermon);
+        if (!ok) {
+          return res.status(403).json({ success: false, message: "You do not have permission to stream this sermon." });
+        }
+      } else if (
+        sermon.accessLevel === "admin_only" ||
+        (sermon.accessLevel === "restricted" &&
+          !(Array.isArray(sermon.allowedMemberIds) && sermon.allowedMemberIds.includes(user.id)))
+      ) {
+        return res.status(403).json({ success: false, message: "You do not have permission to stream this sermon." });
+      }
+    }
+
+    const storageKey = sermon.videoMeta?.storageKey || sermon.storageKey || "";
+    const filePath = resolveSafeProtectedVideoPath(storageKey);
+    if (!filePath || !fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, message: "Protected video file is not available in storage." });
+    }
+
+    const stat = await fsp.stat(filePath);
+    if (!stat.isFile()) {
+      return res.status(404).json({ success: false, message: "Video file unavailable." });
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    const contentType = sermon.videoMeta?.mimeType || MIME_BY_EXT[ext] || "video/mp4";
+    const fileSize = stat.size;
+    const range = req.headers.range;
+
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Accept-Ranges", "bytes");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+
+    if (range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(String(range).trim());
+      if (!match) {
+        return res.status(416).set("Content-Range", `bytes */${fileSize}`).end();
+      }
+      const start = match[1] ? Number(match[1]) : 0;
+      const end = match[2] ? Math.min(Number(match[2]), fileSize - 1) : fileSize - 1;
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= fileSize) {
+        return res.status(416).set("Content-Range", `bytes */${fileSize}`).end();
+      }
+      res.writeHead(206, {
+        "Content-Range": `bytes ${start}-${end}/${fileSize}`,
+        "Content-Length": end - start + 1,
+        "Content-Type": contentType
+      });
+      fs.createReadStream(filePath, { start, end }).pipe(res);
+      return;
+    }
+
+    res.writeHead(200, {
+      "Content-Length": fileSize,
+      "Content-Type": contentType
+    });
+    fs.createReadStream(filePath).pipe(res);
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to stream sermon." });
+  }
+});
+
+app.post("/api/admin/sermons", requirePermission("videos.manage"), async (req, res) => {
+  const title = sanitizeText(req.body?.title || "", 200);
+  if (!title) {
+    return res.status(400).json({ success: false, message: "Sermon title is required." });
+  }
+  const storageKey = req.body?.storageKey ? path.basename(String(req.body.storageKey).trim()) : "";
+  const accessLevel = ["approved_members", "restricted", "admin_only"].includes(req.body?.accessLevel)
+    ? req.body.accessLevel
+    : "approved_members";
+  const sourceType = req.body?.sourceType === "external_embed" ? "external_embed" : "protected_file";
+  const payload = {
+    title,
+    category: sanitizeText(req.body?.category || "General", 80) || "General",
+    preacher: sanitizeText(req.body?.preacher || "", 120),
+    description: sanitizeText(req.body?.description || "", 2000),
+    sermonDate: sanitizeText(req.body?.sermonDate || "", 40),
+    isPublished: req.body?.isPublished !== false,
+    isFeatured: Boolean(req.body?.isFeatured),
+    accessLevel,
+    sourceType,
+    externalUrl: sanitizeText(req.body?.externalUrl || "", 500),
+    audioUrl: sanitizeText(req.body?.audioUrl || "", 500),
+    storageKey,
+    mimeType: sanitizeText(req.body?.mimeType || MIME_BY_EXT[path.extname(storageKey).toLowerCase()] || "video/mp4", 80),
+    durationSeconds: Number(req.body?.durationSeconds) || 0,
+    resolution: sanitizeText(req.body?.resolution || "", 32),
+    createdBy: req.auth.user.memberId
+  };
+
+  try {
+    if (typeof authStore.upsertSermon === "function") {
+      const saved = await authStore.upsertSermon(payload);
+      return res.status(201).json({ success: true, sermon: formatSermonForClient(saved) });
+    }
+    const all = await readLocalSermonsFallback();
+    const nowIso = new Date().toISOString();
+    const entry = {
+      id: `srm_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
+      ...payload,
+      videoMeta: storageKey ? { storageKey, mimeType: payload.mimeType, durationSeconds: payload.durationSeconds } : null,
+      allowedMemberIds: Array.isArray(req.body?.allowedMemberIds) ? req.body.allowedMemberIds.map(String) : [],
+      publishedAt: payload.isPublished ? nowIso : null,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    all.unshift(entry);
+    await writeLocalSermonsFallback(all);
+    return res.status(201).json({ success: true, sermon: formatSermonForClient(entry) });
+  } catch {
+    return res.status(500).json({ success: false, message: "Could not save sermon metadata." });
+  }
+});
+
+app.put("/api/admin/sermons/:id", requirePermission("videos.manage"), async (req, res) => {
+  const sermonId = sanitizeText(req.params.id, 80);
+  if (!isSafeRecordId(sermonId)) {
+    return res.status(400).json({ success: false, message: "Invalid sermon ID." });
+  }
+  try {
+    if (typeof authStore.getSermonById === "function" && typeof authStore.upsertSermon === "function") {
+      const existing = await authStore.getSermonById(sermonId);
+      if (!existing) return res.status(404).json({ success: false, message: "Sermon not found." });
+      const updated = await authStore.upsertSermon({
+        ...existing,
+        id: sermonId,
+        title: req.body?.title !== undefined ? req.body.title : existing.title,
+        category: req.body?.category !== undefined ? req.body.category : existing.category,
+        preacher: req.body?.preacher !== undefined ? req.body.preacher : existing.preacher,
+        description: req.body?.description !== undefined ? req.body.description : existing.description,
+        sermonDate: req.body?.sermonDate !== undefined ? req.body.sermonDate : existing.sermonDate,
+        isPublished: req.body?.isPublished !== undefined ? Boolean(req.body.isPublished) : existing.isPublished,
+        isFeatured: req.body?.isFeatured !== undefined ? Boolean(req.body.isFeatured) : existing.isFeatured,
+        storageKey: req.body?.storageKey !== undefined ? req.body.storageKey : existing.videoMeta?.storageKey || ""
+      });
+      return res.json({ success: true, sermon: formatSermonForClient(updated) });
+    }
+    const all = await readLocalSermonsFallback();
+    const idx = all.findIndex((s) => s.id === sermonId);
+    if (idx === -1) return res.status(404).json({ success: false, message: "Sermon not found." });
+    const prev = all[idx];
+    all[idx] = {
+      ...prev,
+      title: req.body?.title !== undefined ? sanitizeText(req.body.title, 200) : prev.title,
+      category: req.body?.category !== undefined ? sanitizeText(req.body.category, 80) : prev.category,
+      preacher: req.body?.preacher !== undefined ? sanitizeText(req.body.preacher, 120) : prev.preacher,
+      description: req.body?.description !== undefined ? sanitizeText(req.body.description, 2000) : prev.description,
+      isPublished: req.body?.isPublished !== undefined ? Boolean(req.body.isPublished) : prev.isPublished,
+      isFeatured: req.body?.isFeatured !== undefined ? Boolean(req.body.isFeatured) : prev.isFeatured,
+      updatedAt: new Date().toISOString()
+    };
+    await writeLocalSermonsFallback(all);
+    return res.json({ success: true, sermon: formatSermonForClient(all[idx]) });
+  } catch {
+    return res.status(500).json({ success: false, message: "Could not update sermon." });
+  }
+});
+
+app.post("/api/admin/sermons/:id/publish", requirePermission("videos.manage"), async (req, res) => {
+  const sermonId = sanitizeText(req.params.id, 80);
+  if (!isSafeRecordId(sermonId)) return res.status(400).json({ success: false, message: "Invalid sermon ID." });
+  if (typeof authStore.setSermonPublished === "function") {
+    const updated = await authStore.setSermonPublished(sermonId, true);
+    if (!updated) return res.status(404).json({ success: false, message: "Sermon not found." });
+    return res.json({ success: true, sermon: formatSermonForClient(updated) });
+  }
+  const all = await readLocalSermonsFallback();
+  const s = all.find((x) => x.id === sermonId);
+  if (!s) return res.status(404).json({ success: false, message: "Sermon not found." });
+  s.isPublished = true;
+  s.publishedAt = s.publishedAt || new Date().toISOString();
+  await writeLocalSermonsFallback(all);
+  return res.json({ success: true, sermon: formatSermonForClient(s) });
+});
+
+app.post("/api/admin/sermons/:id/unpublish", requirePermission("videos.manage"), async (req, res) => {
+  const sermonId = sanitizeText(req.params.id, 80);
+  if (!isSafeRecordId(sermonId)) return res.status(400).json({ success: false, message: "Invalid sermon ID." });
+  if (typeof authStore.setSermonPublished === "function") {
+    const updated = await authStore.setSermonPublished(sermonId, false);
+    if (!updated) return res.status(404).json({ success: false, message: "Sermon not found." });
+    return res.json({ success: true, sermon: formatSermonForClient(updated) });
+  }
+  const all = await readLocalSermonsFallback();
+  const s = all.find((x) => x.id === sermonId);
+  if (!s) return res.status(404).json({ success: false, message: "Sermon not found." });
+  s.isPublished = false;
+  await writeLocalSermonsFallback(all);
+  return res.json({ success: true, sermon: formatSermonForClient(s) });
+});
+
+app.delete("/api/admin/sermons/:id", requirePermission("videos.manage"), async (req, res) => {
+  const sermonId = sanitizeText(req.params.id, 80);
+  if (!isSafeRecordId(sermonId)) return res.status(400).json({ success: false, message: "Invalid sermon ID." });
+  if (typeof authStore.deleteSermon === "function") {
+    const deleted = await authStore.deleteSermon(sermonId);
+    if (!deleted) return res.status(404).json({ success: false, message: "Sermon not found." });
+    return res.json({ success: true, id: sermonId });
+  }
+  const all = await readLocalSermonsFallback();
+  const target = all.find((x) => x.id === sermonId);
+  if (!target) return res.status(404).json({ success: false, message: "Sermon not found." });
+  const next = all.filter((x) => x.id !== sermonId);
+  await writeLocalSermonsFallback(next);
+  const storageKey = target.videoMeta?.storageKey ? path.basename(String(target.videoMeta.storageKey)) : "";
+  if (storageKey && !next.some((x) => x.videoMeta?.storageKey === storageKey)) {
+    const baseDir = path.resolve(PROTECTED_VIDEO_DIR);
+    const fullPath = path.resolve(baseDir, storageKey);
+    if (fullPath.startsWith(baseDir + path.sep)) {
+      await fsp.unlink(fullPath).catch(() => {});
+    }
+  }
+  return res.json({ success: true, id: sermonId });
+});
+
+app.post(
+  "/api/admin/sermons/upload",
+  requirePermission("videos.manage"),
+  (req, res, next) => {
+    sermonUpload.single("file")(req, res, (err) => {
+      if (err) {
+        return res.status(400).json({ success: false, message: err.message || "Invalid video upload." });
+      }
+      next();
+    });
+  },
+  async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: "Please select a video or audio file to upload." });
+    }
+    const title = sanitizeText(req.body?.title || path.basename(req.file.originalname || "Sermon"), 200);
+    const category = sanitizeText(req.body?.category || "General", 80) || "General";
+    const preacher = sanitizeText(req.body?.preacher || "", 120);
+    const description = sanitizeText(req.body?.description || "", 2000);
+    const isPublished = String(req.body?.isPublished ?? "true").toLowerCase() !== "false";
+    const ext = path.extname(req.file.filename).toLowerCase();
+    const mimeType = MIME_BY_EXT[ext] || "video/mp4";
+
+    try {
+      const all = await readLocalSermonsFallback();
+      const nowIso = new Date().toISOString();
+      const entry = {
+        id: `srm_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
+        title,
+        category,
+        preacher,
+        description,
+        sermonDate: nowIso.slice(0, 10),
+        isPublished,
+        isFeatured: false,
+        accessLevel: "approved_members",
+        sourceType: "protected_file",
+        externalUrl: "",
+        audioUrl: "",
+        videoMeta: {
+          storageKey: path.basename(req.file.filename),
+          mimeType,
+          fileSizeBytes: req.file.size,
+          durationSeconds: 0
+        },
+        allowedMemberIds: [],
+        createdBy: req.auth.user.memberId,
+        publishedAt: isPublished ? nowIso : null,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+      all.unshift(entry);
+      await writeLocalSermonsFallback(all);
+      return res.status(201).json({ success: true, sermon: formatSermonForClient(entry) });
+    } catch {
+      await fsp.unlink(req.file.path).catch(() => {});
+      return res.status(500).json({ success: false, message: "Could not save uploaded sermon." });
+    }
+  }
+);
+
+/* ==========================================
+   ANDROID APK UPDATE MANIFEST & RELEASE ADMIN
+   ========================================== */
+
+function getManifestDownloadOrigin(req) {
+  const proto = isRequestHttps(req) ? "https" : String(req.protocol || "http");
+  const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+  if (!rawHost || !/^[a-zA-Z0-9.:-]+$/.test(rawHost)) return "";
+  return `${proto}://${rawHost}`;
+}
+
+app.get("/api/app-update/manifest", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  try {
+    const origin = getManifestDownloadOrigin(req);
+    const manifest = await appUpdateStore.getPublicManifest(origin);
+    return res.json({ success: true, ...manifest });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to load app update manifest." });
+  }
+});
+
+app.get("/api/app-update/download/:releaseId", async (req, res) => {
+  const releaseId = sanitizeText(req.params.releaseId, 60);
+  if (!isSafeRecordId(releaseId)) {
+    return res.status(400).json({ success: false, message: "Invalid release ID." });
+  }
+  try {
+    const release = await appUpdateStore.getReleaseById(releaseId);
+    if (!release || release.status !== "published") {
+      return res.status(404).json({ success: false, message: "APK release not found or not published." });
+    }
+    const filePath = appUpdateStore.resolveSafeApkPath(release.storageKey);
+    if (!filePath || !fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, message: "APK file is not available on the server." });
+    }
+    const stat = await fsp.stat(filePath);
+    if (!stat.isFile()) {
+      return res.status(404).json({ success: false, message: "APK file unavailable." });
+    }
+    const safeDownloadName = `shalom-tabernacle-v${String(release.versionName || release.versionCode).replace(/[^a-zA-Z0-9._-]/g, "_")}.apk`;
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-APK-SHA256", release.sha256);
+    res.setHeader("Content-Type", "application/vnd.android.package-archive");
+    res.setHeader("Content-Length", String(stat.size));
+    res.setHeader("Content-Disposition", `attachment; filename="${safeDownloadName}"`);
+    fs.createReadStream(filePath).pipe(res);
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to download APK." });
+  }
+});
+
+app.get("/api/admin/app-updates", requirePermission("super_admin"), async (_req, res) => {
+  try {
+    const data = await appUpdateStore.listForAdmin();
+    return res.json({ success: true, ...data });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || "Unable to load APK releases." });
+  }
+});
+
+app.post(
+  "/api/admin/app-updates/upload",
+  requirePermission("super_admin"),
+  (req, res, next) => {
+    apkUpload.single("file")(req, res, (err) => {
+      if (err) {
+        return res.status(400).json({ success: false, message: err.message || "Invalid APK upload." });
+      }
+      next();
+    });
+  },
+  async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: "Please select a signed Android .apk file." });
+    }
+
+    const tempPath = req.file.path;
+    try {
+      const storeSnapshot = await appUpdateStore.read();
+      const verification = await inspectAndVerifyApk(tempPath, {
+        expectedPackageName: EXPECTED_PACKAGE_NAME,
+        expectedCertSha256: storeSnapshot.pinnedCertSha256 || ""
+      });
+
+      const suppliedVersionName = sanitizeText(req.body?.versionName || "", 40);
+      const suppliedVersionCodeRaw = req.body?.versionCode;
+      const suppliedVersionCode =
+        suppliedVersionCodeRaw !== undefined && String(suppliedVersionCodeRaw).trim() !== ""
+          ? Number(suppliedVersionCodeRaw)
+          : null;
+
+      // Trust the APK manifest values; reject if admin typed conflicting values
+      const finalVersionCode = verification.versionCode ?? suppliedVersionCode;
+      if (!Number.isInteger(finalVersionCode) || finalVersionCode < 1) {
+        throw new Error("Could not determine a valid integer versionCode from the APK. Enter it explicitly or rebuild with versionCode set.");
+      }
+      if (
+        verification.versionCode !== null &&
+        suppliedVersionCode !== null &&
+        Number.isInteger(suppliedVersionCode) &&
+        suppliedVersionCode !== verification.versionCode
+      ) {
+        throw new Error(
+          `Version code mismatch: APK manifest has ${verification.versionCode}, but form specified ${suppliedVersionCode}.`
+        );
+      }
+
+      const finalVersionName = verification.versionName || suppliedVersionName;
+      if (!finalVersionName) {
+        throw new Error("Could not determine versionName from the APK. Please enter the version name.");
+      }
+      if (
+        verification.versionName &&
+        suppliedVersionName &&
+        suppliedVersionName !== verification.versionName
+      ) {
+        throw new Error(
+          `Version name mismatch: APK manifest has "${verification.versionName}", but form specified "${suppliedVersionName}".`
+        );
+      }
+
+      const isMandatory = String(req.body?.isMandatory ?? "false").toLowerCase() === "true";
+      const publishNow = String(req.body?.publishNow ?? "false").toLowerCase() === "true";
+      const minSupportedRaw = req.body?.minSupportedVersionCode;
+      const minSupported =
+        minSupportedRaw !== undefined && String(minSupportedRaw).trim() !== ""
+          ? Number(minSupportedRaw)
+          : isMandatory
+          ? finalVersionCode
+          : storeSnapshot.minimumSupportedVersionCode;
+
+      if (!Number.isInteger(minSupported) || minSupported < 1 || minSupported > finalVersionCode) {
+        throw new Error(`Minimum supported version code must be between 1 and ${finalVersionCode}.`);
+      }
+
+      const releaseNotes = sanitizeText(req.body?.releaseNotes || "", 4000);
+
+      const saved = await appUpdateStore.createRelease({
+        versionName: finalVersionName,
+        versionCode: finalVersionCode,
+        minSupportedVersionCode: minSupported,
+        releaseNotes,
+        isMandatory,
+        publishNow,
+        storageKey: path.basename(req.file.filename),
+        originalFilename: req.file.originalname,
+        verification,
+        uploadedBy: req.auth.user.memberId
+      });
+
+      await authStore.mutate((db) => {
+        authStore.appendAuditLog(db, {
+          actor: req.auth.user,
+          action: publishNow ? "apk_release_uploaded_published" : "apk_release_uploaded_draft",
+          targetType: "apk_release",
+          targetId: saved.id,
+          summary: `Uploaded signed APK v${saved.versionName} (build ${saved.versionCode}, ${saved.signingScheme}, SHA-256 ${saved.sha256.slice(0, 12)}...).`
+        });
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: publishNow
+          ? `Verified and published v${saved.versionName} (build ${saved.versionCode}).`
+          : `Verified and saved draft v${saved.versionName} (build ${saved.versionCode}).`,
+        release: saved,
+        verification
+      });
+    } catch (err) {
+      await fsp.unlink(tempPath).catch(() => {});
+      return res.status(400).json({
+        success: false,
+        message: err.message || "APK verification failed. Upload rejected."
+      });
+    }
+  }
+);
+
+app.post("/api/admin/app-updates/:id/publish", requirePermission("super_admin"), async (req, res) => {
+  const releaseId = sanitizeText(req.params.id, 60);
+  if (!isSafeRecordId(releaseId)) {
+    return res.status(400).json({ success: false, message: "Invalid release ID." });
+  }
+  try {
+    const published = await appUpdateStore.publishRelease(releaseId);
+    await authStore.mutate((db) => {
+      authStore.appendAuditLog(db, {
+        actor: req.auth.user,
+        action: "apk_release_published",
+        targetType: "apk_release",
+        targetId: published.id,
+        summary: `Published APK v${published.versionName} (build ${published.versionCode}, mandatory=${published.isMandatory}).`
+      });
+    });
+    return res.json({
+      success: true,
+      message: `Published v${published.versionName} (build ${published.versionCode}).`,
+      release: published
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message || "Could not publish release." });
+  }
+});
+
+app.post("/api/admin/app-updates/:id/rollback", requirePermission("super_admin"), async (req, res) => {
+  const releaseId = sanitizeText(req.params.id, 60);
+  if (!isSafeRecordId(releaseId)) {
+    return res.status(400).json({ success: false, message: "Invalid release ID." });
+  }
+  try {
+    const target = await appUpdateStore.rollbackToRelease(releaseId);
+    await authStore.mutate((db) => {
+      authStore.appendAuditLog(db, {
+        actor: req.auth.user,
+        action: "apk_release_rollback",
+        targetType: "apk_release",
+        targetId: target.id,
+        summary: `Rolled back active APK release to v${target.versionName} (build ${target.versionCode}).`
+      });
+    });
+    return res.json({
+      success: true,
+      message: `Rolled back active release to v${target.versionName} (build ${target.versionCode}).`,
+      release: target
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message || "Could not roll back release." });
+  }
+});
+
+app.put("/api/admin/app-updates/policy", requirePermission("super_admin"), async (req, res) => {
+  try {
+    const updated = await appUpdateStore.updatePolicy({
+      minimumSupportedVersionCode: req.body?.minimumSupportedVersionCode,
+      pinnedCertSha256: req.body?.pinnedCertSha256
+    });
+    await authStore.mutate((db) => {
+      authStore.appendAuditLog(db, {
+        actor: req.auth.user,
+        action: "apk_update_policy_updated",
+        targetType: "apk_policy",
+        targetId: EXPECTED_PACKAGE_NAME,
+        summary: `Updated APK policy: minSupportedVersionCode=${updated.minimumSupportedVersionCode}.`
+      });
+    });
+    return res.json({ success: true, message: "Update policy saved.", policy: updated });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message || "Could not save policy." });
+  }
+});
+
+app.put("/api/admin/app-updates/:id", requirePermission("super_admin"), async (req, res) => {
+  const releaseId = sanitizeText(req.params.id, 60);
+  if (!isSafeRecordId(releaseId)) {
+    return res.status(400).json({ success: false, message: "Invalid release ID." });
+  }
+  try {
+    const updated = await appUpdateStore.updateReleaseMetadata(releaseId, {
+      releaseNotes: req.body?.releaseNotes,
+      isMandatory: req.body?.isMandatory,
+      minSupportedVersionCode: req.body?.minSupportedVersionCode
+    });
+    await authStore.mutate((db) => {
+      authStore.appendAuditLog(db, {
+        actor: req.auth.user,
+        action: "apk_release_updated",
+        targetType: "apk_release",
+        targetId: updated.id,
+        summary: `Updated release v${updated.versionName} (mandatory=${updated.isMandatory}, minSupported=${updated.minSupportedVersionCode}).`
+      });
+    });
+    return res.json({ success: true, message: "Release updated.", release: updated });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message || "Could not update release." });
+  }
+});
+
+app.delete("/api/admin/app-updates/:id", requirePermission("super_admin"), async (req, res) => {
+  const releaseId = sanitizeText(req.params.id, 60);
+  if (!isSafeRecordId(releaseId)) {
+    return res.status(400).json({ success: false, message: "Invalid release ID." });
+  }
+  try {
+    const deleted = await appUpdateStore.deleteRelease(releaseId);
+    await authStore.mutate((db) => {
+      authStore.appendAuditLog(db, {
+        actor: req.auth.user,
+        action: "apk_release_deleted",
+        targetType: "apk_release",
+        targetId: deleted.id,
+        summary: `Deleted APK release v${deleted.versionName} (build ${deleted.versionCode}).`
+      });
+    });
+    return res.json({ success: true, message: `Deleted v${deleted.versionName}.` });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message || "Could not delete release." });
+  }
+});
+
 const PRIVATE_PATHS = new Set([
   "/server.js",
+  "/server-config.js",
   "/auth-store.js",
+  "/apk-verifier.js",
+  "/app-update-store.js",
   "/package.json",
+  "/package-lock.json",
   "/bun.lock",
   "/metadata.json",
-  "/readme.md"
+  "/readme.md",
+  "/json_deployment_guide.md",
+  "/caddyfile.example"
 ]);
 
 app.use((req, res, next) => {
@@ -3730,6 +5484,12 @@ app.use((req, res, next) => {
   if (
     lowerPath.startsWith("/.data") ||
     lowerPath.startsWith("/data") ||
+    lowerPath.startsWith("/protected-videos") ||
+    lowerPath.startsWith("/protected-apks") ||
+    lowerPath.startsWith("/backups") ||
+    lowerPath.startsWith("/db") ||
+    lowerPath.startsWith("/scripts") ||
+    lowerPath.startsWith("/src") ||
     lowerPath.startsWith("/.git") ||
     lowerPath.startsWith("/.env") ||
     PRIVATE_PATHS.has(lowerPath)

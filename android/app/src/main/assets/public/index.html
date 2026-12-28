@@ -5084,6 +5084,161 @@ body.auth-locked {
     display: none !important;
   }
 }
+
+.gsi-material-button {
+  -moz-user-select: none;
+  -webkit-user-select: none;
+  -ms-user-select: none;
+  -webkit-appearance: none;
+  background-color: #FFFFFF;
+  background-image: none;
+  border: 1px solid #747775;
+  border-radius: 20px;
+  box-sizing: border-box;
+  color: #1f1f1f;
+  cursor: pointer;
+  font-family: "Roboto", arial, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  height: 40px;
+  letter-spacing: 0.25px;
+  outline: none;
+  overflow: hidden;
+  padding: 0 16px 0 12px;
+  position: relative;
+  text-align: center;
+  transition: background-color .2s, border-color .2s, box-shadow .2s;
+  vertical-align: middle;
+  white-space: nowrap;
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.gsi-material-button:hover {
+  box-shadow: 0 1px 2px 0 rgba(60,64,67,.30), 0 1px 3px 1px rgba(60,64,67,.15);
+  background-color: #f8f9fa;
+}
+.gsi-material-button:disabled {
+  cursor: default;
+  opacity: .55;
+}
+.gsi-material-button-content-wrapper {
+  align-items: center;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  height: 100%;
+  justify-content: center;
+  position: relative;
+  width: 100%;
+}
+.gsi-material-button-icon {
+  height: 20px;
+  margin-right: 10px;
+  min-width: 20px;
+  width: 20px;
+}
+.gsi-material-button-contents {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.st-import-preview-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 12px 0;
+  border: 1px solid var(--border, rgba(255,255,255,.12));
+  border-radius: 10px;
+  background: var(--surface-alt, rgba(255,255,255,.03));
+}
+.st-import-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  text-align: left;
+}
+.st-import-table th,
+.st-import-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border, rgba(255,255,255,.08));
+  vertical-align: top;
+}
+.st-import-table th {
+  color: var(--gold-light);
+  font-weight: 700;
+  white-space: nowrap;
+  background: rgba(255,255,255,.04);
+}
+.st-import-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0 4px;
+  font-size: 12.5px;
+}
+.st-gs-connected-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(255,255,255,.12));
+  background: var(--surface-alt, rgba(255,255,255,.03));
+  margin-bottom: 12px;
+}
+/* Android APK Update Modal */
+.apk-update-progress-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.apk-update-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--gold, #d4a843), #f0cf7b);
+  transition: width 0.2s ease;
+}
+.apk-update-notes {
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-line;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.apk-update-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.apk-update-meta-label {
+  color: var(--muted, #a7a9b4);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+body.apk-update-locked {
+  overflow: hidden;
+}
+body.apk-update-locked #apkUpdateModal {
+  z-index: 99999;
+}
 </style>
 </head>
 
@@ -5870,6 +6025,13 @@ body.auth-locked {
           <button type="button" class="outline-button" id="settingsInstallBtn" hidden data-i18n="installAppBtn">Install App</button>
           <button type="button" class="outline-button" id="settingsIntroBtn" hidden data-i18n="introReplayBtn">Watch Intro</button>
         </div>
+        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:13px;font-weight:600;">App Version: <span id="settingsAppVersionValue">Web App</span></div>
+            <div class="auth-muted" id="settingsAppUpdateStatus" style="margin-top:2px;">Check whether a newer Android release is available.</div>
+          </div>
+          <button type="button" class="outline-button" id="settingsCheckUpdateBtn">Check for Updates</button>
+        </div>
       </div>
 
       <!-- MY ACCOUNT & SECURITY -->
@@ -5878,6 +6040,7 @@ body.auth-locked {
           <h2 class="settings-card-title" style="margin:0;">My Account &amp; Security</h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="outline-button" id="myAccountOpenAdminBtn" data-view="admin" hidden>Admin Dashboard</button>
+            <button type="button" class="outline-button" id="myAccountSignOutAllBtn">Sign Out All Devices</button>
             <button type="button" class="outline-button" id="myAccountSignOutBtn">Sign Out</button>
           </div>
         </div>
@@ -6097,6 +6260,7 @@ body.auth-locked {
         <button type="button" class="outline-button" id="adminNavMembersBtn">Members &amp; Verification</button>
         <button type="button" class="outline-button" id="adminNavMonitoringBtn">Login &amp; Security</button>
         <button type="button" class="outline-button" id="adminNavSessionsBtn">Active Sessions</button>
+        <button type="button" class="outline-button" id="adminNavUpdatesBtn" hidden>APK Updates</button>
         <button type="button" class="outline-button" id="adminNavAuditBtn" hidden>Audit Logs</button>
       </div>
 
@@ -6160,6 +6324,92 @@ body.auth-locked {
           </form>
         </div>
 
+        <div class="admin-editor-panel" id="adminExcelImportWrap" hidden>
+          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
+            <h3>Excel Family Import (.xlsx / .xls)</h3>
+            <span class="auth-muted">Columns: Family Name, Family Member ID, Password, Mobile (optional), Family Details (optional)</span>
+          </div>
+          <div class="admin-error-box" id="adminImportMsg" hidden></div>
+          <div class="admin-form-grid" style="align-items:end;">
+            <div class="admin-field">
+              <label for="adminImportFileInput">Select Excel Workbook (.xlsx or .xls)</label>
+              <input type="file" id="adminImportFileInput" class="admin-input" accept=".xlsx,.xls">
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="gold-button" id="adminImportPreviewBtn">Preview Import</button>
+              <button type="button" class="outline-button" id="adminImportClearBtn" hidden>Clear Preview</button>
+            </div>
+          </div>
+          <div class="st-import-summary" id="adminImportSummary" hidden></div>
+          <div class="st-import-preview-wrap" id="adminImportPreviewTableWrap" hidden></div>
+          <div id="adminImportCommitBar" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:10px;" hidden>
+            <label class="admin-check-label">
+              <input type="checkbox" id="adminImportOverwriteChk">
+              <span>Overwrite existing Member IDs (never overwrites Super Admin)</span>
+            </label>
+            <button type="button" class="gold-button" id="adminImportCommitBtn" disabled>Confirm Import</button>
+          </div>
+        </div>
+
+        <div class="admin-editor-panel" id="adminGoogleSheetsWrap" hidden>
+          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
+            <h3>Google Sheets Integration</h3>
+            <span class="auth-muted">Connect Google Drive &amp; Sheets to preview imports or export the family roster (no passwords exported)</span>
+          </div>
+          <div class="admin-error-box" id="adminGoogleSheetsMsg" hidden></div>
+
+          <div id="adminGoogleSheetsSignedOut">
+            <p class="auth-muted" style="margin:0 0 12px;">
+              Sign in with Google to browse your spreadsheets, preview family account rows before importing, and export the family directory (passwords are never exported).
+            </p>
+            <button type="button" class="gsi-material-button" id="adminGoogleSignInBtn">
+              <div class="gsi-material-button-content-wrapper">
+                <div class="gsi-material-button-icon">
+                  <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" style="display:block;">
+                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"></path>
+                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"></path>
+                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"></path>
+                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"></path>
+                    <path fill="none" d="M0 0h48v48H0z"></path>
+                  </svg>
+                </div>
+                <span class="gsi-material-button-contents">Sign in with Google</span>
+              </div>
+            </button>
+          </div>
+
+          <div id="adminGoogleSheetsConnected" hidden>
+            <div class="st-gs-connected-bar">
+              <div>
+                <strong style="color:var(--gold-light);" id="adminGoogleUserEmail">Connected</strong>
+                <span class="auth-muted" style="margin-left:8px;">Google session stays in memory only</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="outline-button" id="adminGoogleRefreshListsBtn">↻ Refresh Spreadsheets</button>
+                <button type="button" class="outline-button" id="adminGoogleDisconnectBtn">Disconnect</button>
+              </div>
+            </div>
+            <div class="admin-form-grid">
+              <div class="admin-field">
+                <label for="adminGoogleSheetSelect">Spreadsheet</label>
+                <select id="adminGoogleSheetSelect" class="admin-select">
+                  <option value="">Select a spreadsheet...</option>
+                </select>
+              </div>
+              <div class="admin-field">
+                <label for="adminGoogleTabSelect">Sheet Tab</label>
+                <select id="adminGoogleTabSelect" class="admin-select">
+                  <option value="">Select a tab...</option>
+                </select>
+              </div>
+              <div class="admin-form-full" style="display:flex;gap:10px;flex-wrap:wrap;">
+                <button type="button" class="gold-button" id="adminGooglePreviewImportBtn">Preview Import from Sheet</button>
+                <button type="button" class="outline-button" id="adminGoogleExportRosterBtn" hidden>Export Family Roster to Sheet</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="admin-editor-panel">
           <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
             <h3>Member Directory &amp; Verification</h3>
@@ -6194,6 +6444,21 @@ body.auth-locked {
             <button type="button" class="outline-button" id="adminMembersPrevBtn">← Previous</button>
             <button type="button" class="outline-button" id="adminMembersNextBtn">Next →</button>
           </div>
+        </div>
+
+        <div class="admin-editor-panel" id="adminBackupsCard" hidden>
+          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
+            <h3>JSON Storage Backups &amp; Restore</h3>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="outline-button" id="adminRefreshBackupsBtn">↻ Refresh</button>
+              <button type="button" class="gold-button" id="adminCreateBackupBtn">Create Backup Now</button>
+            </div>
+          </div>
+          <div class="admin-error-box" id="adminBackupsMsg" hidden></div>
+          <p class="auth-muted" style="margin:0 0 12px;">
+            Automatic snapshots run before Excel imports and periodically during changes. Restoring always takes a safety backup first.
+          </p>
+          <div class="auth-stack" id="adminBackupsList"></div>
         </div>
       </div>
 
@@ -6254,12 +6519,109 @@ body.auth-locked {
 
       <!-- ADDITIVE: ACTIVE SESSIONS SECTION -->
       <div id="adminSessionsSection" hidden>
+        <div class="admin-editor-panel" id="adminDevicesPanel">
+          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
+            <h3>Registered Family Devices</h3>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <div id="adminDeviceLimitWrap" hidden style="display:flex;gap:6px;align-items:center;">
+                <label for="adminDeviceLimitInput" class="auth-muted" style="white-space:nowrap;">Max / Family:</label>
+                <input type="number" id="adminDeviceLimitInput" class="admin-input" min="1" max="20" value="3" style="width:72px;padding:6px 8px;">
+                <button type="button" class="outline-button" id="adminSaveDeviceLimitBtn">Save</button>
+              </div>
+              <button type="button" class="outline-button" id="adminRefreshDevicesBtn">↻ Refresh</button>
+            </div>
+          </div>
+          <div class="admin-error-box" id="adminDevicesMsg" hidden></div>
+          <p class="auth-muted" style="margin:0 0 12px;">
+            Revoking a device immediately terminates all active sessions on that phone. The family must authenticate again on an authorized device.
+          </p>
+          <div class="auth-stack" id="adminDevicesList"></div>
+        </div>
+
         <div class="admin-editor-panel">
           <div class="admin-editor-header">
             <h3>Active Sessions</h3>
             <button type="button" class="outline-button" id="adminRefreshSessionsBtn">↻ Refresh</button>
           </div>
           <div class="auth-stack" id="adminSessionsList"></div>
+        </div>
+      </div>
+
+      <!-- ADDITIVE: ANDROID APK UPDATE MANAGEMENT (SUPER ADMIN ONLY) -->
+      <div id="adminUpdatesSection" hidden>
+        <div class="admin-editor-panel">
+          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
+            <h3>Current Published Android Release</h3>
+            <button type="button" class="outline-button" id="adminRefreshApkBtn">↻ Refresh</button>
+          </div>
+          <div class="admin-error-box" id="adminApkMsg" hidden></div>
+          <p class="auth-muted" style="margin:0 0 12px;">
+            Package: <strong>org.shalomtabernacle.app</strong>. Sermons, family accounts, blocking, and security policies update directly from the backend and do <strong>not</strong> require a new APK. Upload a new signed APK only when Android code or bundled assets change.
+          </p>
+          <div id="adminActiveApkCard" style="margin-bottom:14px;"></div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;padding-top:12px;border-top:1px solid var(--border);">
+            <div class="admin-field" style="flex:0 0 220px;margin:0;">
+              <label for="adminApkMinSupportedInput">Minimum Supported Build Code</label>
+              <input type="number" id="adminApkMinSupportedInput" class="admin-input" min="1" value="1">
+            </div>
+            <button type="button" class="outline-button" id="adminApkSavePolicyBtn">Save Policy</button>
+          </div>
+          <div class="auth-muted" style="margin-top:10px;word-break:break-all;">
+            Pinned Signing Cert SHA-256: <span id="adminApkPinnedCertValue">—</span>
+          </div>
+        </div>
+
+        <div class="admin-editor-panel">
+          <div class="admin-editor-header">
+            <h3>+ Upload New Signed APK</h3>
+          </div>
+          <div class="admin-error-box" id="adminApkUploadMsg" hidden></div>
+          <form id="adminApkUploadForm" class="admin-form-grid">
+            <div class="admin-field" style="grid-column:1 / -1;">
+              <label for="adminApkFileInput">Signed Release APK (.apk, max 150 MB) *</label>
+              <input type="file" id="adminApkFileInput" class="admin-input" accept=".apk,application/vnd.android.package-archive" required>
+            </div>
+            <div class="admin-field">
+              <label for="adminApkVersionName">Version Name (optional, verified against APK)</label>
+              <input type="text" id="adminApkVersionName" class="admin-input" maxlength="40" placeholder="e.g. 1.1.0">
+            </div>
+            <div class="admin-field">
+              <label for="adminApkVersionCode">Version Code (optional, verified against APK)</label>
+              <input type="number" id="adminApkVersionCode" class="admin-input" min="1" placeholder="e.g. 2">
+            </div>
+            <div class="admin-field">
+              <label for="adminApkMinVersionCode">Min Supported Build Code</label>
+              <input type="number" id="adminApkMinVersionCode" class="admin-input" min="1" placeholder="Leave blank to keep current">
+            </div>
+            <div class="admin-field" style="grid-column:1 / -1;">
+              <label for="adminApkReleaseNotes">Release Notes</label>
+              <textarea id="adminApkReleaseNotes" class="admin-input" rows="3" maxlength="4000" placeholder="What changed in this update..."></textarea>
+            </div>
+            <div class="admin-field" style="grid-column:1 / -1;display:flex;gap:18px;flex-wrap:wrap;align-items:center;">
+              <label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin:0;">
+                <input type="checkbox" id="adminApkMandatoryChk">
+                <span>Mark as Mandatory Update (blocks older Android builds)</span>
+              </label>
+              <label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin:0;">
+                <input type="checkbox" id="adminApkPublishNowChk" checked>
+                <span>Publish immediately after verification</span>
+              </label>
+            </div>
+            <div style="grid-column:1 / -1;display:flex;gap:10px;flex-wrap:wrap;">
+              <button type="submit" class="gold-button" id="adminApkUploadBtn">Upload &amp; Verify Signed APK</button>
+            </div>
+          </form>
+          <p class="auth-muted" style="margin:10px 0 0;">
+            Every uploaded APK is checked for package name (<code>org.shalomtabernacle.app</code>), signature integrity, and matching signing certificate before it can be stored or published.
+          </p>
+        </div>
+
+        <div class="admin-editor-panel">
+          <div class="admin-editor-header">
+            <h3>Release History &amp; Rollback</h3>
+          </div>
+          <div class="auth-stack" id="adminApkReleasesList"></div>
         </div>
       </div>
 
@@ -6741,6 +7103,48 @@ function doPost(e) {
         </form>
       </div>
 
+      <!-- PROTECTED SERMON VIDEO UPLOADS -->
+      <div class="admin-editor-panel" id="adminSermonUploadCard" hidden>
+        <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
+          <h3>Protected Sermon Uploads</h3>
+          <button type="button" class="outline-button" id="adminRefreshSermonsBtn">↻ Refresh</button>
+        </div>
+        <div class="admin-error-box" id="adminSermonUploadMsg" hidden></div>
+        <p class="auth-muted" style="margin:0 0 12px;">
+          Uploaded video/audio files are stored outside public web folders and streamed only to active, non-blocked family accounts.
+        </p>
+        <form id="adminSermonUploadForm" class="admin-form-grid" style="margin-bottom:16px;">
+          <div class="admin-field">
+            <label for="adminSermonTitle">Sermon Title *</label>
+            <input type="text" id="adminSermonTitle" class="admin-input" maxlength="200" required placeholder="e.g., Sunday Morning Message">
+          </div>
+          <div class="admin-field">
+            <label for="adminSermonCategory">Category</label>
+            <input type="text" id="adminSermonCategory" class="admin-input" maxlength="80" placeholder="General" value="General">
+          </div>
+          <div class="admin-field">
+            <label for="adminSermonPreacher">Preacher / Speaker</label>
+            <input type="text" id="adminSermonPreacher" class="admin-input" maxlength="120" placeholder="Pas. Joel. P">
+          </div>
+          <div class="admin-field">
+            <label for="adminSermonFileInput">Video or Audio File * (max 250 MB)</label>
+            <input type="file" id="adminSermonFileInput" class="admin-input" accept="video/*,audio/*" required>
+          </div>
+          <div class="admin-field admin-form-full">
+            <label for="adminSermonDesc">Description (optional)</label>
+            <textarea id="adminSermonDesc" class="admin-textarea" rows="2" maxlength="2000" placeholder="Short summary of this sermon..."></textarea>
+          </div>
+          <div class="admin-form-full" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
+            <label class="admin-check-label">
+              <input type="checkbox" id="adminSermonPublishedChk" checked>
+              <span>Publish immediately to approved families</span>
+            </label>
+            <button type="submit" class="gold-button" id="adminSermonUploadBtn">Upload Protected Sermon</button>
+          </div>
+        </form>
+        <div class="auth-stack" id="adminSermonsList"></div>
+      </div>
+
       <!-- SEARCH & STATUS FILTER -->
       <div class="admin-toolbar">
         <input type="search" id="adminSearchInput" class="admin-input admin-search-input" placeholder="Search library entries by title, category, or preacher...">
@@ -6955,13 +7359,66 @@ function doPost(e) {
   </div>
 </div>
 
+<!-- ANDROID APK UPDATE MODAL -->
+<div class="modal-backdrop" id="apkUpdateModal" hidden role="dialog" aria-modal="true" aria-labelledby="apkUpdateTitle">
+  <div class="modal-card" style="max-width:460px;width:92%;display:flex;flex-direction:column;gap:12px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+      <h3 id="apkUpdateTitle" style="margin:0;">New App Update Available</h3>
+      <span class="st-badge st-badge-gold" id="apkUpdateBadge">OPTIONAL</span>
+    </div>
+    <p class="auth-desc" id="apkUpdateSubtitle" style="margin:0;"></p>
+    <div class="apk-update-meta-grid">
+      <div>
+        <div class="apk-update-meta-label">Installed Version</div>
+        <div id="apkUpdateCurrentVer">—</div>
+      </div>
+      <div>
+        <div class="apk-update-meta-label">New Version</div>
+        <div id="apkUpdateLatestVer">—</div>
+      </div>
+      <div>
+        <div class="apk-update-meta-label">File Size</div>
+        <div id="apkUpdateSize">—</div>
+      </div>
+      <div>
+        <div class="apk-update-meta-label">Published</div>
+        <div id="apkUpdateDate">—</div>
+      </div>
+      <div style="grid-column:1 / -1;">
+        <div class="apk-update-meta-label">SHA-256 Checksum</div>
+        <div id="apkUpdateChecksum" style="font-family:monospace;font-size:11.5px;word-break:break-all;">—</div>
+      </div>
+    </div>
+    <div>
+      <div class="apk-update-meta-label" style="margin-bottom:4px;">Release Notes</div>
+      <div class="apk-update-notes" id="apkUpdateNotes"></div>
+    </div>
+    <div id="apkUpdateProgressWrap" hidden style="display:flex;flex-direction:column;gap:6px;">
+      <div class="apk-update-progress-track">
+        <div class="apk-update-progress-bar" id="apkUpdateProgressBar" style="width:0%;"></div>
+      </div>
+      <div class="auth-muted" id="apkUpdateProgressText" style="font-size:12px;">Preparing...</div>
+    </div>
+    <div class="admin-error-box" id="apkUpdateStatusBox" hidden></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <button type="button" class="gold-button" id="apkUpdateNowBtn" style="flex:1;justify-content:center;">Update Now</button>
+      <button type="button" class="outline-button" id="apkUpdatePermBtn" hidden style="flex:1;justify-content:center;">Allow Install Permission</button>
+      <button type="button" class="outline-button" id="apkUpdateCancelBtn" hidden style="flex:1;justify-content:center;">Cancel Download</button>
+      <button type="button" class="outline-button" id="apkUpdateLaterBtn" style="flex:1;justify-content:center;">Later</button>
+    </div>
+  </div>
+</div>
+
 <!-- TOAST CONFIRMATION -->
 
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./auth-ui.js?v=45"></script>
-<script src="./app.js?v=45"></script>
+<script src="./app-config.js?v=51"></script>
+<script src="./app-updater.js?v=51"></script>
+<script src="./auth-ui.js?v=51"></script>
+<script type="module" src="./google-sheets-client.js?v=51"></script>
+<script src="./app.js?v=51"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 
