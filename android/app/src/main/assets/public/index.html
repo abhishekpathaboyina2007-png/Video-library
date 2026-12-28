@@ -5150,12 +5150,12 @@ body.auth-locked {
       <form id="authLoginForm">
         <div class="admin-field">
           <label for="authLoginIdentifier">Member ID or Mobile Number</label>
-          <input type="text" id="authLoginIdentifier" class="admin-input" required maxlength="120" autocomplete="username" placeholder="ST-2026-0001 or mobile number">
+          <input type="text" id="authLoginIdentifier" class="admin-input" required maxlength="120" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ST-2026-0001 or mobile number">
         </div>
         <div class="admin-field">
           <label for="authLoginPassword">Password</label>
           <div class="admin-password-wrap">
-            <input type="password" id="authLoginPassword" class="admin-input" required maxlength="256" autocomplete="current-password">
+            <input type="password" id="authLoginPassword" class="admin-input" required maxlength="256" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
             <button type="button" class="admin-toggle-pw" data-pw-toggle="authLoginPassword">Show</button>
           </div>
         </div>
