@@ -2777,6 +2777,23 @@ app.post("/api/admin/members", requirePermission("members.create"), async (req, 
       ? VERIFICATION_STATUSES.VERIFIED
       : VERIFICATION_STATUSES.PENDING;
 
+  const requestedMemberIdRaw = sanitizeText(String(req.body?.memberId || ""), 32).toUpperCase();
+  const customMemberId = requestedMemberIdRaw ? requestedMemberIdRaw.replace(/\s+/g, "-") : "";
+  if (customMemberId && !/^[A-Z0-9][A-Z0-9-]{2,31}$/.test(customMemberId)) {
+    return res.status(400).json({
+      success: false,
+      message: "Member ID must be 3–32 characters using letters, numbers, or hyphens (e.g. ST-2026-0005)."
+    });
+  }
+
+  const directPassword = typeof req.body?.password === "string" ? req.body.password : "";
+  if (directPassword) {
+    const pwErr = validatePasswordStrength(directPassword);
+    if (pwErr) {
+      return res.status(400).json({ success: false, message: pwErr });
+    }
+  }
+
   const outcome = await authStore.mutate((db) => {
     const mobileDigits = mobile.replace(/\D/g, "");
     const duplicate = db.users.find((u) => {
@@ -2790,9 +2807,29 @@ app.post("/api/admin/members", requirePermission("members.create"), async (req, 
       return { error: `A member with that mobile number already exists (${duplicate.memberId}).`, status: 409 };
     }
 
+    if (customMemberId) {
+      const dupId = db.users.find(
+        (u) => String(u.memberId || "").toUpperCase().replace(/[\s-]+/g, "") === customMemberId.replace(/-/g, "")
+      );
+      if (dupId) {
+        return { error: `Member ID ${dupId.memberId} is already in use.`, status: 409 };
+      }
+      const stMatch = customMemberId.match(/^ST-(\d{4})-(\d+)$/);
+      if (stMatch) {
+        const yr = stMatch[1];
+        const seq = Number(stMatch[2]);
+        if (!db.counters) db.counters = { memberSeqByYear: {} };
+        if (!db.counters.memberSeqByYear) db.counters.memberSeqByYear = {};
+        if (seq > (Number(db.counters.memberSeqByYear[yr]) || 0)) {
+          db.counters.memberSeqByYear[yr] = seq;
+        }
+      }
+    }
+
     const nowIso = new Date().toISOString();
-    const memberId = authStore.allocateNextMemberId(db);
-    const setupCode = generateReadableCode();
+    const memberId = customMemberId || authStore.allocateNextMemberId(db);
+    const hasDirectPassword = Boolean(directPassword);
+    const setupCode = hasDirectPassword ? "" : generateReadableCode();
     const user = {
       id: `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
       memberId,
@@ -2805,9 +2842,9 @@ app.post("/api/admin/members", requirePermission("members.create"), async (req, 
       permissions,
       status: finalStatus,
       verificationStatus,
-      mustSetPassword: true,
-      passwordHash: null,
-      passwordUpdatedAt: null,
+      mustSetPassword: !hasDirectPassword,
+      passwordHash: hasDirectPassword ? hashPasswordWithScrypt(directPassword) : null,
+      passwordUpdatedAt: hasDirectPassword ? nowIso : null,
       adminNotes,
       createdAt: nowIso,
       createdBy: req.auth.user.memberId,
@@ -2818,15 +2855,17 @@ app.post("/api/admin/members", requirePermission("members.create"), async (req, 
     };
     db.users.push(user);
 
-    db.setup_tokens.unshift({
-      id: `stp_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
-      userId: user.id,
-      tokenHash: hashOpaqueToken(setupCode),
-      expiresAt: Date.now() + SETUP_TOKEN_TTL_MS,
-      usedAt: null,
-      createdBy: req.auth.user.memberId,
-      createdAt: nowIso
-    });
+    if (!hasDirectPassword) {
+      db.setup_tokens.unshift({
+        id: `stp_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
+        userId: user.id,
+        tokenHash: hashOpaqueToken(setupCode),
+        expiresAt: Date.now() + SETUP_TOKEN_TTL_MS,
+        usedAt: null,
+        createdBy: req.auth.user.memberId,
+        createdAt: nowIso
+      });
+    }
 
     authStore.appendVerificationRecord(db, {
       user,
@@ -2835,7 +2874,9 @@ app.post("/api/admin/members", requirePermission("members.create"), async (req, 
       previousVerification: "NEW",
       newVerification: verificationStatus,
       actor: req.auth.user,
-      reason: "Account created by administrator",
+      reason: hasDirectPassword
+        ? "Account created by administrator with direct password"
+        : "Account created by administrator",
       internalNote: adminNotes
     });
     authStore.appendAuditLog(db, {
@@ -2843,13 +2884,15 @@ app.post("/api/admin/members", requirePermission("members.create"), async (req, 
       action: "member.create",
       targetType: "user",
       targetId: user.id,
-      summary: `Created ${role} ${memberId} (${fullName}) with status ${finalStatus}`
+      summary: `Created ${role} ${memberId} (${fullName}) with status ${finalStatus}${hasDirectPassword ? " (direct password assigned)" : ""}`
     });
     authStore.appendNotification(db, {
       recipientUserId: user.id,
       type: "account_created",
       title: "Welcome to Shalom Tabernacle",
-      message: `Your member account (${memberId}) has been created. Complete your first-time password setup.`
+      message: hasDirectPassword
+        ? `Your member account (${memberId}) has been created. Sign in using your Member ID or mobile number and assigned password.`
+        : `Your member account (${memberId}) has been created. Complete your first-time password setup.`
     });
 
     logAuthEvent("admin.member.created", {
@@ -2864,8 +2907,9 @@ app.post("/api/admin/members", requirePermission("members.create"), async (req, 
 
     return {
       user: { ...toAdminUser(user), passwordStatus: getPasswordStatus(user) },
+      passwordAssigned: hasDirectPassword,
       setupCode,
-      setupExpiresAt: new Date(Date.now() + SETUP_TOKEN_TTL_MS).toISOString()
+      setupExpiresAt: hasDirectPassword ? null : new Date(Date.now() + SETUP_TOKEN_TTL_MS).toISOString()
     };
   });
 
@@ -2875,9 +2919,12 @@ app.post("/api/admin/members", requirePermission("members.create"), async (req, 
   return res.status(201).json({
     success: true,
     member: outcome.user,
-    setupCode: outcome.setupCode,
-    setupExpiresAt: outcome.setupExpiresAt,
-    message: `Member ${outcome.user.memberId} created. Share the one-time setup code privately (shown only once).`
+    passwordAssigned: outcome.passwordAssigned,
+    setupCode: outcome.setupCode || undefined,
+    setupExpiresAt: outcome.setupExpiresAt || undefined,
+    message: outcome.passwordAssigned
+      ? `Member ${outcome.user.memberId} created with assigned password.`
+      : `Member ${outcome.user.memberId} created. Share the one-time setup code privately (shown only once).`
   });
 });
 
@@ -3094,6 +3141,74 @@ app.post("/api/admin/members/:id/status", requireAdminAuth, async (req, res) => 
     member: outcome.member,
     revokedSessions: outcome.revokedCount,
     message: `Account updated to ${outcome.member.status}.${outcome.revokedCount ? ` ${outcome.revokedCount} active session(s) ended immediately.` : ""}`
+  });
+});
+
+app.post("/api/admin/members/:id/set-password", requirePermission("members.reset_password"), async (req, res) => {
+  const id = sanitizeText(req.params.id, 80);
+  const newPassword = typeof req.body?.password === "string" ? req.body.password : "";
+  const pwErr = validatePasswordStrength(newPassword);
+  if (pwErr) {
+    return res.status(400).json({ success: false, message: pwErr });
+  }
+
+  const outcome = await authStore.mutate((db) => {
+    const user = db.users.find((u) => u.id === id || u.memberId === id);
+    if (!user) return { error: "Member not found.", status: 404 };
+    if (user.role === ROLES.SUPER_ADMIN && req.auth.user.role !== ROLES.SUPER_ADMIN) {
+      return { error: "Church Admin cannot change Super Admin passwords.", status: 403 };
+    }
+    if (user.isEnvManaged || authStore.isEnvPasswordActiveForUser(user)) {
+      return { error: "This Super Admin account is managed via the ADMIN_PASSWORD environment secret.", status: 403 };
+    }
+
+    const nowIso = new Date().toISOString();
+    user.passwordHash = hashPasswordWithScrypt(newPassword);
+    user.passwordUpdatedAt = nowIso;
+    user.mustSetPassword = false;
+    user.updatedAt = nowIso;
+
+    for (const t of db.setup_tokens) {
+      if (t.userId === user.id && !t.usedAt) t.usedAt = nowIso;
+    }
+    for (const t of db.password_reset_tokens) {
+      if (t.userId === user.id && !t.usedAt) t.usedAt = nowIso;
+    }
+
+    const revokedCount = authStore.revokeSessionsForUser(
+      db,
+      user.id,
+      "admin_password_set",
+      req.auth.user.memberId
+    );
+    authStore.appendAuditLog(db, {
+      actor: req.auth.user,
+      action: "member.set_password",
+      targetType: "user",
+      targetId: user.id,
+      summary: `Directly set password for ${user.memberId}; ${revokedCount} session(s) ended`
+    });
+    logAuthEvent("admin.member.password_set", {
+      actorMemberId: req.auth.user.memberId,
+      memberId: user.memberId,
+      role: user.role,
+      mobile: user.mobile || "",
+      passwordStatus: getPasswordStatus(user),
+      revokedSessions: revokedCount,
+      ip: getClientIp(req)
+    });
+    return {
+      member: { ...toAdminUser(user), passwordStatus: getPasswordStatus(user) },
+      revokedSessions: revokedCount
+    };
+  });
+
+  if (outcome.error) return res.status(outcome.status).json({ success: false, message: outcome.error });
+  return res.json({
+    success: true,
+    member: outcome.member,
+    revokedSessions: outcome.revokedSessions,
+    message: `Password updated for ${outcome.member.memberId}. They can sign in immediately with their Member ID or mobile number.`
   });
 });
 

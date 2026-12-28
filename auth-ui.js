@@ -1254,6 +1254,62 @@
       body.appendChild(editForm);
     }
 
+    // Direct Password Assignment (Admin/Super Admin)
+    if (
+      hasPermission("members.reset_password") &&
+      !m.isEnvManaged &&
+      !(m.role === "super_admin" && state.currentUser?.role !== "super_admin")
+    ) {
+      const pwInput = el("input", {
+        type: "password",
+        class: "admin-input",
+        minlength: "8",
+        autocomplete: "new-password",
+        placeholder: "New password (min 8 chars, letter + number)"
+      });
+      const toggleBtn = el("button", {
+        type: "button",
+        class: "admin-toggle-pw",
+        text: "Show",
+        onclick: () => {
+          const show = pwInput.type === "password";
+          pwInput.type = show ? "text" : "password";
+          toggleBtn.textContent = show ? "Hide" : "Show";
+        }
+      });
+      const pwMsg = el("div", { class: "auth-msg auth-msg-ok", hidden: true });
+      const pwForm = el("form", { class: "auth-sub-section" }, [
+        el("h4", { text: "Set / Update Password Directly" }),
+        el("div", { class: "admin-password-wrap", style: "margin-bottom:10px;" }, [pwInput, toggleBtn]),
+        el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center;" }, [
+          el("button", { type: "submit", class: "gold-button", text: "Save Password" })
+        ]),
+        pwMsg
+      ]);
+      pwForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const nextPw = pwInput.value || "";
+        if (nextPw.length < 8) {
+          pwMsg.hidden = false;
+          pwMsg.className = "admin-error-box";
+          pwMsg.textContent = "Password must be at least 8 characters with a letter and a number.";
+          return;
+        }
+        const res = await apiJson(`./api/admin/members/${encodeURIComponent(m.id)}/set-password`, {
+          method: "POST",
+          body: JSON.stringify({ password: nextPw })
+        });
+        pwMsg.hidden = false;
+        pwMsg.className = res.ok ? "auth-msg auth-msg-ok" : "admin-error-box";
+        pwMsg.textContent = res.data.message || (res.ok ? "Password updated." : "Could not update password.");
+        if (res.ok) {
+          pwInput.value = "";
+          loadAdminMembers();
+        }
+      });
+      body.appendChild(pwForm);
+    }
+
     // Super Admin Role & Permissions Editor
     if (hasPermission("super_admin") && m.role !== "super_admin") {
       const roleSelect = el("select", { class: "admin-select" }, [
@@ -1670,15 +1726,20 @@
     document.getElementById("adminRefreshSessionsBtn")?.addEventListener("click", loadAdminSessions);
     document.getElementById("adminRefreshAuditBtn")?.addEventListener("click", loadAdminAuditLogs);
 
+    const createWrap = document.getElementById("adminCreateMemberWrap");
+    if (createWrap) bindPasswordToggles(createWrap);
+
     document.getElementById("adminCreateMemberForm")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       setBoxMessage("adminCreateMemberMsg", "");
       const payload = {
         fullName: document.getElementById("adminNewMemberName")?.value.trim() || "",
         mobile: document.getElementById("adminNewMemberMobile")?.value.trim() || "",
+        memberId: document.getElementById("adminNewMemberId")?.value.trim() || "",
+        password: document.getElementById("adminNewMemberPassword")?.value || "",
         email: document.getElementById("adminNewMemberEmail")?.value.trim() || "",
         familyInfo: document.getElementById("adminNewMemberFamily")?.value.trim() || "",
-        status: document.getElementById("adminNewMemberStatus")?.value || "PENDING",
+        status: document.getElementById("adminNewMemberStatus")?.value || "APPROVED",
         adminNotes: document.getElementById("adminNewMemberNotes")?.value.trim() || ""
       };
       const roleEl = document.getElementById("adminNewMemberRole");
@@ -1693,12 +1754,16 @@
       if (ok && data.success) {
         event.target.reset();
         setBoxMessage("adminCreateMemberMsg", data.message || "Member created.", "ok");
-        showSecretCodeModal(
-          "Member Created — One-Time Setup Code",
-          data.member?.memberId || "",
-          data.setupCode || "",
-          "Share this Member ID and one-time setup code privately so the member can set their password. This code is shown only once."
-        );
+        if (data.passwordAssigned) {
+          notifyToast(`Created ${data.member?.memberId || ""} — ready to sign in!`);
+        } else {
+          showSecretCodeModal(
+            "Member Created — One-Time Setup Code",
+            data.member?.memberId || "",
+            data.setupCode || "",
+            "Share this Member ID and one-time setup code privately so the member can set their password. This code is shown only once."
+          );
+        }
         loadAdminMembers();
         loadAdminOverview();
       } else {

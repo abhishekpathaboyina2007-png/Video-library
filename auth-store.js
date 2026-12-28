@@ -640,9 +640,18 @@ export function createAuthStore({ dataDir, legacyAdminAuthPath, getEnvAdminPassw
     const raw = String(identifier || "").trim();
     if (!raw) return null;
     const upper = raw.toUpperCase();
-    // Exact Member ID match
+    // Exact Member ID match (case-insensitive)
     const byId = db.users.find((u) => String(u.memberId || "").toUpperCase() === upper);
     if (byId) return byId;
+
+    // Compact Member ID match (ignores accidental spaces/hyphens, e.g. ST20260002 -> ST-2026-0002)
+    const compactInput = upper.replace(/[\s-]+/g, "");
+    if (/^[A-Z]{2,}[0-9]+$/.test(compactInput)) {
+      const byCompactId = db.users.find(
+        (u) => String(u.memberId || "").toUpperCase().replace(/[\s-]+/g, "") === compactInput
+      );
+      if (byCompactId) return byCompactId;
+    }
 
     // Mobile number match (exact digits or >=10-digit national suffix for country code variants)
     const inputDigits = raw.replace(/\D/g, "");

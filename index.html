@@ -6117,6 +6117,17 @@ body.auth-locked {
               <input type="tel" id="adminNewMemberMobile" class="admin-input" required maxlength="20" placeholder="+91 98765 43210">
             </div>
             <div class="admin-field">
+              <label for="adminNewMemberId">Member ID (optional — auto if blank)</label>
+              <input type="text" id="adminNewMemberId" class="admin-input" maxlength="32" placeholder="e.g. ST-2026-0005">
+            </div>
+            <div class="admin-field">
+              <label for="adminNewMemberPassword">Assign Password (optional — skip setup code)</label>
+              <div class="admin-password-wrap">
+                <input type="password" id="adminNewMemberPassword" class="admin-input" minlength="8" autocomplete="new-password" placeholder="Min 8 chars (letter + number)">
+                <button type="button" class="admin-toggle-pw" data-pw-toggle="adminNewMemberPassword">Show</button>
+              </div>
+            </div>
+            <div class="admin-field">
               <label for="adminNewMemberEmail">Email (optional)</label>
               <input type="email" id="adminNewMemberEmail" class="admin-input" maxlength="160">
             </div>
@@ -6134,8 +6145,8 @@ body.auth-locked {
             <div class="admin-field">
               <label for="adminNewMemberStatus">Initial Status</label>
               <select id="adminNewMemberStatus" class="admin-select">
-                <option value="PENDING">Pending Verification</option>
                 <option value="APPROVED">Approved Immediately</option>
+                <option value="PENDING">Pending Verification</option>
                 <option value="INACTIVE">Inactive</option>
               </select>
             </div>
@@ -6144,7 +6155,7 @@ body.auth-locked {
               <input type="text" id="adminNewMemberNotes" class="admin-input" maxlength="500">
             </div>
             <div class="admin-form-full">
-              <button type="submit" class="gold-button">Create Member &amp; Issue Setup Code</button>
+              <button type="submit" class="gold-button">Create Member Account</button>
             </div>
           </form>
         </div>
@@ -6949,8 +6960,8 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./auth-ui.js?v=44"></script>
-<script src="./app.js?v=44"></script>
+<script src="./auth-ui.js?v=45"></script>
+<script src="./app.js?v=45"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 
