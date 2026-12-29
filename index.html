@@ -4958,7 +4958,7 @@ body.auth-locked {
       <div class="admin-error-box" id="authLoginError" hidden></div>
       <form id="authLoginForm">
         <div class="admin-field">
-          <label for="authLoginName">Your Name</label>
+          <label for="authLoginName">Display Name</label>
           <input type="text" id="authLoginName" class="admin-input" required maxlength="60" autocomplete="name" placeholder="e.g., Abhishek">
         </div>
         <div class="admin-field">
@@ -4967,9 +4967,6 @@ body.auth-locked {
             <input type="password" id="authLoginPassword" class="admin-input" required maxlength="256" autocomplete="current-password" placeholder="Enter password">
             <button type="button" class="admin-toggle-pw" data-pw-toggle="authLoginPassword">Show</button>
           </div>
-        </div>
-        <div class="auth-check-row">
-          <label><input type="checkbox" id="authRememberMe"> Keep me signed in</label>
         </div>
         <button type="submit" class="gold-button" id="authLoginSubmitBtn" style="width:100%;justify-content:center;">Login</button>
       </form>
@@ -6431,9 +6428,9 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- API CONFIG, AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./app-config.js?v=43"></script>
-<script src="./auth-ui.js?v=43"></script>
-<script src="./app.js?v=43"></script>
+<script src="./app-config.js?v=44"></script>
+<script src="./auth-ui.js?v=44"></script>
+<script src="./app.js?v=44"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 

@@ -1,38 +1,144 @@
 /* ==========================================================
-   SHALOM TABERNACLE — SIMPLIFIED AUTH UI
-   - Universal viewer password + display name login
-   - Separate protected Admin login
-   - Routes all API calls through window.SHALOM_API_BASE
-   - Access tokens stored strictly in memory; refresh token in HttpOnly cookie
-   - Uses textContent for all dynamic user strings (no innerHTML)
+   SHALOM TABERNACLE — UNIVERSAL VIEWER LOGIN + PROTECTED ADMIN
+   - Viewer login runs locally with NO backend or database required:
+       if (enteredPassword === UNIVERSAL_PASSWORD)
+   - Login state (displayName + signedInAt ONLY) persists in
+     localStorage (never stores the universal password).
+   - Admin login remains strictly backend-protected and NEVER
+     grants Admin rights based on display name or viewer password.
+   - Uses textContent for all dynamic user strings (no innerHTML).
    ========================================================== */
 
 (function () {
   "use strict";
 
+  const VIEWER_SESSION_KEY = "shalomViewerSession";
   const CSRF_HEADER_NAME = "X-Requested-With";
   const CSRF_HEADER_VALUE = "ShalomTabernacle";
   const AI_STUDIO_PROXY_RE = /^https?:\/\/ais-(dev|pre)-[a-z0-9-]+\./i;
 
+  const UNIVERSAL_PASSWORD =
+    typeof window.UNIVERSAL_PASSWORD === "string" ? window.UNIVERSAL_PASSWORD : "";
+
   const state = {
-    accessToken: null,
-    currentUser: null,
-    viewerConfigured: true,
-    viewerEnvManaged: false,
+    accessToken: null,       // In-memory ONLY for backend Admin sessions
+    currentUser: null,       // { role: "viewer" | "admin", displayName, createdAt, isLocalViewer? }
     adminConfigured: false,
     adminEnvManaged: false,
+    backendAvailable: false,
     initialized: false,
-    refreshPromise: null,
     onAuthenticatedCallbacks: [],
     onLogoutCallbacks: [],
     onAuthChangeCallbacks: []
   };
 
-  /* ---------- API Base & Misconfiguration Detection ---------- */
+  /* ---------- Persistent Local Viewer Storage ---------- */
+
+  function readLocalViewerSession() {
+    try {
+      const raw = localStorage.getItem(VIEWER_SESSION_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.loggedIn === true && typeof parsed.displayName === "string" && parsed.displayName.trim()) {
+        return {
+          role: "viewer",
+          displayName: parsed.displayName.trim().slice(0, 60),
+          name: parsed.displayName.trim().slice(0, 60),
+          createdAt: typeof parsed.signedInAt === "string" ? parsed.signedInAt : new Date().toISOString(),
+          isLocalViewer: true
+        };
+      }
+    } catch {}
+    return null;
+  }
+
+  function saveLocalViewerSession(displayName) {
+    const cleanName = String(displayName || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    const signedInAt = new Date().toISOString();
+    // Explicitly NEVER store the universal password in localStorage.
+    const payload = {
+      loggedIn: true,
+      displayName: cleanName,
+      signedInAt
+    };
+    try {
+      localStorage.setItem(VIEWER_SESSION_KEY, JSON.stringify(payload));
+    } catch {}
+    // Optional Capacitor Preferences mirror if installed on Android APK
+    try {
+      if (window.Capacitor?.Plugins?.Preferences?.set) {
+        window.Capacitor.Plugins.Preferences.set({
+          key: VIEWER_SESSION_KEY,
+          value: JSON.stringify(payload)
+        }).catch(() => {});
+      }
+    } catch {}
+    return {
+      role: "viewer",
+      displayName: cleanName,
+      name: cleanName,
+      createdAt: signedInAt,
+      isLocalViewer: true
+    };
+  }
+
+  function clearLocalViewerSession() {
+    try {
+      localStorage.removeItem(VIEWER_SESSION_KEY);
+    } catch {}
+    try {
+      if (window.Capacitor?.Plugins?.Preferences?.remove) {
+        window.Capacitor.Plugins.Preferences.remove({ key: VIEWER_SESSION_KEY }).catch(() => {});
+      }
+    } catch {}
+  }
+
+  async function restoreViewerSessionAsync() {
+    const fromLs = readLocalViewerSession();
+    if (fromLs) return fromLs;
+    try {
+      if (window.Capacitor?.Plugins?.Preferences?.get) {
+        const res = await window.Capacitor.Plugins.Preferences.get({ key: VIEWER_SESSION_KEY });
+        if (res && res.value) {
+          const parsed = JSON.parse(res.value);
+          if (parsed && parsed.loggedIn === true && typeof parsed.displayName === "string" && parsed.displayName.trim()) {
+            const cleanName = parsed.displayName.trim().slice(0, 60);
+            try { localStorage.setItem(VIEWER_SESSION_KEY, res.value); } catch {}
+            return {
+              role: "viewer",
+              displayName: cleanName,
+              name: cleanName,
+              createdAt: typeof parsed.signedInAt === "string" ? parsed.signedInAt : new Date().toISOString(),
+              isLocalViewer: true
+            };
+          }
+        }
+      }
+    } catch {}
+    return null;
+  }
+
+  /* ---------- Optional Backend API Helpers (Admin Only) ---------- */
 
   function getConfiguredApiBase() {
     const raw = typeof window.SHALOM_API_BASE === "string" ? window.SHALOM_API_BASE.trim() : "";
     return raw.replace(/\/+$/, "");
+  }
+
+  function isStaticFrontendHost() {
+    const host = String(window.location.hostname || "").toLowerCase();
+    return (
+      host.endsWith(".github.io") ||
+      window.location.protocol === "file:" ||
+      window.location.protocol === "capacitor:" ||
+      (host === "localhost" && window.location.port === "")
+    );
+  }
+
+  function hasConfiguredBackend() {
+    const base = getConfiguredApiBase();
+    if (base) return !AI_STUDIO_PROXY_RE.test(base);
+    return !isStaticFrontendHost();
   }
 
   function resolveApiUrl(path) {
@@ -48,30 +154,94 @@
     const base = getConfiguredApiBase();
     if (!base) return false;
     try {
-      const apiOrigin = new URL(url, window.location.href).origin;
-      return apiOrigin !== window.location.origin;
+      return new URL(url, window.location.href).origin !== window.location.origin;
     } catch {
       return false;
     }
   }
 
-  function getConfigurationWarning() {
-    const base = getConfiguredApiBase();
-    const host = String(window.location.hostname || "").toLowerCase();
-    const isGitHubPages = host.endsWith(".github.io");
-    const isLocalFile = window.location.protocol === "file:";
-    const isCapacitorHost = window.location.protocol === "capacitor:" || (host === "localhost" && window.location.port === "");
-
-    if (base && AI_STUDIO_PROXY_RE.test(base)) {
-      return "SHALOM_API_BASE points to a temporary AI Studio preview URL (ais-dev / ais-pre). Deploy server.js to a public HTTPS host and update app-config.js.";
+  async function parseSafeJsonResponse(res) {
+    const ct = String(res.headers.get("content-type") || "").toLowerCase();
+    const text = await res.text();
+    try {
+      return { isJson: true, data: JSON.parse(text) };
+    } catch {
+      const looksHtml = ct.includes("text/html") || /^\s*<!doctype\s+html|^\s*<html/i.test(text);
+      return {
+        isJson: false,
+        data: {
+          success: false,
+          code: looksHtml ? "NON_JSON_RESPONSE" : "INVALID_RESPONSE",
+          message: looksHtml
+            ? "Admin login requires a running Shalom Tabernacle backend server. Regular viewer login works offline/on GitHub Pages without a server."
+            : "Backend returned an unexpected response."
+        }
+      };
     }
-    if (!base && (isGitHubPages || isLocalFile || isCapacitorHost)) {
-      return "Backend API URL is not configured yet. Deploy server.js to a public HTTPS host and set window.SHALOM_API_BASE in app-config.js.";
-    }
-    return "";
   }
 
-  /* ---------- Small Safe UI Helpers ---------- */
+  async function authFetch(path, options = {}) {
+    const url = resolveApiUrl(path);
+    const hasBody = options.body !== undefined && options.body !== null;
+    const headers = {
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+      ...(hasBody && !(options.headers && options.headers["Content-Type"])
+        ? { "Content-Type": "application/json" }
+        : {}),
+      ...(options.headers || {})
+    };
+    if (state.accessToken && !headers.Authorization) {
+      headers.Authorization = `Bearer ${state.accessToken}`;
+    }
+
+    return fetch(url, {
+      ...options,
+      credentials: isCrossOriginApi(url) ? "include" : "same-origin",
+      cache: "no-store",
+      headers
+    });
+  }
+
+  async function apiJson(path, options = {}) {
+    const base = getConfiguredApiBase();
+    if (base && AI_STUDIO_PROXY_RE.test(base)) {
+      return {
+        ok: false,
+        status: 0,
+        data: {
+          success: false,
+          message: "Admin login cannot use a temporary AI Studio preview URL. Configure a permanent backend HTTPS URL in app-config.js."
+        }
+      };
+    }
+    if (!hasConfiguredBackend()) {
+      return {
+        ok: false,
+        status: 0,
+        data: {
+          success: false,
+          code: "NO_ADMIN_BACKEND",
+          message: "Admin login requires a hosted backend server (server.js). Viewer access works directly on GitHub Pages and Android APK."
+        }
+      };
+    }
+    try {
+      const res = await authFetch(path, options);
+      const parsed = await parseSafeJsonResponse(res);
+      return { ok: res.ok && parsed.isJson, status: res.status, data: parsed.data || {} };
+    } catch {
+      return {
+        ok: false,
+        status: 0,
+        data: {
+          success: false,
+          message: "Unable to reach the Admin backend server."
+        }
+      };
+    }
+  }
+
+  /* ---------- UI Helpers ---------- */
 
   function notifyToast(msg) {
     if (typeof window.showToast === "function") {
@@ -94,7 +264,7 @@
   }
 
   function isAdminUser() {
-    return Boolean(state.currentUser && state.currentUser.role === "admin");
+    return Boolean(state.currentUser && state.currentUser.role === "admin" && state.accessToken);
   }
 
   function formatDisplayName(user) {
@@ -123,127 +293,6 @@
     }
   }
 
-  /* ---------- Networking & Token Refresh ---------- */
-
-  async function parseSafeJsonResponse(res) {
-    const ct = String(res.headers.get("content-type") || "").toLowerCase();
-    const text = await res.text();
-    try {
-      return { isJson: true, data: JSON.parse(text) };
-    } catch {
-      const looksHtml = ct.includes("text/html") || /^\s*<!doctype\s+html|^\s*<html/i.test(text);
-      return {
-        isJson: false,
-        looksHtml,
-        data: {
-          success: false,
-          code: looksHtml ? "NON_JSON_RESPONSE" : "INVALID_RESPONSE",
-          message: looksHtml
-            ? "Server returned an unexpected web page instead of the login API. Confirm window.SHALOM_API_BASE in app-config.js points to your running Shalom Tabernacle backend (not a proxy sign-in page)."
-            : "Server returned an unexpected response."
-        }
-      };
-    }
-  }
-
-  async function refreshAccessToken() {
-    if (state.refreshPromise) return state.refreshPromise;
-    state.refreshPromise = (async () => {
-      try {
-        const url = resolveApiUrl("./api/auth/refresh");
-        const res = await fetch(url, {
-          method: "POST",
-          credentials: isCrossOriginApi(url) ? "include" : "same-origin",
-          cache: "no-store",
-          headers: {
-            [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE
-          }
-        });
-        const parsed = await parseSafeJsonResponse(res);
-        const data = parsed.data || {};
-        if (res.ok && data.success && (data.accessToken || data.token)) {
-          state.accessToken = data.accessToken || data.token;
-          state.currentUser = data.user || state.currentUser;
-          emitAuthChange();
-          return { ok: true, user: state.currentUser };
-        }
-        return {
-          ok: false,
-          status: res.status,
-          code: data.code || "",
-          message: data.message || ""
-        };
-      } catch {
-        return { ok: false, status: 0, code: "NETWORK_ERROR", message: "Unable to reach server." };
-      } finally {
-        state.refreshPromise = null;
-      }
-    })();
-    return state.refreshPromise;
-  }
-
-  async function authFetch(path, options = {}, retried = false) {
-    const url = resolveApiUrl(path);
-    const hasBody = options.body !== undefined && options.body !== null;
-    const headers = {
-      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
-      ...(hasBody && !(options.headers && options.headers["Content-Type"])
-        ? { "Content-Type": "application/json" }
-        : {}),
-      ...(options.headers || {})
-    };
-    if (state.accessToken && !headers.Authorization) {
-      headers.Authorization = `Bearer ${state.accessToken}`;
-    }
-
-    const res = await fetch(url, {
-      ...options,
-      credentials: isCrossOriginApi(url) ? "include" : "same-origin",
-      cache: "no-store",
-      headers
-    });
-
-    const isAuthRoute = /\/api\/(auth|admin\/(login|setup|status))(\?|$|\/)/i.test(String(path));
-    if (res.status === 401 && !retried && !isAuthRoute && state.currentUser) {
-      const refreshed = await refreshAccessToken();
-      if (refreshed.ok) {
-        return authFetch(path, options, true);
-      }
-      handleForcedSignOut(refreshed.message || "Your session has expired. Please sign in again.");
-      return res;
-    }
-
-    return res;
-  }
-
-  async function apiJson(path, options = {}) {
-    const cfgWarn = getConfigurationWarning();
-    if (cfgWarn && String(path).startsWith("./api/")) {
-      return {
-        ok: false,
-        status: 0,
-        data: { success: false, code: "API_BASE_NOT_CONFIGURED", message: cfgWarn }
-      };
-    }
-    try {
-      const res = await authFetch(path, options);
-      const parsed = await parseSafeJsonResponse(res);
-      return { ok: res.ok && parsed.isJson, status: res.status, data: parsed.data || {} };
-    } catch {
-      return {
-        ok: false,
-        status: 0,
-        data: {
-          success: false,
-          code: "NETWORK_ERROR",
-          message: "Unable to connect to the Shalom Tabernacle backend server. Check your internet connection and app-config.js."
-        }
-      };
-    }
-  }
-
-  /* ---------- State & UI Sync ---------- */
-
   function emitAuthChange() {
     state.onAuthChangeCallbacks.forEach((cb) => {
       try {
@@ -252,9 +301,9 @@
     });
   }
 
-  function applyAuthenticatedSession(token, user) {
-    state.accessToken = token;
+  function applyAuthenticatedSession(user, token = null) {
     state.currentUser = user;
+    state.accessToken = token || null;
     hideGate();
     syncRoleUI();
     renderAccountCard();
@@ -279,12 +328,6 @@
     });
   }
 
-  function handleForcedSignOut(message) {
-    clearSessionState();
-    showGateScreen("login");
-    if (message) setBoxMessage("authLoginError", message);
-  }
-
   function getGate() {
     return document.getElementById("authGate");
   }
@@ -302,18 +345,13 @@
       if (node) node.hidden = name !== screenName;
     });
 
-    if (screenName === "login") {
-      const warn = getConfigurationWarning();
-      if (warn) setBoxMessage("authLoginError", warn);
-      else if (!state.viewerConfigured) {
-        setBoxMessage(
-          "authLoginError",
-          "The universal viewer password is not set yet. Ask the Pastor / Admin to open Admin Login below and set it."
-        );
-      }
+    if (screenName === "login" && !UNIVERSAL_PASSWORD) {
+      setBoxMessage("authLoginError", "Universal password is not configured in app-config.js.");
     }
     if (screenName === "adminLogin") {
-      setBoxMessage("authAdminLoginError", "");
+      setBoxMessage("authAdminLoginError", hasConfiguredBackend()
+        ? ""
+        : "Admin editing requires the hosted Express backend (server.js). Viewer login works directly without a server.");
     }
     if (screenName === "adminSetup") {
       setBoxMessage("authAdminSetupError", "");
@@ -344,19 +382,17 @@
       }
     }
 
-    if (adminBtn) {
-      adminBtn.hidden = !isAdminUser();
-    }
-    if (openAdminBtn) {
-      openAdminBtn.hidden = !isAdminUser();
-    }
+    // Only backend-authenticated Admin sessions ever see Admin buttons.
+    if (adminBtn) adminBtn.hidden = !isAdminUser();
+    if (openAdminBtn) openAdminBtn.hidden = !isAdminUser();
 
     const changePwBtn = document.getElementById("adminChangePwToggleBtn");
     if (changePwBtn && isAdminUser()) {
       changePwBtn.hidden = Boolean(state.adminEnvManaged);
     }
 
-    syncAdminViewerPasswordPanel();
+    const viewerPwBtn = document.getElementById("adminViewerPwToggleBtn");
+    if (viewerPwBtn) viewerPwBtn.hidden = true;
   }
 
   function renderAccountCard() {
@@ -371,30 +407,6 @@
     if (nameEl) nameEl.textContent = displayName;
     if (roleEl) roleEl.textContent = user ? formatRole(user.role) : "—";
     if (sinceEl) sinceEl.textContent = user?.createdAt ? formatDateTime(user.createdAt) : "—";
-  }
-
-  function syncAdminViewerPasswordPanel() {
-    const noteEl = document.getElementById("adminViewerPwStatus");
-    const submitBtn = document.getElementById("adminViewerPwSaveBtn");
-    const inputEl = document.getElementById("adminViewerPwInput");
-    const confirmEl = document.getElementById("adminViewerPwConfirm");
-
-    if (!noteEl) return;
-
-    if (state.adminEnvManaged && state.viewerEnvManaged) {
-      noteEl.textContent = "Universal viewer password is managed by the VIEWER_PASSWORD environment variable on the server.";
-    } else if (state.viewerEnvManaged) {
-      noteEl.textContent = "Universal viewer password is locked via the VIEWER_PASSWORD environment variable on the server. Update it in your hosting settings to change it.";
-    } else if (state.viewerConfigured) {
-      noteEl.textContent = "A universal viewer password is active. Update it below to rotate access for all regular viewers.";
-    } else {
-      noteEl.textContent = "No universal viewer password is set yet. Create one below so viewers can sign in.";
-    }
-
-    const disabled = Boolean(state.viewerEnvManaged);
-    if (submitBtn) submitBtn.disabled = disabled;
-    if (inputEl) inputEl.disabled = disabled;
-    if (confirmEl) confirmEl.disabled = disabled;
   }
 
   function bindPasswordToggles(root) {
@@ -418,57 +430,51 @@
     if (!gate) return;
     bindPasswordToggles(gate);
 
-    gate.addEventListener("click", (event) => {
+    gate.addEventListener("click", async (event) => {
       const nav = event.target.closest("[data-auth-nav]");
       if (!nav) return;
       event.preventDefault();
       const target = nav.dataset.authNav;
-      if (target === "adminLogin" && !state.adminConfigured && !state.adminEnvManaged) {
-        showGateScreen("adminSetup");
-        return;
+      if (target === "adminLogin") {
+        await syncAdminSecurityStatus();
+        if (hasConfiguredBackend() && state.backendAvailable && !state.adminConfigured && !state.adminEnvManaged) {
+          showGateScreen("adminSetup");
+          return;
+        }
       }
       if (target === "login") setBoxMessage("authLoginError", "");
       showGateScreen(target);
     });
 
-    // Viewer Universal Password Login
-    document.getElementById("authLoginForm")?.addEventListener("submit", async (event) => {
+    // Simple Local Universal-Password Viewer Login (NO backend required)
+    document.getElementById("authLoginForm")?.addEventListener("submit", (event) => {
       event.preventDefault();
       setBoxMessage("authLoginError", "");
       const nameInput = document.getElementById("authLoginName");
       const pwInput = document.getElementById("authLoginPassword");
-      const name = nameInput?.value.trim() || "";
-      const password = pwInput?.value || "";
-      const rememberMe = Boolean(document.getElementById("authRememberMe")?.checked);
+      const displayName = (nameInput?.value || "").replace(/\s+/g, " ").trim().slice(0, 60);
+      const enteredPassword = pwInput?.value || "";
 
-      if (!name) {
-        setBoxMessage("authLoginError", "Please enter your name.");
+      if (!displayName) {
+        setBoxMessage("authLoginError", "Please enter your display name.");
         return;
       }
-      if (!password) {
-        setBoxMessage("authLoginError", "Please enter the universal password.");
+      if (!UNIVERSAL_PASSWORD) {
+        setBoxMessage("authLoginError", "Universal password is not configured yet.");
         return;
       }
 
-      const btn = document.getElementById("authLoginSubmitBtn");
-      if (btn) btn.disabled = true;
-      const { ok, data } = await apiJson("./api/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ name, password, rememberMe })
-      });
-      if (btn) btn.disabled = false;
-
-      if (ok && data.success && (data.accessToken || data.token)) {
+      if (enteredPassword === UNIVERSAL_PASSWORD) {
         if (pwInput) pwInput.value = "";
-        const displayName = formatDisplayName(data.user || { name });
-        notifyToast(`Welcome, ${displayName}`);
-        applyAuthenticatedSession(data.accessToken || data.token, data.user);
+        const viewerUser = saveLocalViewerSession(displayName);
+        notifyToast(`Welcome, ${viewerUser.displayName}`);
+        applyAuthenticatedSession(viewerUser, null);
       } else {
-        setBoxMessage("authLoginError", data.message || "Incorrect password. Please try again.");
+        setBoxMessage("authLoginError", "Invalid password. Please check the universal password and try again.");
       }
     });
 
-    // Gate Admin Setup (one-time when ADMIN_PASSWORD env var is not configured)
+    // Backend-Protected Admin Setup (only when backend is running & unset)
     document.getElementById("authAdminSetupForm")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       setBoxMessage("authAdminSetupError", "");
@@ -495,14 +501,14 @@
         state.adminConfigured = true;
         event.target.reset();
         notifyToast("Admin password created. Welcome, Pastor!");
-        applyAuthenticatedSession(data.accessToken || data.token, data.user);
+        applyAuthenticatedSession(data.user, data.accessToken || data.token);
         if (typeof window.showView === "function") window.showView("admin");
       } else {
         setBoxMessage("authAdminSetupError", data.message || "Could not create Admin password.");
       }
     });
 
-    // Separate Admin Login from Gate
+    // Separate Backend-Protected Admin Login
     document.getElementById("authAdminLoginForm")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       setBoxMessage("authAdminLoginError", "");
@@ -525,7 +531,7 @@
         if (pwInput) pwInput.value = "";
         state.adminConfigured = true;
         notifyToast("Welcome, Pastor / Admin");
-        applyAuthenticatedSession(data.accessToken || data.token, data.user);
+        applyAuthenticatedSession(data.user, data.accessToken || data.token);
         if (typeof window.showView === "function") window.showView("admin");
       } else if (data.needsSetup) {
         state.adminConfigured = false;
@@ -536,78 +542,37 @@
     });
   }
 
-  function bindSettingsAndAdminEvents() {
+  function bindSettingsEvents() {
     document.getElementById("myAccountSignOutBtn")?.addEventListener("click", () => logout());
-
-    document.getElementById("adminViewerPwToggleBtn")?.addEventListener("click", () => {
-      const panel = document.getElementById("adminViewerPwPanel");
-      if (panel) panel.hidden = !panel.hidden;
-      setBoxMessage("adminViewerPwMsg", "");
-      syncAdminViewerPasswordPanel();
-    });
-
-    document.getElementById("adminCloseViewerPwPanelBtn")?.addEventListener("click", () => {
-      const panel = document.getElementById("adminViewerPwPanel");
-      if (panel) panel.hidden = true;
-    });
-
-    document.getElementById("adminViewerPwForm")?.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      setBoxMessage("adminViewerPwMsg", "");
-      const newPassword = document.getElementById("adminViewerPwInput")?.value || "";
-      const confirmPw = document.getElementById("adminViewerPwConfirm")?.value || "";
-      const logoutViewers = Boolean(document.getElementById("adminViewerPwLogoutAll")?.checked);
-
-      if (newPassword.length < 6) {
-        setBoxMessage("adminViewerPwMsg", "Universal viewer password must be at least 6 characters.");
-        return;
-      }
-      if (newPassword !== confirmPw) {
-        setBoxMessage("adminViewerPwMsg", "Passwords do not match.");
-        return;
-      }
-
-      const btn = document.getElementById("adminViewerPwSaveBtn");
-      if (btn) btn.disabled = true;
-      const { ok, data } = await apiJson("./api/admin/viewer-password", {
-        method: "POST",
-        body: JSON.stringify({ newPassword, logoutViewers })
-      });
-      if (btn) btn.disabled = false;
-
-      if (ok && data.success) {
-        state.viewerConfigured = true;
-        event.target.reset();
-        const chk = document.getElementById("adminViewerPwLogoutAll");
-        if (chk) chk.checked = true;
-        setBoxMessage("adminViewerPwMsg", data.message || "Universal viewer password updated.", "ok");
-        syncAdminViewerPasswordPanel();
-        notifyToast("Universal viewer password updated");
-      } else {
-        setBoxMessage("adminViewerPwMsg", data.message || "Could not update viewer password.");
-      }
-    });
   }
 
   /* ---------- Lifecycle ---------- */
 
   async function logout() {
-    try {
-      await apiJson("./api/auth/logout", { method: "POST" });
-    } catch {}
+    const wasAdmin = isAdminUser();
+    if (wasAdmin) {
+      await apiJson("./api/admin/logout", { method: "POST" }).catch(() => {});
+    }
+    clearLocalViewerSession();
     clearSessionState();
+    setBoxMessage("authLoginError", "");
     showGateScreen("login");
     notifyToast("Signed out");
   }
 
   async function syncAdminSecurityStatus() {
+    if (!hasConfiguredBackend()) {
+      state.backendAvailable = false;
+      return;
+    }
     const { ok, data } = await apiJson("./api/admin/status");
     if (ok && data.success) {
+      state.backendAvailable = true;
       state.adminConfigured = Boolean(data.configured);
       state.adminEnvManaged = Boolean(data.envManaged);
-      state.viewerConfigured = Boolean(data.viewerPasswordConfigured);
-      state.viewerEnvManaged = Boolean(data.viewerEnvManaged);
       syncRoleUI();
+    } else {
+      state.backendAvailable = false;
     }
   }
 
@@ -625,37 +590,13 @@
     if (!state.initialized) {
       state.initialized = true;
       bindGateEvents();
-      bindSettingsAndAdminEvents();
+      bindSettingsEvents();
     }
 
-    showGateScreen("loading");
-
-    const cfgWarn = getConfigurationWarning();
-    if (cfgWarn) {
-      const msgEl = document.getElementById("authNotConfiguredMsg");
-      if (msgEl) msgEl.textContent = cfgWarn;
-      showGateScreen("notConfigured");
-      return;
-    }
-
-    const statusRes = await apiJson("./api/auth/status");
-    if (!statusRes.ok || !statusRes.data?.success) {
-      showGateScreen("login");
-      setBoxMessage(
-        "authLoginError",
-        statusRes.data?.message || "Unable to connect to the Shalom Tabernacle backend server."
-      );
-      return;
-    }
-
-    state.viewerConfigured = Boolean(statusRes.data.viewerPasswordConfigured);
-    state.viewerEnvManaged = Boolean(statusRes.data.viewerEnvManaged);
-    state.adminConfigured = Boolean(statusRes.data.adminConfigured);
-    state.adminEnvManaged = Boolean(statusRes.data.adminEnvManaged);
-
-    const refreshed = await refreshAccessToken();
-    if (refreshed.ok && state.currentUser) {
-      applyAuthenticatedSession(state.accessToken, state.currentUser);
+    // Check persistent local viewer login first (zero network/server required)
+    const savedViewer = await restoreViewerSessionAsync();
+    if (savedViewer) {
+      applyAuthenticatedSession(savedViewer, null);
       return;
     }
 
@@ -668,18 +609,14 @@
     getApiUrl: resolveApiUrl,
     getToken: () => state.accessToken,
     getUser: () => state.currentUser,
-    isAuthenticated: () => Boolean(state.accessToken && state.currentUser),
+    isAuthenticated: () => Boolean(state.currentUser),
+    isLocalViewerSession: () => Boolean(state.currentUser && state.currentUser.isLocalViewer),
+    hasConfiguredBackend,
     isAdmin: isAdminUser,
     hasPermission: () => isAdminUser(),
     logout,
     switchAdminSection: () => {},
     syncAdminSecurityStatus,
-    openAdminLogin: () => {
-      if (!state.adminConfigured && !state.adminEnvManaged) {
-        showGateScreen("adminSetup");
-      } else {
-        showGateScreen("adminLogin");
-      }
-    }
+    openAdminLogin: () => showGateScreen("adminLogin")
   };
 })();

@@ -1,21 +1,22 @@
 /* =====================================================================
-   SHALOM TABERNACLE — PUBLIC API ENDPOINT CONFIGURATION
+   SHALOM TABERNACLE — FRONTEND CONFIGURATION
    ---------------------------------------------------------------------
-   This file is PUBLIC (no secrets, passwords, or keys ever go here).
+   1. UNIVERSAL VIEWER PASSWORD (for GitHub Pages & Android APK):
+      Change the value below to your chosen shared password before
+      pushing to GitHub Pages or building the Android APK.
 
-   1. Local / Full-Stack Hosting (server.js serves both UI & API):
-      Leave window.SHALOM_API_BASE = "";
+      NOTE: Because GitHub Pages and APKs run client-side, this value
+      is visible to anyone who inspects the app's frontend source code.
+      It is intended as a lightweight access gate for viewers, NOT
+      strong server-side security or Admin authorization.
 
-   2. GitHub Pages Deployment:
-      Site URL: https://abhishekpathaboyina2007-png.github.io/Video-library/
-      Deploy server.js to a public HTTPS host, configure ALLOWED_ORIGINS
-      to include https://abhishekpathaboyina2007-png.github.io, and set:
+   2. OPTIONAL BACKEND URL (Admin Dashboard Only):
+      Leave SHALOM_API_BASE = "" when running without a hosted backend.
+      Regular viewers do NOT need a server or database.
+      If you host server.js separately for the Admin Dashboard, set:
         window.SHALOM_API_BASE = "https://your-deployed-backend.example.com";
       Do NOT use temporary AI Studio preview URLs (ais-dev-* / ais-pre-*).
-
-   3. Capacitor Android APK (org.shalomtabernacle.app):
-      Set window.SHALOM_API_BASE to the same public HTTPS backend URL
-      before running `npm run apk:prepare` or `npm run ota:build`.
    ===================================================================== */
 
+window.UNIVERSAL_PASSWORD = "Shalom@2026";
 window.SHALOM_API_BASE = "";
