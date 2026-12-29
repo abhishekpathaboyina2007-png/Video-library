@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "sessionSecret": "0f1f7c4a9ce5d316df7da58fed8fcb23888c835e2c425a01f79c27ec76df9386",
+  "viewerPasswordHash": null,
+  "viewerPasswordUpdatedAt": null,
+  "adminPasswordHash": null,
+  "adminPasswordUpdatedAt": null
+}

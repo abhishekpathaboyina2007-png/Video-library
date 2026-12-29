@@ -1,11 +1,8 @@
-const CACHE_NAME = "shalom-tabernacle-v52";
+const CACHE_NAME = "shalom-tabernacle-v42";
 
 const CORE_FILES_TO_CACHE = [
   "./",
   "./index.html",
-  "./app-config.js",
-  "./app-updater.js",
-  "./google-sheets-client.js",
   "./auth-ui.js",
   "./app.js",
   "./manifest.json",

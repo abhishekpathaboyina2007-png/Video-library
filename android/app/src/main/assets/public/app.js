@@ -3718,225 +3718,17 @@ function syncMiniPlayerControls() {
   }
 }
 
-let activePlayerMode = "hidden"; // "hidden" | "inline" | "popup" | "bg-audio"
-let popupPlayerCoords = null;
-let popupPlayerLarge = false;
-let popupSyncRaf = 0;
-
-function getSafeAreaTopOffset() {
-  const topbar = document.querySelector("header, .topbar, .site-header");
-  if (!topbar) return 0;
-  const rect = topbar.getBoundingClientRect();
-  return Math.max(0, Math.round(rect.bottom));
-}
-
-function clampPopupCoords(left, top, width, height) {
-  const margin = 12;
-  const bottomReserve = window.innerWidth <= 680 ? 82 : 18;
-  const topMin = Math.max(margin, getSafeAreaTopOffset() + 6);
-  const maxLeft = Math.max(margin, window.innerWidth - width - margin);
-  const maxTop = Math.max(topMin, window.innerHeight - height - bottomReserve);
-  return {
-    left: Math.min(maxLeft, Math.max(margin, Math.round(left))),
-    top: Math.min(maxTop, Math.max(topMin, Math.round(top)))
-  };
-}
-
-function syncPopupPlayerPosition() {
-  const shell = document.getElementById("floatingPopupShell");
-  const slot = document.getElementById("watchFrameSlot");
-  const slotHint = document.getElementById("watchFrameSlotHint");
-  const titleEl = document.getElementById("popupPlayerTitle");
-  const sizeBtn = document.getElementById("popupSizeBtn");
-  const mini = document.getElementById("floatingMiniPlayer");
-  if (!shell) return;
-
-  if (!activePlayerKey || isAudioMode || activePlayerMode === "hidden") {
-    shell.dataset.mode = "hidden";
-    shell.style.clipPath = "";
-    if (slot) slot.hidden = isAudioMode || !activePlayerKey ? isAudioMode : false;
-    if (slotHint) slotHint.hidden = true;
-    return;
-  }
-
-  if (titleEl && activePlayerMeta?.title) {
-    titleEl.textContent = activePlayerMeta.title;
-  }
-  if (sizeBtn) {
-    sizeBtn.textContent = popupPlayerLarge ? "▫" : "▢";
-    sizeBtn.title = popupPlayerLarge ? "Compact Pop-Up" : "Larger Pop-Up";
-  }
-
-  const activeView = document.querySelector(".view.active")?.id || "";
-  shell.classList.toggle("is-large", Boolean(popupPlayerLarge));
-
-  if (activePlayerMode === "bg-audio") {
-    shell.dataset.mode = "bg-audio";
-    shell.style.left = "";
-    shell.style.top = "";
-    shell.style.width = "";
-    shell.style.height = "";
-    shell.style.clipPath = "";
-    if (slotHint) slotHint.hidden = false;
-    return;
-  }
-
-  if (activePlayerMode === "inline") {
-    if (activeView !== "watch" || !slot) {
-      shell.dataset.mode = "popup";
-    } else {
-      const rect = slot.getBoundingClientRect();
-      if (rect.width < 10 || rect.height < 10) {
-        shell.dataset.mode = "hidden";
-        return;
-      }
-      shell.dataset.mode = "inline";
-      shell.style.left = `${Math.round(rect.left)}px`;
-      shell.style.top = `${Math.round(rect.top)}px`;
-      shell.style.width = `${Math.round(rect.width)}px`;
-      shell.style.height = `${Math.round(rect.height)}px`;
-      const headerBottom = getSafeAreaTopOffset();
-      const clipTop = Math.max(0, Math.round(headerBottom - rect.top));
-      shell.style.clipPath = clipTop > 0 ? `inset(${clipTop}px 0 0 0)` : "";
-      if (slot) slot.hidden = false;
-      if (slotHint) slotHint.hidden = true;
-      return;
-    }
-  }
-
-  // Popup floating overlay mode
-  shell.dataset.mode = "popup";
-  shell.style.height = "";
-  shell.style.width = "";
-  shell.style.clipPath = "";
-  if (slot) slot.hidden = isAudioMode;
-  if (slotHint) slotHint.hidden = activeView !== "watch";
-
-  const rect = shell.getBoundingClientRect();
-  const w = rect.width || (window.innerWidth <= 680 ? Math.min(window.innerWidth * 0.88, 290) : 340);
-  const h = rect.height || Math.round((w * 9) / 16 + 44);
-  if (!popupPlayerCoords) {
-    const bottomReserve = window.innerWidth <= 680 ? 86 : 24;
-    const rightReserve = 16;
-    popupPlayerCoords = clampPopupCoords(
-      window.innerWidth - w - rightReserve,
-      window.innerHeight - h - bottomReserve,
-      w,
-      h
-    );
-  } else {
-    popupPlayerCoords = clampPopupCoords(popupPlayerCoords.left, popupPlayerCoords.top, w, h);
-  }
-  shell.style.left = `${popupPlayerCoords.left}px`;
-  shell.style.top = `${popupPlayerCoords.top}px`;
-
-  if (mini && activePlayerMode === "popup") {
-    mini.hidden = true;
-  }
-}
-
-function schedulePopupSync() {
-  if (popupSyncRaf) return;
-  popupSyncRaf = requestAnimationFrame(() => {
-    popupSyncRaf = 0;
-    syncPopupPlayerPosition();
-  });
-}
-
-function setPopupPlayerMode(nextMode) {
-  activePlayerMode = nextMode;
-  const mini = document.getElementById("floatingMiniPlayer");
-  const activeView = document.querySelector(".view.active")?.id || "";
-
-  if (nextMode === "hidden") {
-    if (mini) mini.hidden = true;
-  } else if (nextMode === "bg-audio") {
-    if (mini && activeView !== "admin" && activePlayerKey) {
-      mini.hidden = false;
-      syncMiniPlayerControls();
-    }
-  } else if (nextMode === "popup") {
-    if (mini) mini.hidden = true;
-  } else if (nextMode === "inline") {
-    if (mini) mini.hidden = true;
-  }
-  syncPopupPlayerPosition();
-}
-
-function initPopupPlayerDrag() {
-  const shell = document.getElementById("floatingPopupShell");
-  const handle = document.getElementById("popupPlayerDragHandle");
-  if (!shell || !handle) return;
-
-  let dragging = false;
-  let startX = 0;
-  let startY = 0;
-  let origLeft = 0;
-  let origTop = 0;
-
-  handle.addEventListener("pointerdown", (e) => {
-    if (activePlayerMode !== "popup") return;
-    if (e.target.closest("button")) return;
-    dragging = true;
-    const rect = shell.getBoundingClientRect();
-    startX = e.clientX;
-    startY = e.clientY;
-    origLeft = rect.left;
-    origTop = rect.top;
-    shell.classList.add("is-dragging");
-    try {
-      handle.setPointerCapture(e.pointerId);
-    } catch {}
-  });
-
-  handle.addEventListener("pointermove", (e) => {
-    if (!dragging || activePlayerMode !== "popup") return;
-    const rect = shell.getBoundingClientRect();
-    popupPlayerCoords = clampPopupCoords(
-      origLeft + (e.clientX - startX),
-      origTop + (e.clientY - startY),
-      rect.width,
-      rect.height
-    );
-    shell.style.left = `${popupPlayerCoords.left}px`;
-    shell.style.top = `${popupPlayerCoords.top}px`;
-  });
-
-  const endDrag = (e) => {
-    if (!dragging) return;
-    dragging = false;
-    shell.classList.remove("is-dragging");
-    try {
-      handle.releasePointerCapture(e.pointerId);
-    } catch {}
-  };
-  handle.addEventListener("pointerup", endDrag);
-  handle.addEventListener("pointercancel", endDrag);
-
-  window.addEventListener("resize", schedulePopupSync, { passive: true });
-  window.addEventListener("scroll", schedulePopupSync, { passive: true, capture: true });
-  const slot = document.getElementById("watchFrameSlot");
-  if (slot && typeof ResizeObserver === "function") {
-    const ro = new ResizeObserver(schedulePopupSync);
-    ro.observe(slot);
-  }
-}
-
 function switchWatchMode(mode) {
   const frameWrap = document.getElementById("watchFrameWrap");
   const frame = document.getElementById("watchPageFrame");
-  const slot = document.getElementById("watchFrameSlot");
   const audioPanel = document.getElementById("watchAudioPanel");
   const audio = document.getElementById("sermonAudioElement");
-  const activeView = document.querySelector(".view.active")?.id || "";
 
   if (mode === "audio" && activeAudioUrl && audioPanel && audio) {
     isAudioMode = true;
     if (frame) frame.src = "about:blank";
     if (frameWrap) frameWrap.hidden = true;
-    if (slot) slot.hidden = true;
     audioPanel.hidden = false;
-    setPopupPlayerMode("hidden");
 
     const srcChanged = audio.getAttribute("src") !== activeAudioUrl;
     if (srcChanged) {
@@ -3978,17 +3770,14 @@ function switchWatchMode(mode) {
   }
   if (audioPanel) audioPanel.hidden = true;
   if (frameWrap) frameWrap.hidden = false;
-  if (slot) slot.hidden = false;
   if (frame && activeEmbedUrl && frame.src !== activeEmbedUrl) {
     frame.src = activeEmbedUrl;
   }
-  updateMediaSessionMetadata();
   if ("mediaSession" in navigator) {
     try {
-      navigator.mediaSession.playbackState = "playing";
+      navigator.mediaSession.playbackState = "none";
     } catch {}
   }
-  setPopupPlayerMode(activeView === "watch" ? "inline" : "popup");
   syncAudioModeButton();
   syncMiniPlayerControls();
 }
@@ -3998,12 +3787,6 @@ function updateMiniPlayerUI(title, subtitle, thumbSrc) {
   const titleEl = document.getElementById("miniPlayerTitle");
   const subEl = document.getElementById("miniPlayerSub");
   const imgEl = document.getElementById("miniPlayerThumb");
-  const popupTitleEl = document.getElementById("popupPlayerTitle");
-
-  if (titleEl) titleEl.textContent = title || t("orgName");
-  if (popupTitleEl) popupTitleEl.textContent = title || t("orgName");
-  if (subEl) subEl.textContent = subtitle || t("miniPlayerActiveSub");
-  if (imgEl && thumbSrc) imgEl.src = thumbSrc;
 
   if (!mini) return;
   if (!activePlayerKey) {
@@ -4012,12 +3795,15 @@ function updateMiniPlayerUI(title, subtitle, thumbSrc) {
   }
 
   const activeView = document.querySelector(".view.active")?.id;
-  if (activeView === "watch" || activeView === "admin" || (!isAudioMode && activePlayerMode === "popup")) {
+  if (activeView === "watch" || activeView === "admin") {
     mini.hidden = true;
     return;
   }
 
   mini.hidden = false;
+  if (titleEl) titleEl.textContent = title || t("orgName");
+  if (subEl) subEl.textContent = subtitle || t("miniPlayerActiveSub");
+  if (imgEl && thumbSrc) imgEl.src = thumbSrc;
   syncMiniPlayerControls();
 }
 
@@ -4032,45 +3818,14 @@ window.onViewChanged = function(viewName) {
 
   if (viewName !== "watch" && activePlayerKey && !getBoolSetting(BG_PLAY_KEY, true)) {
     closeVideoPlayer();
-  } else if (activePlayerKey) {
-    if (viewName === "admin") {
-      if (mini) mini.hidden = true;
-      if (!isAudioMode && activePlayerMode !== "hidden") {
-        activePlayerMode = "bg-audio";
-      }
-      schedulePopupSync();
-    } else if (viewName === "watch") {
-      if (mini) mini.hidden = true;
-      if (!isAudioMode) {
-        activePlayerMode = "inline";
-      }
-      schedulePopupSync();
+  } else if (mini) {
+    if (viewName === "watch" || viewName === "admin" || !activePlayerKey) {
+      mini.hidden = true;
     } else {
-      // Browsing another view while media is playing
-      if (isAudioMode) {
-        if (mini) {
-          mini.hidden = false;
-          syncMiniPlayerControls();
-        }
-        activePlayerMode = "hidden";
-      } else if (activePlayerMode === "bg-audio") {
-        if (mini) {
-          mini.hidden = false;
-          syncMiniPlayerControls();
-        }
-      } else {
-        // Automatically float into Pop-Up Player without reloading iframe
-        activePlayerMode = "popup";
-        if (mini) mini.hidden = true;
-      }
-      schedulePopupSync();
+      mini.hidden = false;
+      syncMiniPlayerControls();
     }
-  } else {
-    if (mini) mini.hidden = true;
-    activePlayerMode = "hidden";
-    schedulePopupSync();
   }
-
   if (viewName === "admin" && typeof refreshAdminViewOnEnter === "function") {
     refreshAdminViewOnEnter();
   }
@@ -4600,10 +4355,6 @@ function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type =
   if (typeof showView === "function") {
     showView("watch");
   }
-  if (!preferAudio) {
-    setPopupPlayerMode("inline");
-    schedulePopupSync();
-  }
   return true;
 }
 
@@ -4631,10 +4382,6 @@ function closeVideoPlayer() {
   if (frameWrap) frameWrap.hidden = false;
   if (frame) frame.src = "about:blank";
   if (mini) mini.hidden = true;
-  const slot = document.getElementById("watchFrameSlot");
-  const slotHint = document.getElementById("watchFrameSlotHint");
-  if (slot) slot.hidden = false;
-  if (slotHint) slotHint.hidden = true;
 
   activePlayerKey = "";
   activeAudioUrl = "";
@@ -4642,7 +4389,6 @@ function closeVideoPlayer() {
   activePlayerMeta = null;
   activePlaylistContext = null;
   isAudioMode = false;
-  setPopupPlayerMode("hidden");
   renderWatchPlaylistQueue();
 
   if ("mediaSession" in navigator) {
@@ -4655,7 +4401,6 @@ function closeVideoPlayer() {
   syncMiniPlayerControls();
   syncPlayerWatchedButton();
 }
-window.closeVideoPlayer = closeVideoPlayer;
 
 
 /* ==========================================
@@ -4820,84 +4565,11 @@ function initCardAndHistoryInteractions() {
     });
   }
 
-  const miniPopupBtn = document.getElementById("miniPlayerPopupBtn");
-  const watchPopupBtn = document.getElementById("watchPopupPlayerBtn");
-  const watchBgPlayBtn = document.getElementById("watchBgPlayBtn");
-  const watchDockBackBtn = document.getElementById("watchDockBackBtn");
-  const popupSizeBtn = document.getElementById("popupSizeBtn");
-  const popupMinimizeBtn = document.getElementById("popupMinimizeBtn");
-  const popupExpandBtn = document.getElementById("popupExpandBtn");
-  const popupCloseBtn = document.getElementById("popupCloseBtn");
-
-  function openFloatingPopup() {
-    if (!activePlayerKey) return;
-    if (isAudioMode) {
-      switchWatchMode("video");
-    }
-    setPopupPlayerMode("popup");
-    const currentView = document.querySelector(".view.active")?.id || "";
-    if (currentView === "watch" && typeof showView === "function") {
-      const target = lastMainViewBeforeWatch && lastMainViewBeforeWatch !== "watch" ? lastMainViewBeforeWatch : "home";
-      showView(target);
-    }
-    showToast("Pop-Up Player active — drag the header to move.");
-  }
-
-  function minimizeToBackgroundBar() {
-    if (!activePlayerKey) return;
-    if (activeAudioUrl && !isAudioMode) {
-      switchWatchMode("audio");
-    } else if (!isAudioMode) {
-      setPopupPlayerMode("bg-audio");
-    }
-    const currentView = document.querySelector(".view.active")?.id || "";
-    if (currentView === "watch" && typeof showView === "function") {
-      const target = lastMainViewBeforeWatch && lastMainViewBeforeWatch !== "watch" ? lastMainViewBeforeWatch : "home";
-      showView(target);
-    }
-    const miniEl = document.getElementById("floatingMiniPlayer");
-    if (miniEl && document.querySelector(".view.active")?.id !== "admin") {
-      miniEl.hidden = false;
-      syncMiniPlayerControls();
-    }
-    showToast(isAudioMode ? "Background audio active." : "Minimized to Background Play bar.");
-  }
-
-  if (watchPopupBtn) watchPopupBtn.addEventListener("click", openFloatingPopup);
-  if (miniPopupBtn) miniPopupBtn.addEventListener("click", openFloatingPopup);
-  if (watchBgPlayBtn) watchBgPlayBtn.addEventListener("click", minimizeToBackgroundBar);
-  if (watchDockBackBtn) {
-    watchDockBackBtn.addEventListener("click", () => {
-      if (isAudioMode) switchWatchMode("video");
-      setPopupPlayerMode("inline");
-    });
-  }
-  if (popupSizeBtn) {
-    popupSizeBtn.addEventListener("click", () => {
-      popupPlayerLarge = !popupPlayerLarge;
-      syncPopupPlayerPosition();
-    });
-  }
-  if (popupMinimizeBtn) popupMinimizeBtn.addEventListener("click", minimizeToBackgroundBar);
-  if (popupExpandBtn) {
-    popupExpandBtn.addEventListener("click", () => {
-      if (typeof showView === "function") showView("watch");
-      if (!isAudioMode) setPopupPlayerMode("inline");
-    });
-  }
-  if (popupCloseBtn) {
-    popupCloseBtn.addEventListener("click", () => {
-      closeVideoPlayer();
-      showToast(t("miniPlayerClosedToast"));
-    });
-  }
-
   if (miniExpand) {
     miniExpand.addEventListener("click", () => {
       if (typeof showView === "function") {
         showView("watch");
       }
-      if (!isAudioMode && activePlayerKey) setPopupPlayerMode("inline");
     });
   }
 
@@ -4906,7 +4578,6 @@ function initCardAndHistoryInteractions() {
       if (typeof showView === "function") {
         showView("watch");
       }
-      if (!isAudioMode && activePlayerKey) setPopupPlayerMode("inline");
     });
   }
 
@@ -4916,8 +4587,6 @@ function initCardAndHistoryInteractions() {
       showToast(t("miniPlayerClosedToast"));
     });
   }
-
-  initPopupPlayerDrag();
 
   document.addEventListener("click", function(event) {
     const favBtn = event.target.closest(".fav-btn[data-fav-key]");

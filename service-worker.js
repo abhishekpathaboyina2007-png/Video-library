@@ -1,4 +1,4 @@
-const CACHE_NAME = "shalom-tabernacle-v56";
+const CACHE_NAME = "shalom-tabernacle-v43";
 
 const CORE_FILES_TO_CACHE = [
   "./",
@@ -21,26 +21,18 @@ const EXCLUDED_PATHS = [
   "/admin",
   "/admin.html",
   "/admin.js",
-  "/backups",
-  "/.secrets",
-  "/.data",
   "/server.js",
-  "/server-config.js",
   "/auth-store.js",
-  "/firestore-readiness.js",
-  "/google-sheets-auth-store.js"
+  "/.data",
+  "/data"
 ];
 
 function isExcludedPath(pathname) {
-  const lower = String(pathname || "").toLowerCase();
-  if (/service[-_]?account.*\.json$/i.test(lower) || /google[-_]?credentials.*\.json$/i.test(lower)) {
-    return true;
-  }
   return EXCLUDED_PATHS.some(
     (excluded) =>
-      lower === excluded ||
-      lower.startsWith(`${excluded}/`) ||
-      lower.endsWith(excluded)
+      pathname === excluded ||
+      pathname.startsWith(`${excluded}/`) ||
+      pathname.endsWith(excluded)
   );
 }
 
@@ -84,7 +76,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(event.request.url);
 
-  // Never cache external APIs, video streams, auth/secret paths, or admin endpoints.
+  // Never cache external APIs (e.g., Google Apps Script), video streams, or private admin pages.
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith("/intro.mp4")) return;
   if (isExcludedPath(url.pathname)) return;
@@ -93,14 +85,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        const cacheControl = String(response?.headers?.get("cache-control") || "").toLowerCase();
-        const canCache =
-          response &&
-          response.status === 200 &&
-          response.type === "basic" &&
-          !cacheControl.includes("no-store") &&
-          !cacheControl.includes("private");
-        if (canCache) {
+        if (response && response.status === 200 && response.type === "basic") {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, copy);

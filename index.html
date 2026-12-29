@@ -6,8 +6,6 @@
 
   <title>Shalom Tabernacle | Visakhapatnam</title>
   <meta name="description" content="Watch messages and explore playlists from Shalom Tabernacle, Visakhapatnam.">
-  <meta property="og:title" content="Shalom Tabernacle | Visakhapatnam">
-  <meta property="og:description" content="Watch messages and explore playlists from Shalom Tabernacle, Visakhapatnam.">
   <meta name="theme-color" content="#0E0608" id="metaThemeColor">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1282,29 +1280,6 @@ header {
   transform:translateX(-2px);
 }
 
-.watch-frame-slot {
-  position:relative;
-  width:100%;
-  aspect-ratio:16/9;
-  background:#050505;
-  border-radius:0;
-  overflow:hidden;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-}
-
-.watch-frame-slot-hint {
-  padding:20px;
-  text-align:center;
-  color:var(--muted);
-  font-size:calc(13px * var(--text-scale));
-  display:flex;
-  flex-direction:column;
-  align-items:center;
-  gap:10px;
-}
-
 .watch-frame-wrap {
   position:relative;
   width:100%;
@@ -1855,150 +1830,12 @@ header {
   color:var(--gold);
 }
 
-/* PERSISTENT POP-UP VIDEO PLAYER SHELL (NO IFRAME RELOAD) */
-
-.floating-popup-shell {
-  position:fixed;
-  z-index:50;
-  background:#050505;
-  overflow:hidden;
-  display:flex;
-  flex-direction:column;
-  transition:box-shadow .22s ease,border-color .22s ease,border-radius .22s ease;
-}
-
-.floating-popup-shell[data-mode="hidden"] {
-  display:none;
-}
-
-.floating-popup-shell[data-mode="bg-audio"] {
-  width:2px !important;
-  height:2px !important;
-  left:0 !important;
-  top:0 !important;
-  opacity:0.001;
-  pointer-events:none;
-  z-index:1;
-}
-
-.floating-popup-shell[data-mode="inline"] {
-  border:0;
-  border-radius:0;
-  box-shadow:none;
-}
-
-.floating-popup-shell[data-mode="inline"] .popup-player-header {
-  display:none;
-}
-
-.floating-popup-shell[data-mode="popup"] {
-  z-index:410;
-  border:1px solid rgba(var(--accent-rgb),.72);
-  border-radius:14px;
-  box-shadow:0 22px 54px rgba(0,0,0,.68);
-  background:var(--surface);
-  width:min(92vw,340px);
-}
-
-.floating-popup-shell[data-mode="popup"].is-large {
-  width:min(94vw,460px);
-}
-
-.floating-popup-shell[data-mode="popup"].is-dragging {
-  transition:none;
-  user-select:none;
-}
-
-.popup-player-header {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:8px;
-  padding:8px 10px;
-  background:linear-gradient(180deg,rgba(var(--accent-rgb),.22),rgba(14,6,8,.96));
-  border-bottom:1px solid rgba(var(--accent-rgb),.32);
-  cursor:grab;
-  touch-action:none;
-}
-
-.popup-player-header:active {
-  cursor:grabbing;
-}
-
-.popup-player-title-wrap {
-  min-width:0;
-  flex:1;
-}
-
-.popup-player-badge {
-  font-size:9px;
-  font-weight:700;
-  letter-spacing:.12em;
-  text-transform:uppercase;
-  color:var(--gold);
-}
-
-.popup-player-title {
-  font-size:12px;
-  font-weight:700;
-  color:var(--gold-light);
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-}
-
-.popup-player-controls {
-  display:flex;
-  align-items:center;
-  gap:5px;
-  flex-shrink:0;
-}
-
-.popup-player-btn {
-  width:28px;
-  height:28px;
-  border-radius:8px;
-  border:1px solid rgba(255,255,255,.16);
-  background:rgba(0,0,0,.35);
-  color:var(--white);
-  font-size:12px;
-  line-height:1;
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  cursor:pointer;
-  transition:border-color .18s,color .18s,background .18s;
-}
-
-.popup-player-btn:hover {
-  border-color:var(--gold);
-  color:var(--gold-light);
-  background:rgba(var(--accent-rgb),.25);
-}
-
-.floating-popup-shell .watch-frame-wrap {
-  width:100%;
-  flex:1;
-  min-height:0;
-}
-
-.floating-popup-shell[data-mode="popup"] .watch-frame-wrap {
-  aspect-ratio:16/9;
-  flex:none;
-}
-
 @media(max-width:680px) {
   .floating-mini-player {
     left:calc(12px + var(--sal));
     right:calc(12px + var(--sar));
     bottom:calc(76px + var(--sab));
     width:auto;
-  }
-  .floating-popup-shell[data-mode="popup"] {
-    width:min(88vw,290px);
-  }
-  .floating-popup-shell[data-mode="popup"].is-large {
-    width:calc(100vw - 24px - var(--sal) - var(--sar));
   }
 }
 
@@ -5086,343 +4923,105 @@ body.auth-locked {
     display: none !important;
   }
 }
-
-.gsi-material-button {
-  -moz-user-select: none;
-  -webkit-user-select: none;
-  -ms-user-select: none;
-  -webkit-appearance: none;
-  background-color: #FFFFFF;
-  background-image: none;
-  border: 1px solid #747775;
-  border-radius: 20px;
-  box-sizing: border-box;
-  color: #1f1f1f;
-  cursor: pointer;
-  font-family: "Roboto", arial, sans-serif;
-  font-size: 14px;
-  font-weight: 500;
-  height: 40px;
-  letter-spacing: 0.25px;
-  outline: none;
-  overflow: hidden;
-  padding: 0 16px 0 12px;
-  position: relative;
-  text-align: center;
-  transition: background-color .2s, border-color .2s, box-shadow .2s;
-  vertical-align: middle;
-  white-space: nowrap;
-  width: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.gsi-material-button:hover {
-  box-shadow: 0 1px 2px 0 rgba(60,64,67,.30), 0 1px 3px 1px rgba(60,64,67,.15);
-  background-color: #f8f9fa;
-}
-.gsi-material-button:disabled {
-  cursor: default;
-  opacity: .55;
-}
-.gsi-material-button-content-wrapper {
-  align-items: center;
-  display: flex;
-  flex-direction: row;
-  flex-wrap: nowrap;
-  height: 100%;
-  justify-content: center;
-  position: relative;
-  width: 100%;
-}
-.gsi-material-button-icon {
-  height: 20px;
-  margin-right: 10px;
-  min-width: 20px;
-  width: 20px;
-}
-.gsi-material-button-contents {
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.st-import-preview-wrap {
-  width: 100%;
-  overflow-x: auto;
-  margin: 12px 0;
-  border: 1px solid var(--border, rgba(255,255,255,.12));
-  border-radius: 10px;
-  background: var(--surface-alt, rgba(255,255,255,.03));
-}
-.st-import-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-  text-align: left;
-}
-.st-import-table th,
-.st-import-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border, rgba(255,255,255,.08));
-  vertical-align: top;
-}
-.st-import-table th {
-  color: var(--gold-light);
-  font-weight: 700;
-  white-space: nowrap;
-  background: rgba(255,255,255,.04);
-}
-.st-import-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin: 10px 0 4px;
-  font-size: 12.5px;
-}
-.st-gs-connected-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border, rgba(255,255,255,.12));
-  background: var(--surface-alt, rgba(255,255,255,.03));
-  margin-bottom: 12px;
-}
-/* Android APK Update Modal */
-.apk-update-progress-track {
-  width: 100%;
-  height: 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  overflow: hidden;
-  border: 1px solid var(--border);
-}
-.apk-update-progress-bar {
-  height: 100%;
-  background: linear-gradient(90deg, var(--gold, #d4a843), #f0cf7b);
-  transition: width 0.2s ease;
-}
-.apk-update-notes {
-  margin: 0;
-  padding: 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border);
-  font-size: 13.5px;
-  line-height: 1.55;
-  white-space: pre-line;
-  max-height: 180px;
-  overflow-y: auto;
-}
-.apk-update-meta-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border);
-  font-size: 12.5px;
-}
-.apk-update-meta-label {
-  color: var(--muted, #a7a9b4);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-body.apk-update-locked {
-  overflow: hidden;
-}
-body.apk-update-locked #apkUpdateModal {
-  z-index: 99999;
-}
 </style>
 </head>
 
 <body>
 
-<!-- UNIFIED PRIVATE CHURCH AUTHENTICATION GATE -->
+<!-- UNIVERSAL PASSWORD LOGIN GATE -->
 <div class="auth-gate" id="authGate" role="dialog" aria-modal="true" aria-label="Shalom Tabernacle Sign In">
   <div class="auth-gate-card">
     <div class="auth-brand">
       <img src="./logo.png" alt="Shalom Tabernacle Logo" width="44" height="44" onerror="this.style.display='none'">
       <div>
         <div class="auth-brand-title">SHALOM TABERNACLE</div>
-        <div class="auth-brand-sub">PRIVATE MEMBER ACCESS</div>
+        <div class="auth-brand-sub">VIDEO LIBRARY ACCESS</div>
       </div>
     </div>
 
     <!-- LOADING -->
     <div id="authScreenLoading">
-      <h2>Verifying Access...</h2>
+      <h2>Loading Library...</h2>
       <p class="auth-desc">Checking your Shalom Tabernacle session.</p>
     </div>
 
-    <!-- ONE-TIME SUPER ADMIN SETUP -->
-    <div id="authScreenSetup" hidden>
-      <h2>Initial Super Admin Setup</h2>
-      <p class="auth-desc">No Super Admin account exists yet. Create the primary Pastor / Super Admin account to lock and manage Shalom Tabernacle.</p>
-      <div class="admin-error-box" id="authSetupError" hidden></div>
-      <form id="authSetupForm">
-        <div class="admin-field">
-          <label for="authSetupName">Full Name *</label>
-          <input type="text" id="authSetupName" class="admin-input" required maxlength="120" placeholder="Pas. Joel. P">
-        </div>
-        <div class="admin-field">
-          <label for="authSetupMobile">Registered Mobile Number (optional)</label>
-          <input type="tel" id="authSetupMobile" class="admin-input" maxlength="20" placeholder="+91 98765 43210">
-        </div>
-        <div class="admin-field">
-          <label for="authSetupEmail">Email Address (optional)</label>
-          <input type="email" id="authSetupEmail" class="admin-input" maxlength="160" placeholder="pastor@example.org">
-        </div>
-        <div class="admin-field">
-          <label for="authSetupPassword">Password (minimum 8 characters) *</label>
-          <div class="admin-password-wrap">
-            <input type="password" id="authSetupPassword" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
-            <button type="button" class="admin-toggle-pw" data-pw-toggle="authSetupPassword">Show</button>
-          </div>
-        </div>
-        <div class="admin-field">
-          <label for="authSetupConfirm">Confirm Password *</label>
-          <div class="admin-password-wrap">
-            <input type="password" id="authSetupConfirm" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
-            <button type="button" class="admin-toggle-pw" data-pw-toggle="authSetupConfirm">Show</button>
-          </div>
-        </div>
-        <button type="submit" class="gold-button" id="authSetupSubmitBtn" style="width:100%;justify-content:center;">Create Super Admin Account</button>
-      </form>
+    <!-- BACKEND NOT CONFIGURED NOTICE -->
+    <div id="authScreenNotConfigured" hidden>
+      <h2>Backend Connection Required</h2>
+      <p class="auth-desc" id="authNotConfiguredMsg">Deploy server.js to a public HTTPS host and set window.SHALOM_API_BASE in app-config.js to connect this site to your backend.</p>
     </div>
 
-    <!-- UNIFIED LOGIN -->
+    <!-- UNIVERSAL PASSWORD VIEWER LOGIN -->
     <div id="authScreenLogin" hidden>
-      <h2>Sign In</h2>
-      <p class="auth-desc">Authorized church members and administrators only. Public registration is disabled.</p>
+      <h2>Welcome</h2>
+      <p class="auth-desc">Enter your name and the universal password to watch messages and services.</p>
       <div class="admin-error-box" id="authLoginError" hidden></div>
       <form id="authLoginForm">
         <div class="admin-field">
-          <label for="authLoginIdentifier">Family ID or Mobile Number</label>
-          <input type="text" id="authLoginIdentifier" class="admin-input" required maxlength="120" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="FAM-001, ST-2026-0001, or mobile number">
+          <label for="authLoginName">Your Name</label>
+          <input type="text" id="authLoginName" class="admin-input" required maxlength="60" autocomplete="name" placeholder="e.g., Abhishek">
         </div>
         <div class="admin-field">
-          <label for="authLoginPassword">Password</label>
+          <label for="authLoginPassword">Universal Password</label>
           <div class="admin-password-wrap">
-            <input type="password" id="authLoginPassword" class="admin-input" required maxlength="256" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <input type="password" id="authLoginPassword" class="admin-input" required maxlength="256" autocomplete="current-password" placeholder="Enter password">
             <button type="button" class="admin-toggle-pw" data-pw-toggle="authLoginPassword">Show</button>
           </div>
         </div>
         <div class="auth-check-row">
-          <label><input type="checkbox" id="authRememberMe"> Remember me on this device</label>
-          <button type="button" class="auth-link-btn" data-auth-nav="forgot">Forgot password?</button>
+          <label><input type="checkbox" id="authRememberMe"> Keep me signed in</label>
         </div>
-        <button type="submit" class="gold-button" id="authLoginSubmitBtn" style="width:100%;justify-content:center;">Sign In</button>
+        <button type="submit" class="gold-button" id="authLoginSubmitBtn" style="width:100%;justify-content:center;">Login</button>
       </form>
       <div class="auth-link-row">
-        <button type="button" class="auth-link-btn" data-auth-nav="firstSetup">First-time password setup</button>
-        <button type="button" class="auth-link-btn" data-auth-nav="reset">Have a reset code?</button>
+        <button type="button" class="auth-link-btn" data-auth-nav="adminLogin">Admin Login</button>
       </div>
     </div>
 
-    <!-- FIRST-TIME PASSWORD SETUP -->
-    <div id="authScreenFirstSetup" hidden>
-      <h2>First-Time Password Setup</h2>
-      <p class="auth-desc">Enter the Member ID and one-time setup code given to you by the Pastor or Church Admin.</p>
-      <div class="admin-error-box" id="authFirstSetupError" hidden></div>
-      <form id="authFirstSetupForm">
+    <!-- SEPARATE ADMIN LOGIN -->
+    <div id="authScreenAdminLogin" hidden>
+      <h2>Admin Sign In</h2>
+      <p class="auth-desc">Pastor / Admin access only. Enter the separate Admin password to manage videos, live services, and viewer access.</p>
+      <div class="admin-error-box" id="authAdminLoginError" hidden></div>
+      <form id="authAdminLoginForm">
         <div class="admin-field">
-          <label for="authFirstSetupMemberId">Member ID</label>
-          <input type="text" id="authFirstSetupMemberId" class="admin-input" required maxlength="60" placeholder="ST-2026-0002">
-        </div>
-        <div class="admin-field">
-          <label for="authFirstSetupCode">One-Time Setup Code</label>
-          <input type="text" id="authFirstSetupCode" class="admin-input" required maxlength="60" autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX">
-        </div>
-        <div class="admin-field">
-          <label for="authFirstSetupPassword">New Password (min 8 chars)</label>
+          <label for="authAdminLoginPassword">Admin Password</label>
           <div class="admin-password-wrap">
-            <input type="password" id="authFirstSetupPassword" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
-            <button type="button" class="admin-toggle-pw" data-pw-toggle="authFirstSetupPassword">Show</button>
+            <input type="password" id="authAdminLoginPassword" class="admin-input" required maxlength="256" autocomplete="current-password">
+            <button type="button" class="admin-toggle-pw" data-pw-toggle="authAdminLoginPassword">Show</button>
           </div>
         </div>
-        <div class="admin-field">
-          <label for="authFirstSetupConfirm">Confirm New Password</label>
-          <div class="admin-password-wrap">
-            <input type="password" id="authFirstSetupConfirm" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
-            <button type="button" class="admin-toggle-pw" data-pw-toggle="authFirstSetupConfirm">Show</button>
-          </div>
-        </div>
-        <button type="submit" class="gold-button" id="authFirstSetupSubmitBtn" style="width:100%;justify-content:center;">Save Password</button>
+        <button type="submit" class="gold-button" id="authAdminLoginSubmitBtn" style="width:100%;justify-content:center;">Sign In as Admin</button>
       </form>
       <div class="auth-link-row">
-        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Sign In</button>
+        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Viewer Login</button>
       </div>
     </div>
 
-    <!-- FORGOT PASSWORD (ADMIN-ASSISTED) -->
-    <div id="authScreenForgot" hidden>
-      <h2>Password Recovery</h2>
-      <p class="auth-desc">Request an admin-assisted password reset. SMS OTP is not yet configured; the Pastor or Church Admin will provide a single-use reset code privately.</p>
-      <div class="admin-error-box" id="authForgotMsg" hidden></div>
-      <form id="authForgotForm">
+    <!-- ONE-TIME ADMIN SETUP (ONLY WHEN ADMIN_PASSWORD IS NOT SET) -->
+    <div id="authScreenAdminSetup" hidden>
+      <h2>Initial Admin Setup</h2>
+      <p class="auth-desc">Create the protected Admin password (minimum 8 characters). This is separate from the viewer password and locks library management.</p>
+      <div class="admin-error-box" id="authAdminSetupError" hidden></div>
+      <form id="authAdminSetupForm">
         <div class="admin-field">
-          <label for="authForgotIdentifier">Member ID or Mobile Number</label>
-          <input type="text" id="authForgotIdentifier" class="admin-input" required maxlength="120" placeholder="ST-2026-0002 or mobile number">
-        </div>
-        <button type="submit" class="gold-button" id="authForgotSubmitBtn" style="width:100%;justify-content:center;">Request Reset Assistance</button>
-      </form>
-      <div class="auth-link-row">
-        <button type="button" class="auth-link-btn" data-auth-nav="reset">Enter reset code</button>
-        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Sign In</button>
-      </div>
-    </div>
-
-    <!-- COMPLETE RESET WITH CODE -->
-    <div id="authScreenReset" hidden>
-      <h2>Reset Password</h2>
-      <p class="auth-desc">Enter the single-use reset code issued by the Pastor or Church Admin to choose a new password.</p>
-      <div class="admin-error-box" id="authResetError" hidden></div>
-      <form id="authResetForm">
-        <div class="admin-field">
-          <label for="authResetMemberId">Member ID</label>
-          <input type="text" id="authResetMemberId" class="admin-input" required maxlength="60" placeholder="ST-2026-0002">
-        </div>
-        <div class="admin-field">
-          <label for="authResetCode">Reset Code</label>
-          <input type="text" id="authResetCode" class="admin-input" required maxlength="60" autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX">
-        </div>
-        <div class="admin-field">
-          <label for="authResetPassword">New Password (min 8 chars)</label>
+          <label for="authAdminSetupPassword">Admin Password (min 8 chars)</label>
           <div class="admin-password-wrap">
-            <input type="password" id="authResetPassword" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
-            <button type="button" class="admin-toggle-pw" data-pw-toggle="authResetPassword">Show</button>
+            <input type="password" id="authAdminSetupPassword" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
+            <button type="button" class="admin-toggle-pw" data-pw-toggle="authAdminSetupPassword">Show</button>
           </div>
         </div>
         <div class="admin-field">
-          <label for="authResetConfirm">Confirm New Password</label>
+          <label for="authAdminSetupConfirm">Confirm Admin Password</label>
           <div class="admin-password-wrap">
-            <input type="password" id="authResetConfirm" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
-            <button type="button" class="admin-toggle-pw" data-pw-toggle="authResetConfirm">Show</button>
+            <input type="password" id="authAdminSetupConfirm" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
+            <button type="button" class="admin-toggle-pw" data-pw-toggle="authAdminSetupConfirm">Show</button>
           </div>
         </div>
-        <button type="submit" class="gold-button" id="authResetSubmitBtn" style="width:100%;justify-content:center;">Update Password</button>
+        <button type="submit" class="gold-button" id="authAdminSetupSubmitBtn" style="width:100%;justify-content:center;">Save Admin Password</button>
       </form>
       <div class="auth-link-row">
-        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Sign In</button>
-      </div>
-    </div>
-
-    <!-- ACCESS DENIED / PENDING / SUSPENDED -->
-    <div id="authScreenDenied" hidden>
-      <div style="margin-bottom:10px;"><span class="st-badge st-badge-warn" id="authDeniedBadge">PENDING</span></div>
-      <h2 id="authDeniedTitle">Access Restricted</h2>
-      <p class="auth-desc" id="authDeniedDesc">Your account does not currently have active access. Please contact the Shalom Tabernacle Pastor or Church Admin.</p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button type="button" class="gold-button" data-auth-nav="login" style="flex:1;justify-content:center;">Back to Sign In</button>
+        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Viewer Login</button>
       </div>
     </div>
   </div>
@@ -5475,15 +5074,6 @@ body.apk-update-locked #apkUpdateModal {
         <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
       </svg>
       <span id="themeToggleLabel">Light Mode</span>
-    </button>
-
-    <button type="button" class="settings-header-btn" id="headerInstallBtn" hidden aria-label="Install App" title="Install App">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-        <polyline points="7 10 12 15 17 10"/>
-        <line x1="12" y1="15" x2="12" y2="3"/>
-      </svg>
-      <span data-i18n="installAppBtn">Install App</span>
     </button>
 
     <span class="header-member-chip" id="headerMemberChip" hidden></span>
@@ -5704,7 +5294,7 @@ body.apk-update-locked #apkUpdateModal {
     <div class="page-heading">
       <div class="eyebrow" data-i18n="favoritesEyebrow">SAVED MESSAGES &amp; PLAYLISTS</div>
       <h1 data-i18n-html="favoritesHeadingHtml">Your <span>Favorites.</span></h1>
-      <p data-i18n="favoritesSubtitle">Messages and playlists synced with your family account.</p>
+      <p data-i18n="favoritesSubtitle">Messages and playlists saved on this device.</p>
     </div>
 
     <div class="history-tools">
@@ -5738,7 +5328,7 @@ body.apk-update-locked #apkUpdateModal {
     <div class="page-heading">
       <div class="eyebrow" data-i18n="historyEyebrow">YOUR WATCHING ACTIVITY</div>
       <h1 data-i18n-html="historyHeadingHtml">Watch <span>Again.</span></h1>
-      <p data-i18n="historySubtitle">Find messages you opened recently across your devices.</p>
+      <p data-i18n="historySubtitle">Find videos you opened recently.</p>
     </div>
 
     <div class="history-tools">
@@ -5776,11 +5366,15 @@ body.apk-update-locked #apkUpdateModal {
     </button>
 
     <div class="watch-player-layout">
-      <div class="watch-frame-slot" id="watchFrameSlot">
-        <div class="watch-frame-slot-hint" id="watchFrameSlotHint" hidden>
-          <span>Playing in floating Pop-Up Player.</span>
-          <button type="button" class="outline-button" id="watchDockBackBtn">Dock Video Back Here</button>
-        </div>
+      <div class="watch-frame-wrap" id="watchFrameWrap">
+        <iframe
+          id="watchPageFrame"
+          title="Shalom Tabernacle Video Player"
+          src="about:blank"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerpolicy="strict-origin-when-cross-origin"
+          allowfullscreen
+        ></iframe>
       </div>
 
       <div class="watch-audio-panel" id="watchAudioPanel" hidden>
@@ -5802,12 +5396,6 @@ body.apk-update-locked #apkUpdateModal {
           <p class="watch-sub" id="watchPageSub" hidden></p>
         </div>
         <div class="watch-actions-bar">
-          <button type="button" class="outline-button" id="watchPopupPlayerBtn" title="Open in draggable Pop-Up Player">
-            ❐ Pop-Up Player
-          </button>
-          <button type="button" class="outline-button" id="watchBgPlayBtn" title="Continue playing in the background">
-            ♫ Background Play
-          </button>
           <button type="button" class="outline-button watch-audio-btn" id="watchAudioModeBtn" hidden data-i18n="watchAudioOnlyBtn">
             🎧 Audio Only (Screen-Off)
           </button>
@@ -6036,123 +5624,37 @@ body.apk-update-locked #apkUpdateModal {
           <button type="button" class="outline-button" id="settingsInstallBtn" hidden data-i18n="installAppBtn">Install App</button>
           <button type="button" class="outline-button" id="settingsIntroBtn" hidden data-i18n="introReplayBtn">Watch Intro</button>
         </div>
-        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-          <div>
-            <div style="font-size:13px;font-weight:600;">App Mode: <span id="settingsAppVersionValue">Web App (PWA)</span></div>
-            <div class="auth-muted" id="settingsAppUpdateStatus" style="margin-top:2px;">Updates arrive automatically whenever you open the Shalom Tabernacle Progressive Web App.</div>
-          </div>
-          <button type="button" class="outline-button" id="settingsCheckUpdateBtn" hidden>Check for Updates</button>
-        </div>
       </div>
 
-      <!-- MY ACCOUNT & SECURITY -->
+      <!-- CURRENT SESSION -->
       <div class="settings-card" id="settingsAccountCard">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-          <h2 class="settings-card-title" style="margin:0;">My Account &amp; Security</h2>
+          <h2 class="settings-card-title" style="margin:0;" id="myAccountWelcome">Welcome</h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="outline-button" id="myAccountOpenAdminBtn" data-view="admin" hidden>Admin Dashboard</button>
-            <button type="button" class="outline-button" id="myAccountSignOutAllBtn">Sign Out All Devices</button>
             <button type="button" class="outline-button" id="myAccountSignOutBtn">Sign Out</button>
           </div>
         </div>
-        <p class="settings-card-desc">View your church membership status, manage your profile, alerts, and active devices.</p>
+        <p class="settings-card-desc">You are signed in to Shalom Tabernacle Video Library.</p>
 
         <div class="auth-account-summary">
-          <div class="auth-account-stat">
-            <div class="auth-account-stat-label">Member ID</div>
-            <div class="auth-account-stat-value" id="myAccountMemberId">—</div>
-          </div>
           <div class="auth-account-stat">
             <div class="auth-account-stat-label">Name</div>
             <div class="auth-account-stat-value" id="myAccountName">—</div>
           </div>
           <div class="auth-account-stat">
-            <div class="auth-account-stat-label">Role</div>
+            <div class="auth-account-stat-label">Access</div>
             <div class="auth-account-stat-value" id="myAccountRole">—</div>
           </div>
           <div class="auth-account-stat">
-            <div class="auth-account-stat-label">Status</div>
-            <div class="auth-account-stat-value"><span class="st-badge st-badge-ok" id="myAccountStatus">APPROVED</span></div>
-          </div>
-          <div class="auth-account-stat">
-            <div class="auth-account-stat-label">Last Login</div>
+            <div class="auth-account-stat-label">Signed In</div>
             <div class="auth-account-stat-value" id="myAccountLastLogin">—</div>
           </div>
         </div>
-
-        <div class="auth-sub-section">
-          <h4>Profile Details</h4>
-          <div class="admin-error-box" id="myProfileMsg" hidden></div>
-          <form id="myProfileForm" class="admin-form-grid">
-            <div class="admin-field">
-              <label for="myProfileFullName">Full Name</label>
-              <input type="text" id="myProfileFullName" class="admin-input" maxlength="120" required>
-            </div>
-            <div class="admin-field">
-              <label for="myProfileEmail">Email (optional)</label>
-              <input type="email" id="myProfileEmail" class="admin-input" maxlength="160">
-            </div>
-            <div class="admin-field">
-              <label for="myProfileFamily">Family Info (optional)</label>
-              <input type="text" id="myProfileFamily" class="admin-input" maxlength="300">
-            </div>
-            <div class="admin-field">
-              <label for="myProfilePhoto">Profile Photo URL (https://, optional)</label>
-              <input type="url" id="myProfilePhoto" class="admin-input" maxlength="500" placeholder="https://...">
-            </div>
-            <div class="admin-form-full">
-              <button type="submit" class="gold-button">Save Profile</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="auth-sub-section" id="myAccountChangePwWrap">
-          <h4>Change Password</h4>
-          <div class="admin-error-box" id="myChangePwMsg" hidden></div>
-          <form id="myChangePasswordForm" class="admin-form-grid">
-            <div class="admin-field admin-form-full">
-              <label for="myCurrentPassword">Current Password</label>
-              <div class="admin-password-wrap">
-                <input type="password" id="myCurrentPassword" class="admin-input" required autocomplete="current-password">
-                <button type="button" class="admin-toggle-pw" data-pw-toggle="myCurrentPassword">Show</button>
-              </div>
-            </div>
-            <div class="admin-field">
-              <label for="myNewPassword">New Password (min 8 chars, letter + number or symbol)</label>
-              <div class="admin-password-wrap">
-                <input type="password" id="myNewPassword" class="admin-input" minlength="8" required autocomplete="new-password">
-                <button type="button" class="admin-toggle-pw" data-pw-toggle="myNewPassword">Show</button>
-              </div>
-            </div>
-            <div class="admin-field">
-              <label for="myConfirmNewPassword">Confirm New Password</label>
-              <div class="admin-password-wrap">
-                <input type="password" id="myConfirmNewPassword" class="admin-input" minlength="8" required autocomplete="new-password">
-                <button type="button" class="admin-toggle-pw" data-pw-toggle="myConfirmNewPassword">Show</button>
-              </div>
-            </div>
-            <div class="admin-form-full">
-              <button type="submit" class="outline-button">Update Password</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="auth-sub-section">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-            <h4 style="margin:0;">Account Alerts <span class="st-badge st-badge-warn" id="myAccountUnreadBadge" hidden>0</span></h4>
-            <button type="button" class="admin-btn-sm" id="myAccountMarkReadBtn">Mark All Read</button>
-          </div>
-          <div class="auth-stack" id="myAccountNotificationsList"></div>
-        </div>
-
-        <div class="auth-sub-section">
-          <h4>My Active Devices</h4>
-          <div class="auth-stack" id="myAccountSessionsList"></div>
-        </div>
       </div>
 
-      <!-- APP UPDATES (DEACTIVATED IN PWA MODE) -->
-      <div class="settings-card" id="settingsUpdatesCard" hidden>
+      <!-- APP UPDATES -->
+      <div class="settings-card" id="settingsUpdatesCard">
         <h2 class="settings-card-title">App Updates</h2>
         <p class="settings-card-desc">Web updates install silently in the background for the next app launch. Native APK updates are checked from GitHub Releases.</p>
 
@@ -6256,9 +5758,10 @@ body.apk-update-locked #apkUpdateModal {
         <div class="admin-topbar-actions">
           <button type="button" class="gold-button" id="adminNewItemBtn">+ Add New Video</button>
           <button type="button" class="outline-button" id="adminRefreshBtn">↻ Sync Library</button>
-          <button type="button" class="outline-button" id="adminLiveToggleBtn">🔴 Live &amp; Services</button>
+          <button type="button" class="outline-button" id="adminLiveToggleBtn">🔴 Live Stream Setup</button>
           <button type="button" class="outline-button" id="adminSheetSyncToggleBtn" data-i18n="sheetSyncToggleBtn">⇄ Sheet Sync</button>
-          <button type="button" class="outline-button" id="adminChangePwToggleBtn" hidden>🔑 Change Password</button>
+          <button type="button" class="outline-button" id="adminViewerPwToggleBtn">🔐 Viewer Password</button>
+          <button type="button" class="outline-button" id="adminChangePwToggleBtn" hidden>🔑 Admin Password</button>
         </div>
         <div class="admin-topbar-actions">
           <button type="button" class="outline-button" data-view="home">← View Library</button>
@@ -6266,413 +5769,12 @@ body.apk-update-locked #apkUpdateModal {
         </div>
       </div>
 
-      <div class="auth-admin-nav" role="tablist" aria-label="Admin sections">
-        <button type="button" class="outline-button active" id="adminNavLibraryBtn">Videos &amp; Sermons</button>
-        <button type="button" class="outline-button" id="adminNavServicesBtn">Services &amp; Live</button>
-        <button type="button" class="outline-button" id="adminNavMembersBtn">Families &amp; Google Sheets</button>
-        <button type="button" class="outline-button" id="adminNavMonitoringBtn">Login &amp; Security</button>
-        <button type="button" class="outline-button" id="adminNavSessionsBtn">Active Sessions</button>
-        <button type="button" class="outline-button" id="adminNavUpdatesBtn" hidden>APK Updates</button>
-        <button type="button" class="outline-button" id="adminNavAuditBtn" hidden>Audit Logs</button>
-      </div>
-
-      <!-- ADDITIVE: MEMBERS & VERIFICATION SECTION -->
-      <div id="adminMembersSection" hidden>
-        <div class="admin-editor-panel" id="adminCreateMemberWrap">
-          <div class="admin-editor-header">
-            <h3>+ Create Member Account</h3>
-          </div>
-          <div class="admin-error-box" id="adminCreateMemberMsg" hidden></div>
-          <form id="adminCreateMemberForm" class="admin-form-grid">
-            <div class="admin-field">
-              <label for="adminNewMemberName">Full Name *</label>
-              <input type="text" id="adminNewMemberName" class="admin-input" required maxlength="120" placeholder="Member full name">
-            </div>
-            <div class="admin-field">
-              <label for="adminNewMemberMobile">Registered Mobile Number *</label>
-              <input type="tel" id="adminNewMemberMobile" class="admin-input" required maxlength="20" placeholder="+91 98765 43210">
-            </div>
-            <div class="admin-field">
-              <label for="adminNewMemberId">Member ID (optional — auto if blank)</label>
-              <input type="text" id="adminNewMemberId" class="admin-input" maxlength="32" placeholder="e.g. ST-2026-0005">
-            </div>
-            <div class="admin-field">
-              <label for="adminNewMemberPassword">Assign Password (optional — skip setup code)</label>
-              <div class="admin-password-wrap">
-                <input type="password" id="adminNewMemberPassword" class="admin-input" minlength="8" autocomplete="new-password" placeholder="Min 8 chars (letter + number or symbol)">
-                <button type="button" class="admin-toggle-pw" data-pw-toggle="adminNewMemberPassword">Show</button>
-              </div>
-            </div>
-            <div class="admin-field">
-              <label for="adminNewMemberEmail">Email (optional)</label>
-              <input type="email" id="adminNewMemberEmail" class="admin-input" maxlength="160">
-            </div>
-            <div class="admin-field">
-              <label for="adminNewMemberFamily">Family Info (optional)</label>
-              <input type="text" id="adminNewMemberFamily" class="admin-input" maxlength="300">
-            </div>
-            <div class="admin-field" id="adminNewMemberRoleWrap" hidden>
-              <label for="adminNewMemberRole">Role (Super Admin Only)</label>
-              <select id="adminNewMemberRole" class="admin-select">
-                <option value="member">Member</option>
-                <option value="church_admin">Church Admin</option>
-              </select>
-            </div>
-            <div class="admin-field">
-              <label for="adminNewMemberStatus">Initial Status</label>
-              <select id="adminNewMemberStatus" class="admin-select">
-                <option value="APPROVED">Approved Immediately</option>
-                <option value="PENDING">Pending Verification</option>
-                <option value="INACTIVE">Inactive</option>
-              </select>
-            </div>
-            <div class="admin-field admin-form-full">
-              <label for="adminNewMemberNotes">Internal Admin Note (optional, hidden from member)</label>
-              <input type="text" id="adminNewMemberNotes" class="admin-input" maxlength="500">
-            </div>
-            <div class="admin-form-full">
-              <button type="submit" class="gold-button">Create Member Account</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="admin-editor-panel" id="adminExcelImportWrap" hidden>
-          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
-            <h3>Excel Family Import (.xlsx / .xls)</h3>
-            <span class="auth-muted">Columns: Family Name, Family Member ID, Password, Mobile (optional), Family Details (optional)</span>
-          </div>
-          <div class="admin-error-box" id="adminImportMsg" hidden></div>
-          <div class="admin-form-grid" style="align-items:end;">
-            <div class="admin-field">
-              <label for="adminImportFileInput">Select Excel Workbook (.xlsx or .xls)</label>
-              <input type="file" id="adminImportFileInput" class="admin-input" accept=".xlsx,.xls">
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="gold-button" id="adminImportPreviewBtn">Preview Import</button>
-              <button type="button" class="outline-button" id="adminImportClearBtn" hidden>Clear Preview</button>
-            </div>
-          </div>
-          <div class="st-import-summary" id="adminImportSummary" hidden></div>
-          <div class="st-import-preview-wrap" id="adminImportPreviewTableWrap" hidden></div>
-          <div id="adminImportCommitBar" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:10px;" hidden>
-            <label class="admin-check-label">
-              <input type="checkbox" id="adminImportOverwriteChk">
-              <span>Overwrite existing Member IDs (never overwrites Super Admin)</span>
-            </label>
-            <button type="button" class="gold-button" id="adminImportCommitBtn" disabled>Confirm Import</button>
-          </div>
-        </div>
-
-        <div class="admin-editor-panel" id="adminFamilyMobilesCard" hidden>
-          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
-            <div>
-              <h3>13-Family Indian Mobile Registration (FAM-001 to FAM-013)</h3>
-              <div class="auth-muted" id="adminFamilyMobilesSummary" style="margin-top:4px;">
-                Checking mobile number readiness...
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span class="st-badge st-badge-muted" id="adminFamilyMobilesBadge">CHECKING</span>
-              <button type="button" class="outline-button" id="adminFamilyMobilesRefreshBtn">↻ Refresh</button>
-              <button type="button" class="gold-button" id="adminFamilyMobilesSaveAllBtn">Save Entered Mobiles</button>
-            </div>
-          </div>
-          <div class="admin-error-box" id="adminFamilyMobilesMsg" hidden></div>
-          <div class="auth-muted" id="adminFamilyMobilesSuperAdminNote" style="margin-bottom:10px;"></div>
-          <div class="auth-stack" id="adminFamilyMobilesList"></div>
-        </div>
-
-        <div class="admin-editor-panel" id="adminFirestoreReadinessCard" hidden>
-          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
-            <h3>Cloud Firestore Readiness (Cloud Run ADC · Standby)</h3>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span class="st-badge st-badge-warn" id="adminFirestoreBadge">STANDBY</span>
-              <button type="button" class="outline-button" id="adminFirestoreRefreshBtn">↻ Probe Firestore</button>
-            </div>
-          </div>
-          <div class="st-gs-connected-bar">
-            <div>
-              <strong style="color:var(--gold-light);" id="adminFirestoreTitle">Checking Cloud Firestore ADC connectivity...</strong>
-              <div class="auth-muted" id="adminFirestoreMeta" style="margin-top:4px;">
-                Production authentication stays on Local JSON (Member ID + Password) until Firestore ADC permissions and all 13 unique family mobile numbers are verified.
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="admin-editor-panel" id="adminGoogleSheetsWrap" hidden>
-          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
-            <h3>Google Sheets Authentication Store (Backend Service Account)</h3>
-            <span class="st-badge st-badge-muted" id="adminGoogleSheetsBadge">CHECKING</span>
-          </div>
-          <div class="admin-error-box" id="adminGoogleSheetsMsg" hidden></div>
-
-          <div class="st-gs-connected-bar">
-            <div>
-              <strong style="color:var(--gold-light);" id="adminGoogleSheetsTitle">Checking backend Google Sheets connection...</strong>
-              <div class="auth-muted" id="adminGoogleSheetsMeta" style="margin-top:4px;">
-                Credentials stay strictly on the Express backend via Service Account. Passwords remain scrypt-hashed and are never exposed to browsers.
-              </div>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="outline-button" id="adminGoogleSheetsRefreshStatusBtn">↻ Refresh Status</button>
-              <button type="button" class="gold-button" id="adminGoogleSheetsInitBtn" hidden>Initialize Sheet Tabs</button>
-              <button type="button" class="gold-button" id="adminGoogleSheetsSyncLocalBtn" hidden>Sync Local Accounts → Sheets</button>
-              <button type="button" class="outline-button" id="adminGoogleSheetsSyncCacheBtn" hidden>↻ Sync Live Cache</button>
-              <button type="button" class="outline-button" id="adminGoogleSheetsExportAuditBtn" hidden>Stamp Roster Sync</button>
-              <button type="button" class="outline-button" id="adminGoogleSheetsLoadAuditBtn" hidden>View Sheet Audit</button>
-            </div>
-          </div>
-
-          <div class="auth-sub-section" style="margin-top:12px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
-              <div>
-                <h4 style="margin:0;">13 Family Accounts Restoration Status (FAM-001 to FAM-013)</h4>
-                <div class="auth-muted" id="adminMigration13Summary">Checking intended 13 family accounts...</div>
-              </div>
-              <button type="button" class="outline-button" id="adminMigration13RefreshBtn">↻ Check 13 Families</button>
-            </div>
-            <div class="auth-stack" id="adminMigration13List"></div>
-          </div>
-
-          <div class="auth-sub-section" id="adminGoogleSheetsAuditWrap" hidden style="margin-top:12px;">
-            <h4 style="margin:0 0 8px;">Recent Google Sheets Login_Audit Entries</h4>
-            <div class="auth-stack" id="adminGoogleSheetsAuditList"></div>
-          </div>
-        </div>
-
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
-            <h3>Member Directory &amp; Verification</h3>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span class="auth-muted" id="adminMembersSummary"></span>
-              <button type="button" class="outline-button" id="adminExportMembersXlsxBtn" hidden>Export Roster (.xlsx)</button>
-              <button type="button" class="outline-button" id="adminDownloadCredsXlsxBtn" hidden>Download Credentials (.xlsx)</button>
-              <button type="button" class="gold-button" id="adminGenerateCredsXlsxBtn" hidden>Generate New Passwords (.xlsx)</button>
-            </div>
-          </div>
-          <div class="auth-filter-grid">
-            <input type="search" id="adminMemberSearch" class="admin-input" placeholder="Search ID, name, mobile, email...">
-            <select id="adminMemberStatusFilter" class="admin-select">
-              <option value="">All Statuses</option>
-              <option value="PENDING">Pending</option>
-              <option value="APPROVED">Approved</option>
-              <option value="REJECTED">Rejected</option>
-              <option value="SUSPENDED">Suspended</option>
-              <option value="REVOKED">Revoked</option>
-              <option value="INACTIVE">Inactive</option>
-            </select>
-            <select id="adminMemberRoleFilter" class="admin-select">
-              <option value="">All Roles</option>
-              <option value="member">Members</option>
-              <option value="church_admin">Church Admins</option>
-              <option value="super_admin">Super Admin</option>
-            </select>
-            <button type="button" class="outline-button" id="adminMemberFilterBtn">Apply Filters</button>
-          </div>
-          <div class="auth-stack" id="adminMembersList"></div>
-          <div class="auth-pagination">
-            <button type="button" class="outline-button" id="adminMembersPrevBtn">← Previous</button>
-            <button type="button" class="outline-button" id="adminMembersNextBtn">Next →</button>
-          </div>
-        </div>
-
-        <div class="admin-editor-panel" id="adminBackupsCard" hidden>
-          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
-            <h3>JSON Storage Backups &amp; Restore</h3>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="outline-button" id="adminRefreshBackupsBtn">↻ Refresh</button>
-              <button type="button" class="gold-button" id="adminCreateBackupBtn">Create Backup Now</button>
-            </div>
-          </div>
-          <div class="admin-error-box" id="adminBackupsMsg" hidden></div>
-          <p class="auth-muted" style="margin:0 0 12px;">
-            Automatic snapshots run before Excel imports and periodically during changes. Restoring always takes a safety backup first.
-          </p>
-          <div class="auth-stack" id="adminBackupsList"></div>
-        </div>
-      </div>
-
-      <!-- ADDITIVE: LOGIN & SECURITY MONITORING SECTION -->
-      <div id="adminMonitoringSection" hidden>
-        <div class="admin-stats" id="adminOverviewGrid" style="margin-bottom:16px;"></div>
-
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header">
-            <h3>Admin Notifications</h3>
-            <button type="button" class="admin-btn-sm" id="adminMarkNotifReadBtn">Mark All Read</button>
-          </div>
-          <div class="auth-stack" id="adminNotificationsList"></div>
-        </div>
-
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header">
-            <h3>Security Events &amp; Alerts</h3>
-          </div>
-          <div class="auth-stack" id="adminSecurityEventsList"></div>
-        </div>
-
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header">
-            <h3>Login Activity History</h3>
-            <span class="auth-muted" id="adminLoginsSummary"></span>
-          </div>
-          <div class="auth-filter-grid">
-            <input type="search" id="adminLoginSearch" class="admin-input" placeholder="Search ID, name, mobile, reason...">
-            <select id="adminLoginOutcomeFilter" class="admin-select">
-              <option value="">All Outcomes</option>
-              <option value="success">Success</option>
-              <option value="failed">Failed</option>
-            </select>
-            <select id="adminLoginRoleFilter" class="admin-select">
-              <option value="">All Roles</option>
-              <option value="member">Member</option>
-              <option value="church_admin">Church Admin</option>
-              <option value="super_admin">Super Admin</option>
-            </select>
-            <select id="adminLoginDeviceFilter" class="admin-select">
-              <option value="">All Devices</option>
-              <option value="mobile">Mobile</option>
-              <option value="tablet">Tablet</option>
-              <option value="desktop">Desktop</option>
-            </select>
-            <input type="date" id="adminLoginDateFrom" class="admin-input" aria-label="From date">
-            <input type="date" id="adminLoginDateTo" class="admin-input" aria-label="To date">
-            <button type="button" class="outline-button" id="adminLoginFilterBtn">Apply Filters</button>
-          </div>
-          <div class="auth-stack" id="adminLoginsList"></div>
-          <div class="auth-pagination">
-            <button type="button" class="outline-button" id="adminLoginsPrevBtn">← Previous</button>
-            <button type="button" class="outline-button" id="adminLoginsNextBtn">Next →</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- ADDITIVE: ACTIVE SESSIONS SECTION -->
-      <div id="adminSessionsSection" hidden>
-        <div class="admin-editor-panel" id="adminDevicesPanel">
-          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
-            <h3>Registered Family Devices</h3>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-              <div id="adminDeviceLimitWrap" hidden style="display:flex;gap:6px;align-items:center;">
-                <label for="adminDeviceLimitInput" class="auth-muted" style="white-space:nowrap;">Max / Family:</label>
-                <input type="number" id="adminDeviceLimitInput" class="admin-input" min="1" max="20" value="3" style="width:72px;padding:6px 8px;">
-                <button type="button" class="outline-button" id="adminSaveDeviceLimitBtn">Save</button>
-              </div>
-              <button type="button" class="outline-button" id="adminRefreshDevicesBtn">↻ Refresh</button>
-            </div>
-          </div>
-          <div class="admin-error-box" id="adminDevicesMsg" hidden></div>
-          <p class="auth-muted" style="margin:0 0 12px;">
-            Revoking a device immediately terminates all active sessions on that phone. The family must authenticate again on an authorized device.
-          </p>
-          <div class="auth-stack" id="adminDevicesList"></div>
-        </div>
-
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header">
-            <h3>Active Sessions</h3>
-            <button type="button" class="outline-button" id="adminRefreshSessionsBtn">↻ Refresh</button>
-          </div>
-          <div class="auth-stack" id="adminSessionsList"></div>
-        </div>
-      </div>
-
-      <!-- ADDITIVE: ANDROID APK UPDATE MANAGEMENT (SUPER ADMIN ONLY) -->
-      <div id="adminUpdatesSection" hidden>
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
-            <h3>Current Published Android Release</h3>
-            <button type="button" class="outline-button" id="adminRefreshApkBtn">↻ Refresh</button>
-          </div>
-          <div class="admin-error-box" id="adminApkMsg" hidden></div>
-          <p class="auth-muted" style="margin:0 0 12px;">
-            Package: <strong>org.shalomtabernacle.app</strong>. Sermons, family accounts, blocking, and security policies update directly from the backend and do <strong>not</strong> require a new APK. Upload a new signed APK only when Android code or bundled assets change.
-          </p>
-          <div id="adminActiveApkCard" style="margin-bottom:14px;"></div>
-
-          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;padding-top:12px;border-top:1px solid var(--border);">
-            <div class="admin-field" style="flex:0 0 220px;margin:0;">
-              <label for="adminApkMinSupportedInput">Minimum Supported Build Code</label>
-              <input type="number" id="adminApkMinSupportedInput" class="admin-input" min="1" value="1">
-            </div>
-            <button type="button" class="outline-button" id="adminApkSavePolicyBtn">Save Policy</button>
-          </div>
-          <div class="auth-muted" style="margin-top:10px;word-break:break-all;">
-            Pinned Signing Cert SHA-256: <span id="adminApkPinnedCertValue">—</span>
-          </div>
-        </div>
-
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header">
-            <h3>+ Upload New Signed APK</h3>
-          </div>
-          <div class="admin-error-box" id="adminApkUploadMsg" hidden></div>
-          <form id="adminApkUploadForm" class="admin-form-grid">
-            <div class="admin-field" style="grid-column:1 / -1;">
-              <label for="adminApkFileInput">Signed Release APK (.apk, max 150 MB) *</label>
-              <input type="file" id="adminApkFileInput" class="admin-input" accept=".apk,application/vnd.android.package-archive" required>
-            </div>
-            <div class="admin-field">
-              <label for="adminApkVersionName">Version Name (optional, verified against APK)</label>
-              <input type="text" id="adminApkVersionName" class="admin-input" maxlength="40" placeholder="e.g. 1.1.0">
-            </div>
-            <div class="admin-field">
-              <label for="adminApkVersionCode">Version Code (optional, verified against APK)</label>
-              <input type="number" id="adminApkVersionCode" class="admin-input" min="1" placeholder="e.g. 2">
-            </div>
-            <div class="admin-field">
-              <label for="adminApkMinVersionCode">Min Supported Build Code</label>
-              <input type="number" id="adminApkMinVersionCode" class="admin-input" min="1" placeholder="Leave blank to keep current">
-            </div>
-            <div class="admin-field" style="grid-column:1 / -1;">
-              <label for="adminApkReleaseNotes">Release Notes</label>
-              <textarea id="adminApkReleaseNotes" class="admin-input" rows="3" maxlength="4000" placeholder="What changed in this update..."></textarea>
-            </div>
-            <div class="admin-field" style="grid-column:1 / -1;display:flex;gap:18px;flex-wrap:wrap;align-items:center;">
-              <label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin:0;">
-                <input type="checkbox" id="adminApkMandatoryChk">
-                <span>Mark as Mandatory Update (blocks older Android builds)</span>
-              </label>
-              <label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin:0;">
-                <input type="checkbox" id="adminApkPublishNowChk" checked>
-                <span>Publish immediately after verification</span>
-              </label>
-            </div>
-            <div style="grid-column:1 / -1;display:flex;gap:10px;flex-wrap:wrap;">
-              <button type="submit" class="gold-button" id="adminApkUploadBtn">Upload &amp; Verify Signed APK</button>
-            </div>
-          </form>
-          <p class="auth-muted" style="margin:10px 0 0;">
-            Every uploaded APK is checked for package name (<code>org.shalomtabernacle.app</code>), signature integrity, and matching signing certificate before it can be stored or published.
-          </p>
-        </div>
-
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header">
-            <h3>Release History &amp; Rollback</h3>
-          </div>
-          <div class="auth-stack" id="adminApkReleasesList"></div>
-        </div>
-      </div>
-
-      <!-- ADDITIVE: AUDIT LOGS SECTION (SUPER ADMIN ONLY) -->
-      <div id="adminAuditSection" hidden>
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header">
-            <h3>Administrative Audit Log</h3>
-            <button type="button" class="outline-button" id="adminRefreshAuditBtn">↻ Refresh</button>
-          </div>
-          <div class="auth-stack" id="adminAuditLogsList"></div>
-        </div>
-      </div>
-
-      <!-- UNIFIED SERVICES & LIVE BROADCAST SECTION -->
-      <div id="adminServicesSection" hidden>
+      <div id="adminLibrarySection">
       <!-- LIVE STREAM BROADCAST SETUP PANEL -->
-      <div class="admin-editor-panel" id="adminLivePanel">
+      <div class="admin-editor-panel" id="adminLivePanel" hidden>
         <div class="admin-editor-header">
           <h3>🔴 Live Stream &amp; Broadcast Settings</h3>
+          <button type="button" class="admin-btn-sm" id="adminCloseLivePanelBtn">Close</button>
         </div>
         <div class="admin-info-box" id="adminLiveStatusBox">
           Manage the "Live Now" pulsing banner and upcoming service countdown.
@@ -6817,9 +5919,6 @@ body.apk-update-locked #apkUpdateModal {
           <div class="admin-services-list" id="adminServicesList"></div>
         </div>
       </div>
-      </div>
-
-      <div id="adminLibrarySection">
 
       <!-- GOOGLE SHEET TWO-WAY SYNC PANEL -->
       <div class="admin-editor-panel" id="adminSheetSyncPanel" hidden>
@@ -6942,10 +6041,41 @@ function doPost(e) {
         </div>
       </div>
 
+      <!-- UNIVERSAL VIEWER PASSWORD PANEL -->
+      <div class="admin-editor-panel" id="adminViewerPwPanel" hidden>
+        <div class="admin-editor-header">
+          <h3>Universal Viewer Password</h3>
+          <button type="button" class="admin-btn-sm" id="adminCloseViewerPwPanelBtn">Close</button>
+        </div>
+        <div class="admin-info-box" id="adminViewerPwStatus">
+          Manage the shared password viewers enter with their name to watch the library.
+        </div>
+        <div class="admin-error-box" id="adminViewerPwMsg" hidden></div>
+        <form id="adminViewerPwForm" class="admin-form-grid">
+          <div class="admin-field">
+            <label for="adminViewerPwInput">New Universal Password (min 6 chars)</label>
+            <input type="password" id="adminViewerPwInput" class="admin-input" minlength="6" maxlength="256" required autocomplete="new-password">
+          </div>
+          <div class="admin-field">
+            <label for="adminViewerPwConfirm">Confirm Universal Password</label>
+            <input type="password" id="adminViewerPwConfirm" class="admin-input" minlength="6" maxlength="256" required autocomplete="new-password">
+          </div>
+          <div class="admin-field admin-form-full">
+            <label class="admin-check-label">
+              <input type="checkbox" id="adminViewerPwLogoutAll" checked>
+              Sign out currently active viewers when password changes
+            </label>
+          </div>
+          <div class="admin-form-full" style="display:flex;gap:10px;">
+            <button type="submit" class="gold-button" id="adminViewerPwSaveBtn">Save Viewer Password</button>
+          </div>
+        </form>
+      </div>
+
       <!-- CHANGE PASSWORD PANEL -->
       <div class="admin-editor-panel" id="adminChangePwPanel" hidden>
         <div class="admin-editor-header">
-          <h3>Change Pastor Password</h3>
+          <h3>Change Admin Password</h3>
           <button type="button" class="admin-btn-sm" id="adminClosePwPanelBtn">Close</button>
         </div>
         <div class="admin-error-box" id="adminChangePwError" hidden></div>
@@ -6959,7 +6089,7 @@ function doPost(e) {
             <input type="password" id="adminNewPwInput" class="admin-input" minlength="8" required autocomplete="new-password">
           </div>
           <div class="admin-form-full" style="display:flex;gap:10px;">
-            <button type="submit" class="gold-button">Update Password</button>
+            <button type="submit" class="gold-button">Update Admin Password</button>
           </div>
         </form>
       </div>
@@ -7065,48 +6195,76 @@ function doPost(e) {
         </form>
       </div>
 
-      </div>
-
-      <!-- PROTECTED SERMON VIDEO UPLOADS -->
-      <div class="admin-editor-panel" id="adminSermonUploadCard" hidden>
-        <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
-          <h3>Protected Sermon Uploads</h3>
-          <button type="button" class="outline-button" id="adminRefreshSermonsBtn">↻ Refresh</button>
+      <!-- ADD / EDIT PLAYLIST FORM -->
+      <div class="admin-editor-panel" id="adminPlaylistEditorPanel" hidden>
+        <div class="admin-editor-header">
+          <h3 id="adminPlaylistFormTitle">Add New Playlist</h3>
+          <button type="button" class="admin-btn-sm" id="adminCancelPlaylistBtn">Cancel</button>
         </div>
-        <div class="admin-error-box" id="adminSermonUploadMsg" hidden></div>
-        <p class="auth-muted" style="margin:0 0 12px;">
-          Uploaded video/audio files are stored outside public web folders and streamed only to active, non-blocked family accounts.
-        </p>
-        <form id="adminSermonUploadForm" class="admin-form-grid" style="margin-bottom:16px;">
-          <div class="admin-field">
-            <label for="adminSermonTitle">Sermon Title *</label>
-            <input type="text" id="adminSermonTitle" class="admin-input" maxlength="200" required placeholder="e.g., Sunday Morning Message">
-          </div>
-          <div class="admin-field">
-            <label for="adminSermonCategory">Category</label>
-            <input type="text" id="adminSermonCategory" class="admin-input" maxlength="80" placeholder="General" value="General">
-          </div>
-          <div class="admin-field">
-            <label for="adminSermonPreacher">Preacher / Speaker</label>
-            <input type="text" id="adminSermonPreacher" class="admin-input" maxlength="120" placeholder="Pas. Joel. P">
-          </div>
-          <div class="admin-field">
-            <label for="adminSermonFileInput">Video or Audio File * (max 250 MB)</label>
-            <input type="file" id="adminSermonFileInput" class="admin-input" accept="video/*,audio/*" required>
-          </div>
+        <div class="admin-error-box" id="adminPlaylistFormError" hidden></div>
+        <form id="adminPlaylistForm" class="admin-form-grid">
+          <input type="hidden" id="adminPlaylistEditId" value="">
+
           <div class="admin-field admin-form-full">
-            <label for="adminSermonDesc">Description (optional)</label>
-            <textarea id="adminSermonDesc" class="admin-textarea" rows="2" maxlength="2000" placeholder="Short summary of this sermon..."></textarea>
+            <label for="adminPlaylistTitle">Playlist / Series Title *</label>
+            <input type="text" id="adminPlaylistTitle" class="admin-input" maxlength="200" required placeholder="e.g., Seven Church Ages Series">
           </div>
-          <div class="admin-form-full" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
+
+          <div class="admin-field admin-form-full">
+            <label for="adminPlaylistUrl">YouTube Playlist URL *</label>
+            <input type="url" id="adminPlaylistUrl" class="admin-input" required placeholder="https://www.youtube.com/playlist?list=...">
+          </div>
+
+          <div class="admin-field">
+            <label for="adminPlaylistCategory">Category</label>
+            <input type="text" id="adminPlaylistCategory" class="admin-input" list="adminCategorySuggestions" maxlength="80" placeholder="Series">
+          </div>
+
+          <div class="admin-field">
+            <label for="adminPlaylistPreacher">Preacher / Speaker</label>
+            <input type="text" id="adminPlaylistPreacher" class="admin-input" maxlength="100" placeholder="Pas. Joel. P">
+          </div>
+
+          <div class="admin-field">
+            <label for="adminPlaylistDate">Date (optional)</label>
+            <input type="date" id="adminPlaylistDate" class="admin-input">
+          </div>
+
+          <div class="admin-field">
+            <label for="adminPlaylistFirstVideo">Sample Video URL or ID (for thumbnail)</label>
+            <input type="text" id="adminPlaylistFirstVideo" class="admin-input" maxlength="300" placeholder="https://youtu.be/... or 11-char ID">
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label for="adminPlaylistThumb">Custom Thumbnail URL (optional, https://)</label>
+            <input type="url" id="adminPlaylistThumb" class="admin-input" maxlength="500" placeholder="https://...">
+            <div class="admin-thumb-preview" id="adminPlaylistPreview" hidden>
+              <img id="adminPlaylistPreviewImg" src="./logo.png" alt="Playlist thumbnail preview">
+              <span id="adminPlaylistPreviewText">Playlist thumbnail preview</span>
+            </div>
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label for="adminPlaylistDescription">Description (optional)</label>
+            <textarea id="adminPlaylistDescription" class="admin-textarea" maxlength="2000" placeholder="Describe this teaching or worship series..."></textarea>
+          </div>
+
+          <div class="admin-form-full admin-checks-row">
             <label class="admin-check-label">
-              <input type="checkbox" id="adminSermonPublishedChk" checked>
-              <span>Publish immediately to approved families</span>
+              <input type="checkbox" id="adminPlaylistVisible" checked>
+              <span>Visible to Church Members</span>
             </label>
-            <button type="submit" class="gold-button" id="adminSermonUploadBtn">Upload Protected Sermon</button>
+            <label class="admin-check-label">
+              <input type="checkbox" id="adminPlaylistFeatured">
+              <span>Featured Playlist</span>
+            </label>
+          </div>
+
+          <div class="admin-form-full" style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button type="submit" class="gold-button" id="adminPlaylistSaveBtn">Save Playlist</button>
+            <button type="button" class="outline-button" id="adminPlaylistCancelBtn2">Cancel</button>
           </div>
         </form>
-        <div class="auth-stack" id="adminSermonsList"></div>
       </div>
 
       <!-- SEARCH & STATUS FILTER -->
@@ -7249,32 +6407,6 @@ function doPost(e) {
   </div>
 </div>
 
-<!-- PERSISTENT POP-UP VIDEO PLAYER SHELL (KEEPS PLAYBACK ALIVE ACROSS VIEWS) -->
-<section class="floating-popup-shell" id="floatingPopupShell" data-mode="hidden" aria-label="Video Player">
-  <div class="popup-player-header" id="popupPlayerDragHandle" title="Drag to reposition">
-    <div class="popup-player-title-wrap">
-      <div class="popup-player-badge">Pop-Up Player</div>
-      <div class="popup-player-title" id="popupPlayerTitle">Shalom Tabernacle</div>
-    </div>
-    <div class="popup-player-controls">
-      <button type="button" class="popup-player-btn" id="popupSizeBtn" aria-label="Toggle pop-up size" title="Toggle Size">▢</button>
-      <button type="button" class="popup-player-btn" id="popupMinimizeBtn" aria-label="Minimize to background bar" title="Background Bar">—</button>
-      <button type="button" class="popup-player-btn" id="popupExpandBtn" aria-label="Expand to full watch view" title="Full View">⤢</button>
-      <button type="button" class="popup-player-btn" id="popupCloseBtn" aria-label="Close player" title="Close">×</button>
-    </div>
-  </div>
-  <div class="watch-frame-wrap" id="watchFrameWrap">
-    <iframe
-      id="watchPageFrame"
-      title="Shalom Tabernacle Video Player"
-      src="about:blank"
-      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-      referrerpolicy="strict-origin-when-cross-origin"
-      allowfullscreen
-    ></iframe>
-  </div>
-</section>
-
 <!-- FLOATING MINI-PLAYER (BACKGROUND PLAY BAR) -->
 
 <aside class="floating-mini-player" id="floatingMiniPlayer" hidden aria-label="Mini Player">
@@ -7289,98 +6421,19 @@ function doPost(e) {
   </div>
   <div class="mini-player-actions">
     <button type="button" class="mini-player-btn mini-player-play-btn" id="miniPlayerPlayBtn" hidden aria-label="Play or pause sermon audio" title="Play / Pause">⏸</button>
-    <button type="button" class="mini-player-btn" id="miniPlayerPopupBtn" aria-label="Open pop-up video player" title="Pop-Up Player">❐</button>
     <button type="button" class="mini-player-btn" id="miniPlayerExpandBtn" aria-label="Expand player" title="Expand">⤢</button>
     <button type="button" class="mini-player-btn mini-player-close" id="miniPlayerCloseBtn" aria-label="Close player" title="Close">×</button>
   </div>
 </aside>
 
-<!-- ONE-TIME SECRET CODE MODAL (SHOWN ONCE ON CREATE / RESET) -->
-<div class="modal-backdrop" id="authSecretCodeModal" hidden role="dialog" aria-modal="true" aria-labelledby="authSecretModalTitle">
-  <div class="modal-card">
-    <h3 id="authSecretModalTitle">One-Time Setup Code</h3>
-    <p class="auth-desc" id="authSecretModalNote">Share this single-use code privately. It will not be shown again.</p>
-    <div class="auth-secret-box">
-      <div class="auth-muted">Member ID</div>
-      <div class="auth-secret-code" id="authSecretModalMemberId" style="font-size:16px;">—</div>
-      <div class="auth-muted" style="margin-top:10px;">One-Time Code</div>
-      <div class="auth-secret-code" id="authSecretModalCode">—</div>
-    </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;">
-      <button type="button" class="gold-button" id="authSecretModalCopyBtn" style="flex:1;justify-content:center;">Copy Code</button>
-      <button type="button" class="outline-button" id="authSecretModalCloseBtn" style="flex:1;justify-content:center;">Done</button>
-    </div>
-  </div>
-</div>
-
-<!-- MEMBER DETAIL & VERIFICATION MODAL -->
-<div class="modal-backdrop" id="adminMemberDetailModal" hidden role="dialog" aria-modal="true" aria-label="Member Details">
-  <div class="modal-card auth-detail-modal-card">
-    <div style="display:flex;justify-content:flex-end;margin-bottom:6px;">
-      <button type="button" class="outline-button" id="adminMemberDetailCloseBtn">Close</button>
-    </div>
-    <div id="adminMemberDetailBody"></div>
-  </div>
-</div>
-
-<!-- ANDROID APK UPDATE MODAL -->
-<div class="modal-backdrop" id="apkUpdateModal" hidden role="dialog" aria-modal="true" aria-labelledby="apkUpdateTitle">
-  <div class="modal-card" style="max-width:460px;width:92%;display:flex;flex-direction:column;gap:12px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-      <h3 id="apkUpdateTitle" style="margin:0;">New App Update Available</h3>
-      <span class="st-badge st-badge-gold" id="apkUpdateBadge">OPTIONAL</span>
-    </div>
-    <p class="auth-desc" id="apkUpdateSubtitle" style="margin:0;"></p>
-    <div class="apk-update-meta-grid">
-      <div>
-        <div class="apk-update-meta-label">Installed Version</div>
-        <div id="apkUpdateCurrentVer">—</div>
-      </div>
-      <div>
-        <div class="apk-update-meta-label">New Version</div>
-        <div id="apkUpdateLatestVer">—</div>
-      </div>
-      <div>
-        <div class="apk-update-meta-label">File Size</div>
-        <div id="apkUpdateSize">—</div>
-      </div>
-      <div>
-        <div class="apk-update-meta-label">Published</div>
-        <div id="apkUpdateDate">—</div>
-      </div>
-      <div style="grid-column:1 / -1;">
-        <div class="apk-update-meta-label">SHA-256 Checksum</div>
-        <div id="apkUpdateChecksum" style="font-family:monospace;font-size:11.5px;word-break:break-all;">—</div>
-      </div>
-    </div>
-    <div>
-      <div class="apk-update-meta-label" style="margin-bottom:4px;">Release Notes</div>
-      <div class="apk-update-notes" id="apkUpdateNotes"></div>
-    </div>
-    <div id="apkUpdateProgressWrap" hidden style="display:flex;flex-direction:column;gap:6px;">
-      <div class="apk-update-progress-track">
-        <div class="apk-update-progress-bar" id="apkUpdateProgressBar" style="width:0%;"></div>
-      </div>
-      <div class="auth-muted" id="apkUpdateProgressText" style="font-size:12px;">Preparing...</div>
-    </div>
-    <div class="admin-error-box" id="apkUpdateStatusBox" hidden></div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;">
-      <button type="button" class="gold-button" id="apkUpdateNowBtn" style="flex:1;justify-content:center;">Update Now</button>
-      <button type="button" class="outline-button" id="apkUpdatePermBtn" hidden style="flex:1;justify-content:center;">Allow Install Permission</button>
-      <button type="button" class="outline-button" id="apkUpdateCancelBtn" hidden style="flex:1;justify-content:center;">Cancel Download</button>
-      <button type="button" class="outline-button" id="apkUpdateLaterBtn" style="flex:1;justify-content:center;">Later</button>
-    </div>
-  </div>
-</div>
-
 <!-- TOAST CONFIRMATION -->
 
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
-<!-- AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./app-config.js?v=56"></script>
-<script src="./auth-ui.js?v=56"></script>
-<script src="./app.js?v=56"></script>
+<!-- API CONFIG, AUTHENTICATION & LIBRARY CONNECTION -->
+<script src="./app-config.js?v=43"></script>
+<script src="./auth-ui.js?v=43"></script>
+<script src="./app.js?v=43"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 
@@ -7494,7 +6547,7 @@ function getHistory() {
   }
 }
 
-function saveHistory(history, syncOpts = {}) {
+function saveHistory(history) {
 
   try {
 
@@ -7510,13 +6563,6 @@ function saveHistory(history, syncOpts = {}) {
   renderHistory();
   if (typeof renderContinueWatching === "function") {
     renderContinueWatching();
-  }
-  if (
-    window.shalomLibrarySync &&
-    typeof window.shalomLibrarySync.isApplying === "function" &&
-    !window.shalomLibrarySync.isApplying()
-  ) {
-    window.shalomLibrarySync.schedulePush(syncOpts);
   }
 }
 
@@ -7688,7 +6734,7 @@ document.getElementById("historyGrid").addEventListener(
     }
 
     history.splice(index,1);
-    saveHistory(history, { replaceHistory: true, immediate: true });
+    saveHistory(history);
 
   }
 );
@@ -7711,8 +6757,8 @@ document.getElementById("clearHistory").addEventListener(
       return;
     }
 
+    saveHistory([]);
     try { localStorage.removeItem("shalomPlaybackProgress"); } catch {}
-    saveHistory([], { replaceHistory: true, replaceProgress: true, immediate: true });
     if (typeof syncProgressBars === "function") syncProgressBars();
 
   }

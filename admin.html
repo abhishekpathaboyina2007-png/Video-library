@@ -206,28 +206,17 @@
       <h1>SHALOM TABERNACLE</h1>
       <p class="subtitle">Pastor Admin Dashboard</p>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <a href="./index.html#admin" class="link-btn">Open Unified Admin Dashboard →</a>
-      <a href="./index.html" class="link-btn secondary">← Back to Member Library</a>
-    </div>
-  </div>
-  <div class="panel" style="padding:14px 18px;border-color:rgba(53,194,247,0.4);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-    <div style="font-size:13.5px;color:#dbe7ef;">
-      <strong>Unified Admin Experience:</strong> Manage Videos, Protected Sermons, Live Broadcast, Service Schedule, and Families &amp; Google Sheets together in one place.
-    </div>
-    <a href="./index.html#admin" class="link-btn">Open Unified Dashboard →</a>
+    <a href="./index.html" class="link-btn secondary">← Back to Member Library</a>
   </div>
 
   <p id="status" role="status" aria-live="polite"></p>
 
   <!-- FIRST-RUN SETUP -->
   <section class="panel hidden" id="setupPanel">
-    <h2>Create Pastor Password</h2>
-    <p class="subtitle">Set an admin password (minimum 8 characters) to protect library editing.</p>
+    <h2>Create Admin Password</h2>
+    <p class="subtitle">Set an Admin password (minimum 8 characters) to protect library editing.</p>
     <form id="setupForm">
-      <label for="setupIdentifier">Member Mobile (optional)</label>
-      <input type="tel" id="setupIdentifier" maxlength="20" placeholder="+91 98765 43210">
-      <label for="setupPassword">New Password</label>
+      <label for="setupPassword">New Admin Password</label>
       <input type="password" id="setupPassword" minlength="8" maxlength="256" required autocomplete="new-password">
       <label for="setupConfirm">Confirm Password</label>
       <input type="password" id="setupConfirm" minlength="8" maxlength="256" required autocomplete="new-password">
@@ -238,11 +227,9 @@
   <!-- LOGIN -->
   <section class="panel hidden" id="loginPanel">
     <h2>Pastor / Admin Sign In</h2>
-    <p class="subtitle">Sign in with your Member ID (or mobile number) and password. For Member Management, Login Monitoring, and Active Sessions, use the main app's Admin Dashboard.</p>
+    <p class="subtitle">Enter the protected Admin password to manage videos and live services.</p>
     <form id="loginForm">
-      <label for="identifier">Member ID or Mobile Number (optional for legacy Super Admin)</label>
-      <input type="text" id="identifier" maxlength="120" autocomplete="username" placeholder="ST-2026-0001 or mobile number">
-      <label for="password">Password</label>
+      <label for="password">Admin Password</label>
       <input type="password" id="password" required autocomplete="current-password">
       <button type="submit">Unlock Dashboard</button>
     </form>
@@ -410,6 +397,7 @@
   </section>
 </div>
 
+<script src="./app-config.js"></script>
 <script src="./admin.js"></script>
 
 </body>

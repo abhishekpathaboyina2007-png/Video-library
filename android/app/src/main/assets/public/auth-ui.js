@@ -9,60 +9,8 @@
   "use strict";
 
   const DEVICE_TOKEN_KEY = "shalomDeviceId";
-  const NATIVE_RT_KEY = "shalom_native_rt";
   const CSRF_HEADER_NAME = "X-Requested-With";
   const CSRF_HEADER_VALUE = "ShalomTabernacle";
-
-  function isNativeAndroid() {
-    try {
-      return Boolean(
-        window.Capacitor &&
-          typeof window.Capacitor.isNativePlatform === "function" &&
-          window.Capacitor.isNativePlatform()
-      );
-    } catch {
-      return false;
-    }
-  }
-
-  function getApiUrl(relPath) {
-    const clean = String(relPath || "").replace(/^\.\//, "");
-    const base = typeof window.SHALOM_API_BASE === "string" ? window.SHALOM_API_BASE.trim() : "";
-    if (base && /^https?:\/\//i.test(base)) {
-      return `${base.replace(/\/+$/, "")}/${clean}`;
-    }
-    return `./${clean}`;
-  }
-
-  async function secureStoreGet(key) {
-    if (!isNativeAndroid()) return null;
-    const plugin = window.Capacitor?.Plugins?.SecureStorage;
-    if (!plugin || typeof plugin.get !== "function") return null;
-    try {
-      const res = await plugin.get({ key });
-      return typeof res?.value === "string" && res.value.length ? res.value : null;
-    } catch {
-      return null;
-    }
-  }
-
-  async function secureStoreSet(key, value) {
-    if (!isNativeAndroid() || !value) return;
-    const plugin = window.Capacitor?.Plugins?.SecureStorage;
-    if (!plugin || typeof plugin.set !== "function") return;
-    try {
-      await plugin.set({ key, value: String(value) });
-    } catch {}
-  }
-
-  async function secureStoreRemove(key) {
-    if (!isNativeAndroid()) return;
-    const plugin = window.Capacitor?.Plugins?.SecureStorage;
-    if (!plugin || typeof plugin.remove !== "function") return;
-    try {
-      await plugin.remove({ key });
-    } catch {}
-  }
 
   const PERMISSION_LABELS = {
     "members.create": "Create members & issue setup codes",
@@ -105,7 +53,6 @@
     membersTotal: 0,
     loginsPage: 1,
     loginsTotal: 0,
-    activeImportPreview: null,
     allPermissions: Object.keys(PERMISSION_LABELS),
     onAuthenticatedCallbacks: [],
     onLogoutCallbacks: [],
@@ -258,49 +205,23 @@
     if (state.refreshPromise) return state.refreshPromise;
     state.refreshPromise = (async () => {
       try {
-        const native = isNativeAndroid();
-        const storedRt = native ? await secureStoreGet(NATIVE_RT_KEY) : null;
-        const appVer = native && window.shalomAppUpdater ? window.shalomAppUpdater.getInstalledVersionInfo() : null;
-        const headers = {
-          [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
-          ...(native
-            ? {
-                "X-Client-Platform": "android",
-                "Content-Type": "application/json",
-                ...(appVer?.versionName ? { "X-App-Version": String(appVer.versionName) } : {}),
-                ...(appVer?.versionCode ? { "X-App-Version-Code": String(appVer.versionCode) } : {})
-              }
-            : {})
-        };
-        const res = await fetch(getApiUrl("api/auth/refresh"), {
+        const res = await fetch("./api/auth/refresh", {
           method: "POST",
-          credentials: native ? "omit" : "same-origin",
+          credentials: "same-origin",
           cache: "no-store",
-          headers,
-          body: native
-            ? JSON.stringify({
-                clientPlatform: "android",
-                refreshToken: storedRt || "",
-                appVersion: appVer?.versionName || "",
-                appVersionCode: appVer?.versionCode || undefined
-              })
-            : undefined
+          headers: {
+            [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE
+          }
         });
         let data = {};
         try {
           data = await res.json();
         } catch {}
         if (res.ok && data.success && (data.accessToken || data.token)) {
-          if (native && data.refreshToken) {
-            await secureStoreSet(NATIVE_RT_KEY, data.refreshToken);
-          }
           state.accessToken = data.accessToken || data.token;
           state.currentUser = data.user || state.currentUser;
           emitAuthChange();
           return { ok: true, user: state.currentUser };
-        }
-        if (native && (res.status === 401 || res.status === 403)) {
-          await secureStoreRemove(NATIVE_RT_KEY);
         }
         return {
           ok: false,
@@ -319,23 +240,13 @@
   }
 
   async function authFetch(url, options = {}, retried = false) {
-    const resolvedUrl = /^https?:\/\//i.test(String(url)) ? url : getApiUrl(url);
-    const native = isNativeAndroid();
-    const appVer = native && window.shalomAppUpdater ? window.shalomAppUpdater.getInstalledVersionInfo() : null;
     const opts = {
       ...options,
-      credentials: native ? "omit" : "same-origin",
+      credentials: "same-origin",
       cache: "no-store",
       headers: {
         [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
-        ...(native
-          ? {
-              "X-Client-Platform": "android",
-              ...(appVer?.versionName ? { "X-App-Version": String(appVer.versionName) } : {}),
-              ...(appVer?.versionCode ? { "X-App-Version-Code": String(appVer.versionCode) } : {})
-            }
-          : {}),
-        ...(options.body && !(options.body instanceof FormData) && !(options.headers && options.headers["Content-Type"])
+        ...(options.body && !(options.headers && options.headers["Content-Type"])
           ? { "Content-Type": "application/json" }
           : {}),
         ...(options.headers || {})
@@ -345,18 +256,7 @@
       opts.headers.Authorization = `Bearer ${state.accessToken}`;
     }
 
-    const res = await fetch(resolvedUrl, opts);
-
-    if (res.status === 426 && !String(url).includes("/api/app-update/")) {
-      const clone = res.clone();
-      try {
-        const errData = await clone.json();
-        if (errData?.code === "APP_UPDATE_REQUIRED" && window.shalomAppUpdater?.handleBackendUpdateRequired) {
-          window.shalomAppUpdater.handleBackendUpdateRequired(errData);
-        }
-      } catch {}
-      return res;
-    }
+    const res = await fetch(url, opts);
 
     if (res.status === 401 && !retried && !String(url).includes("/api/auth/")) {
       const refreshed = await refreshAccessToken();
@@ -385,25 +285,10 @@
   async function apiJson(url, options = {}) {
     try {
       const res = await authFetch(url, options);
-      const contentType = String(res.headers.get("content-type") || "").toLowerCase();
       let data = {};
-      if (contentType.includes("application/json")) {
-        try {
-          data = await res.json();
-        } catch {
-          data = { message: "Server returned malformed JSON." };
-        }
-      } else {
-        return {
-          ok: false,
-          status: res.status,
-          data: {
-            code: "NON_JSON_RESPONSE",
-            message:
-              "Server returned an unexpected web page instead of the login API. Confirm the app URL points to your running Shalom Tabernacle backend (not a proxy sign-in page)."
-          }
-        };
-      }
+      try {
+        data = await res.json();
+      } catch {}
       return { ok: res.ok, status: res.status, data };
     } catch {
       return { ok: false, status: 0, data: { message: "Network error. Please check your connection." } };
@@ -440,7 +325,6 @@
     state.currentUser = null;
     state.unreadNotifications = 0;
     state.hasFiredAuthReady = false;
-    secureStoreRemove(NATIVE_RT_KEY);
     syncRoleUI();
     emitAuthChange();
     state.onLogoutCallbacks.forEach((cb) => {
@@ -568,19 +452,13 @@
     setHidden("adminNavMembersBtn", !canManageMembers);
     setHidden("adminNavMonitoringBtn", !hasPermission("monitoring.view_logins"));
     setHidden("adminNavSessionsBtn", !hasPermission("sessions.manage"));
-    setHidden("adminNavUpdatesBtn", !hasPermission("super_admin"));
     setHidden("adminNavAuditBtn", !hasPermission("super_admin"));
 
-    // Show/hide Create Member, Excel Import, Google Sheets, Backups, and Sermon Upload cards
+    // Show/hide Create Member button inside Members section
     const createWrap = document.getElementById("adminCreateMemberWrap");
     if (createWrap) createWrap.hidden = !hasPermission("members.create");
     const roleFieldWrap = document.getElementById("adminNewMemberRoleWrap");
     if (roleFieldWrap) roleFieldWrap.hidden = !hasPermission("super_admin");
-    setHidden("adminExcelImportWrap", !hasPermission("members.create"));
-    setHidden("adminGoogleSheetsWrap", !hasPermission("members.create"));
-    setHidden("adminGoogleExportRosterBtn", !hasPermission("super_admin"));
-    setHidden("adminBackupsCard", !hasPermission("super_admin"));
-    setHidden("adminSermonUploadCard", !hasPermission("videos.manage"));
   }
 
   /* ---------- Gate Form Handlers ---------- */
@@ -661,26 +539,10 @@
     document.getElementById("authLoginForm")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       setBoxMessage("authLoginError", "");
-      const rawId = document.getElementById("authLoginIdentifier")?.value || "";
-      const identifier = rawId
-        .replace(/[\u200B-\u200D\uFEFF]/g, "")
-        .replace(/\u00A0/g, " ")
-        .replace(/[\u2010-\u2015\u2212]/g, "-")
-        .trim();
+      const identifier = document.getElementById("authLoginIdentifier")?.value.trim() || "";
       const pwInput = document.getElementById("authLoginPassword");
       const password = pwInput?.value || "";
       const rememberMe = Boolean(document.getElementById("authRememberMe")?.checked);
-
-      if (isNativeAndroid()) {
-        const apiBase = typeof window.SHALOM_API_BASE === "string" ? window.SHALOM_API_BASE.trim() : "";
-        if (!/^https:\/\/.+/i.test(apiBase)) {
-          setBoxMessage(
-            "authLoginError",
-            "This Android APK is missing its production HTTPS server URL. Set window.SHALOM_API_BASE in app-config.js, run npm run apk:sync, and rebuild."
-          );
-          return;
-        }
-      }
 
       if (!identifier || !password) {
         setBoxMessage("authLoginError", "Please enter your Member ID (or mobile number) and password.");
@@ -689,16 +551,12 @@
 
       const btn = document.getElementById("authLoginSubmitBtn");
       if (btn) btn.disabled = true;
-      const loginAppVer = isNativeAndroid() && window.shalomAppUpdater ? window.shalomAppUpdater.getInstalledVersionInfo() : null;
       const { ok, data } = await apiJson("./api/auth/login", {
         method: "POST",
         body: JSON.stringify({
           identifier,
           password,
-          rememberMe: isNativeAndroid() ? true : rememberMe,
-          clientPlatform: isNativeAndroid() ? "android" : "web",
-          appVersion: loginAppVer?.versionName || "",
-          appVersionCode: loginAppVer?.versionCode || undefined,
+          rememberMe,
           deviceToken: getDeviceToken()
         })
       });
@@ -706,9 +564,6 @@
 
       if (ok && data.success && (data.accessToken || data.token)) {
         if (pwInput) pwInput.value = "";
-        if (isNativeAndroid() && data.refreshToken) {
-          await secureStoreSet(NATIVE_RT_KEY, data.refreshToken);
-        }
         const greeting = data.isNewDevice
           ? `Signed in on a new device (${data.user?.fullName || data.user?.memberId})`
           : `Welcome, ${data.user?.fullName || data.user?.memberId}`;
@@ -958,7 +813,6 @@
     if (!card) return;
     bindPasswordToggles(card);
 
-    document.getElementById("myAccountSignOutAllBtn")?.addEventListener("click", () => logoutAllDevices());
     document.getElementById("myAccountSignOutBtn")?.addEventListener("click", () => logout());
 
     document.getElementById("myAccountMarkReadBtn")?.addEventListener("click", async () => {
@@ -1033,7 +887,6 @@
       members: document.getElementById("adminMembersSection"),
       monitoring: document.getElementById("adminMonitoringSection"),
       sessions: document.getElementById("adminSessionsSection"),
-      updates: document.getElementById("adminUpdatesSection"),
       audit: document.getElementById("adminAuditSection")
     };
     const buttons = {
@@ -1041,7 +894,6 @@
       members: document.getElementById("adminNavMembersBtn"),
       monitoring: document.getElementById("adminNavMonitoringBtn"),
       sessions: document.getElementById("adminNavSessionsBtn"),
-      updates: document.getElementById("adminNavUpdatesBtn"),
       audit: document.getElementById("adminNavAuditBtn")
     };
     Object.entries(sections).forEach(([k, node]) => {
@@ -1051,22 +903,14 @@
       if (btn) btn.classList.toggle("active", k === section);
     });
 
-    if (section === "library") {
-      if (hasPermission("videos.manage")) loadAdminSermons();
-    } else if (section === "members") {
-      loadAdminMembers();
-      if (hasPermission("super_admin")) loadAdminBackups();
-    } else if (section === "monitoring") {
+    if (section === "members") loadAdminMembers();
+    else if (section === "monitoring") {
       loadAdminOverview();
       loadAdminNotifications();
       loadAdminSecurityEvents();
       loadAdminLogins();
-    } else if (section === "sessions") {
-      loadAdminDevices();
-      loadAdminSessions();
-    } else if (section === "updates") {
-      loadAdminAppUpdates();
-    } else if (section === "audit") loadAdminAuditLogs();
+    } else if (section === "sessions") loadAdminSessions();
+    else if (section === "audit") loadAdminAuditLogs();
   }
 
   function showSecretCodeModal(title, memberId, code, note) {
@@ -1135,13 +979,6 @@
     if (countEl) {
       countEl.textContent = `${state.membersTotal} account(s) · Page ${state.membersPage}`;
     }
-    const isSuperAdmin = state.currentUser?.role === "super_admin";
-    const exportBtn = document.getElementById("adminExportMembersXlsxBtn");
-    const dlCredsBtn = document.getElementById("adminDownloadCredsXlsxBtn");
-    const genCredsBtn = document.getElementById("adminGenerateCredsXlsxBtn");
-    if (exportBtn) exportBtn.hidden = !isSuperAdmin;
-    if (dlCredsBtn) dlCredsBtn.hidden = !isSuperAdmin;
-    if (genCredsBtn) genCredsBtn.hidden = !isSuperAdmin;
 
     const members = Array.isArray(data.members) ? data.members : [];
     if (!members.length) {
@@ -1184,22 +1021,13 @@
       }
 
       if (hasPermission("members.suspend") && m.role !== "super_admin" && m.id !== state.currentUser?.id) {
-        if (!m.isBlocked && m.status !== "SUSPENDED" && m.status !== "REVOKED") {
+        if (m.status !== "SUSPENDED" && m.status !== "REVOKED") {
           actions.push(
             el("button", {
               type: "button",
               class: "admin-btn-sm admin-btn-danger",
-              text: "Block",
-              onclick: () => blockMember(m)
-            })
-          );
-        } else if (m.isBlocked) {
-          actions.push(
-            el("button", {
-              type: "button",
-              class: "admin-btn-sm admin-btn-ok",
-              text: "Unblock",
-              onclick: () => unblockMember(m)
+              text: "Suspend",
+              onclick: () => updateMemberStatus(m, "SUSPENDED")
             })
           );
         }
@@ -1227,18 +1055,6 @@
         );
       }
 
-      const pwStatusText =
-        m.passwordStatus === "env_managed"
-          ? "Password: Env Managed"
-          : m.passwordStatus === "setup_required" || m.mustSetPassword
-          ? "Password: Setup Required"
-          : m.passwordStatus === "set" || m.hasPassword
-          ? `Password: Set${m.passwordUpdatedAt ? ` (${formatDateTime(m.passwordUpdatedAt)})` : ""}`
-          : "Password: Not Set";
-      const sessionBadge = Number(m.activeSessionsCount) > 0
-        ? el("span", { class: "st-badge st-badge-ok", text: `${m.activeSessionsCount} Active` })
-        : null;
-
       const row = el("div", { class: "auth-member-card" }, [
         el("div", { class: "auth-member-info" }, [
           el("div", { class: "auth-member-title" }, [
@@ -1247,13 +1063,11 @@
             " ",
             el("span", { class: statusBadgeClass(m.status), text: m.status }),
             " ",
-            el("span", { class: "st-badge st-badge-gold", text: formatRole(m.role) }),
-            sessionBadge ? " " : null,
-            sessionBadge
+            el("span", { class: "st-badge st-badge-gold", text: formatRole(m.role) })
           ]),
           el("div", {
             class: "auth-item-sub",
-            text: `Mobile: ${m.mobile || "No mobile"}${m.email ? ` · ${m.email}` : ""} · ${pwStatusText} · Last login: ${formatDateTime(m.lastLoginAt)}${m.lastLoginDevice ? ` (${m.lastLoginDevice})` : ""}`
+            text: `${m.mobile || "No mobile"}${m.email ? ` · ${m.email}` : ""}${m.mustSetPassword ? " · Awaiting first password" : ""} · Last login: ${formatDateTime(m.lastLoginAt)}`
           })
         ]),
         el("div", { class: "auth-member-actions" }, actions)
@@ -1276,35 +1090,6 @@
       loadAdminOverview();
     } else {
       notifyToast(data.message || "Could not update member status");
-    }
-  }
-
-  async function blockMember(member) {
-    const { ok, data } = await apiJson(`./api/admin/members/${encodeURIComponent(member.id)}/block`, {
-      method: "POST",
-      body: JSON.stringify({
-        reason: "Blocked from Admin Dashboard"
-      })
-    });
-    if (ok && data.success) {
-      notifyToast(data.message || `${member.memberId} blocked`);
-      loadAdminMembers();
-      loadAdminOverview();
-    } else {
-      notifyToast(data.message || "Could not block member");
-    }
-  }
-
-  async function unblockMember(member) {
-    const { ok, data } = await apiJson(`./api/admin/members/${encodeURIComponent(member.id)}/unblock`, {
-      method: "POST"
-    });
-    if (ok && data.success) {
-      notifyToast(data.message || `${member.memberId} unblocked`);
-      loadAdminMembers();
-      loadAdminOverview();
-    } else {
-      notifyToast(data.message || "Could not unblock member");
     }
   }
 
@@ -1357,15 +1142,6 @@
     }
 
     const m = data.member;
-    const detailPwLabel =
-      m.passwordStatus === "env_managed"
-        ? "Env Managed"
-        : m.passwordStatus === "setup_required" || m.mustSetPassword
-        ? "Setup Required"
-        : m.passwordStatus === "set" || m.hasPassword
-        ? `Set${m.passwordUpdatedAt ? ` · Updated ${formatDateTime(m.passwordUpdatedAt)}` : ""}`
-        : "Not Set";
-
     body.appendChild(
       el("div", { class: "auth-detail-head" }, [
         el("h3", { text: `${m.fullName} (${m.memberId})` }),
@@ -1373,12 +1149,7 @@
           el("span", { class: statusBadgeClass(m.status), text: m.status }),
           el("span", { class: "st-badge st-badge-muted", text: `Verification: ${m.verificationStatus}` }),
           el("span", { class: "st-badge st-badge-gold", text: formatRole(m.role) })
-        ]),
-        el("div", {
-          class: "auth-item-sub",
-          style: "margin-top:8px;",
-          text: `Mobile: ${m.mobile || "—"} · Password Status: ${detailPwLabel} · Active Sessions: ${Number(m.activeSessionsCount) || 0} · Last Login: ${formatDateTime(m.lastLoginAt)}${m.lastLoginDevice ? ` (${m.lastLoginDevice})` : ""}`
-        })
+        ])
       ])
     );
 
@@ -1446,62 +1217,6 @@
         if (res.ok) loadAdminMembers();
       });
       body.appendChild(editForm);
-    }
-
-    // Direct Password Assignment (Admin/Super Admin)
-    if (
-      hasPermission("members.reset_password") &&
-      !m.isEnvManaged &&
-      !(m.role === "super_admin" && state.currentUser?.role !== "super_admin")
-    ) {
-      const pwInput = el("input", {
-        type: "password",
-        class: "admin-input",
-        minlength: "8",
-        autocomplete: "new-password",
-        placeholder: "New password (min 8 chars, letter + number)"
-      });
-      const toggleBtn = el("button", {
-        type: "button",
-        class: "admin-toggle-pw",
-        text: "Show",
-        onclick: () => {
-          const show = pwInput.type === "password";
-          pwInput.type = show ? "text" : "password";
-          toggleBtn.textContent = show ? "Hide" : "Show";
-        }
-      });
-      const pwMsg = el("div", { class: "auth-msg auth-msg-ok", hidden: true });
-      const pwForm = el("form", { class: "auth-sub-section" }, [
-        el("h4", { text: "Set / Update Password Directly" }),
-        el("div", { class: "admin-password-wrap", style: "margin-bottom:10px;" }, [pwInput, toggleBtn]),
-        el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center;" }, [
-          el("button", { type: "submit", class: "gold-button", text: "Save Password" })
-        ]),
-        pwMsg
-      ]);
-      pwForm.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const nextPw = pwInput.value || "";
-        if (nextPw.length < 8) {
-          pwMsg.hidden = false;
-          pwMsg.className = "admin-error-box";
-          pwMsg.textContent = "Password must be at least 8 characters with a letter and a number.";
-          return;
-        }
-        const res = await apiJson(`./api/admin/members/${encodeURIComponent(m.id)}/set-password`, {
-          method: "POST",
-          body: JSON.stringify({ password: nextPw })
-        });
-        pwMsg.hidden = false;
-        pwMsg.className = res.ok ? "auth-msg auth-msg-ok" : "admin-error-box";
-        pwMsg.textContent = res.data.message || (res.ok ? "Password updated." : "Could not update password.");
-        if (res.ok) {
-          pwInput.value = "";
-          loadAdminMembers();
-        }
-      });
-      body.appendChild(pwForm);
     }
 
     // Super Admin Role & Permissions Editor
@@ -1709,17 +1424,6 @@
     }
 
     rows.forEach((r) => {
-      const pwLabel =
-        r.passwordStatus === "env_managed"
-          ? "Env Managed"
-          : r.passwordStatus === "setup_required"
-          ? "Setup Required"
-          : r.passwordStatus === "set"
-          ? "Password Set"
-          : "None";
-      const pwUpdated = r.passwordUpdatedAt ? ` (${formatDateTime(r.passwordUpdatedAt)})` : "";
-      const mobileText = r.mobile ? r.mobile : r.attemptedIdentifierMasked || "—";
-
       list.appendChild(
         el("div", { class: "auth-item-row" }, [
           el("div", { class: "auth-item-meta" }, [
@@ -1728,18 +1432,12 @@
               " ",
               `${r.memberName || r.attemptedIdentifierMasked || "Unknown"} `,
               r.memberId ? el("span", { class: "auth-muted", text: `(${r.memberId})` }) : null,
-              r.role ? " " : null,
-              r.role ? el("span", { class: "st-badge st-badge-gold", text: formatRole(r.role) }) : null,
               r.isNewDevice ? el("span", { class: "st-badge st-badge-warn", text: "NEW DEVICE" }) : null,
               r.suspicious ? el("span", { class: "st-badge st-badge-bad", text: "SUSPICIOUS" }) : null
             ]),
             el("div", {
               class: "auth-item-sub",
-              text: `Mobile/ID: ${mobileText} · Auth: ${r.authMethod || "password"} · Password: ${pwLabel}${pwUpdated}`
-            }),
-            el("div", {
-              class: "auth-item-sub",
-              text: `${r.deviceLabel || r.deviceType || "Device"} · ${r.os || "OS"}${r.appVersion ? ` · App ${r.appVersion}` : ""} · IP: ${r.ip || "—"} · ${r.approxLocation || "—"}${r.failureCategory ? ` · Reason: ${r.failureCategory}` : ""}`
+              text: `${r.deviceLabel || "Device"} · ${r.os || "OS"} · IP: ${r.ip || "—"} · ${r.approxLocation || "—"}${r.failureCategory ? ` · Reason: ${r.failureCategory}` : ""}`
             }),
             el("div", { class: "auth-item-time", text: formatDateTime(r.createdAt) })
           ])
@@ -1759,14 +1457,6 @@
     }
     data.sessions.forEach((s) => {
       const canEnd = !(s.role === "super_admin" && state.currentUser?.role !== "super_admin");
-      const pwLabel =
-        s.passwordStatus === "env_managed"
-          ? "Env Managed"
-          : s.passwordStatus === "setup_required"
-          ? "Setup Required"
-          : s.passwordStatus === "set" || s.hasPassword
-          ? `Set${s.passwordUpdatedAt ? ` (${formatDateTime(s.passwordUpdatedAt)})` : ""}`
-          : "None";
       list.appendChild(
         el("div", { class: "auth-item-row" }, [
           el("div", { class: "auth-item-meta" }, [
@@ -1777,11 +1467,7 @@
             ]),
             el("div", {
               class: "auth-item-sub",
-              text: `Mobile: ${s.mobile || "—"} · Password: ${pwLabel}`
-            }),
-            el("div", {
-              class: "auth-item-sub",
-              text: `${s.deviceLabel || "Device"} · ${s.os || ""}${s.appVersion ? ` · App ${s.appVersion}` : ""} · IP: ${s.ip || "—"} · ${s.approxLocation || "—"} · Started ${formatDateTime(s.createdAt)} · Active ${formatDateTime(s.lastActivityAt)}`
+              text: `${s.deviceLabel || "Device"} · ${s.os || ""} · IP: ${s.ip || "—"} · ${s.approxLocation || "—"} · Started ${formatDateTime(s.createdAt)} · Active ${formatDateTime(s.lastActivityAt)}`
             })
           ]),
           canEnd
@@ -1825,577 +1511,11 @@
     });
   }
 
-  /* ---------- Excel / Google Sheets Import Preview & Commit ---------- */
-
-  function clearImportPreviewUI() {
-    state.activeImportPreview = null;
-    const summaryEl = document.getElementById("adminImportSummary");
-    const wrapEl = document.getElementById("adminImportPreviewTableWrap");
-    const commitBar = document.getElementById("adminImportCommitBar");
-    const commitBtn = document.getElementById("adminImportCommitBtn");
-    const clearBtn = document.getElementById("adminImportClearBtn");
-    const overwriteChk = document.getElementById("adminImportOverwriteChk");
-    if (summaryEl) {
-      clearNode(summaryEl);
-      summaryEl.hidden = true;
-    }
-    if (wrapEl) {
-      clearNode(wrapEl);
-      wrapEl.hidden = true;
-    }
-    if (commitBar) commitBar.hidden = true;
-    if (commitBtn) commitBtn.disabled = true;
-    if (clearBtn) clearBtn.hidden = true;
-    if (overwriteChk) overwriteChk.checked = false;
-  }
-
-  function renderImportPreview(preview) {
-    state.activeImportPreview = preview;
-    const summaryEl = document.getElementById("adminImportSummary");
-    const wrapEl = document.getElementById("adminImportPreviewTableWrap");
-    const commitBar = document.getElementById("adminImportCommitBar");
-    const commitBtn = document.getElementById("adminImportCommitBtn");
-    const clearBtn = document.getElementById("adminImportClearBtn");
-    if (!summaryEl || !wrapEl) return;
-
-    clearNode(summaryEl);
-    summaryEl.appendChild(el("span", { class: "st-badge st-badge-muted", text: `Source: ${preview.source || "Sheet"}` }));
-    summaryEl.appendChild(el("span", { class: "st-badge st-badge-muted", text: `Total: ${preview.totalRows || 0}` }));
-    summaryEl.appendChild(el("span", { class: "st-badge st-badge-ok", text: `New: ${preview.newCount || 0}` }));
-    summaryEl.appendChild(el("span", { class: "st-badge st-badge-warn", text: `Existing: ${preview.existingCount || 0}` }));
-    if (preview.duplicateCount > 0) {
-      summaryEl.appendChild(el("span", { class: "st-badge st-badge-bad", text: `Duplicates: ${preview.duplicateCount}` }));
-    }
-    if (preview.invalidCount > 0) {
-      summaryEl.appendChild(el("span", { class: "st-badge st-badge-bad", text: `Invalid: ${preview.invalidCount}` }));
-    }
-    summaryEl.hidden = false;
-
-    const rows = Array.isArray(preview.rows) ? preview.rows : [];
-    const tbody = el("tbody");
-    rows.slice(0, 200).forEach((r) => {
-      const statusLabel = r.state === "new" ? "NEW" : r.state === "existing" ? "EXISTING" : r.state === "duplicate" ? "DUPLICATE" : "INVALID";
-      const badgeCls =
-        r.state === "new"
-          ? "st-badge st-badge-ok"
-          : r.state === "existing"
-          ? "st-badge st-badge-warn"
-          : "st-badge st-badge-bad";
-      const notes = Array.isArray(r.errors) && r.errors.length ? r.errors.join("; ") : r.isExisting ? "Will skip unless overwrite is checked" : "Ready";
-      tbody.appendChild(
-        el("tr", null, [
-          el("td", { text: String(r.rowNumber || "") }),
-          el("td", { text: r.memberId || "—" }),
-          el("td", { text: r.familyName || "—" }),
-          el("td", { text: r.mobile || "—" }),
-          el("td", { text: r.passwordValid ? "Valid (hashed)" : "Missing/Weak" }),
-          el("td", null, el("span", { class: badgeCls, text: statusLabel })),
-          el("td", { text: notes })
-        ])
-      );
-    });
-
-    const table = el("table", { class: "st-import-table" }, [
-      el(
-        "thead",
-        null,
-        el("tr", null, [
-          el("th", { text: "Row" }),
-          el("th", { text: "Member ID" }),
-          el("th", { text: "Family Name" }),
-          el("th", { text: "Mobile" }),
-          el("th", { text: "Password" }),
-          el("th", { text: "Status" }),
-          el("th", { text: "Validation" })
-        ])
-      ),
-      tbody
-    ]);
-
-    clearNode(wrapEl);
-    wrapEl.appendChild(table);
-    wrapEl.hidden = false;
-    if (clearBtn) clearBtn.hidden = false;
-    const canCommit = Number(preview.validCount) > 0;
-    if (commitBar) commitBar.hidden = false;
-    if (commitBtn) commitBtn.disabled = !canCommit;
-  }
-
-  /* ---------- Google Sheets Controls ---------- */
-
-  function syncGoogleSheetsUI(snapshot) {
-    const signedOutEl = document.getElementById("adminGoogleSheetsSignedOut");
-    const connectedEl = document.getElementById("adminGoogleSheetsConnected");
-    const emailEl = document.getElementById("adminGoogleUserEmail");
-    const connected = Boolean(snapshot?.connected);
-    if (signedOutEl) signedOutEl.hidden = connected;
-    if (connectedEl) connectedEl.hidden = !connected;
-    if (emailEl && connected) {
-      emailEl.textContent = snapshot.email || snapshot.displayName || "Connected Google Account";
-    }
-  }
-
-  async function refreshGoogleSpreadsheets() {
-    if (!window.shalomGoogleSheets?.isConnected?.()) return;
-    const select = document.getElementById("adminGoogleSheetSelect");
-    const tabSelect = document.getElementById("adminGoogleTabSelect");
-    if (!select) return;
-    setBoxMessage("adminGoogleSheetsMsg", "");
-    clearNode(select);
-    select.appendChild(el("option", { value: "", text: "Loading spreadsheets..." }));
-    if (tabSelect) {
-      clearNode(tabSelect);
-      tabSelect.appendChild(el("option", { value: "", text: "Select a tab..." }));
-    }
-    try {
-      const data = await window.shalomGoogleSheets.listSpreadsheets();
-      const files = Array.isArray(data.files) ? data.files : [];
-      clearNode(select);
-      if (!files.length) {
-        select.appendChild(el("option", { value: "", text: "No Google Sheets found in Drive" }));
-        return;
-      }
-      select.appendChild(el("option", { value: "", text: "Select a spreadsheet..." }));
-      files.forEach((f) => {
-        select.appendChild(el("option", { value: f.id, text: f.name || f.id }));
-      });
-    } catch (err) {
-      clearNode(select);
-      select.appendChild(el("option", { value: "", text: "Select a spreadsheet..." }));
-      setBoxMessage("adminGoogleSheetsMsg", err?.message || "Could not load spreadsheets.");
-    }
-  }
-
-  async function refreshGoogleSheetTabs(spreadsheetId) {
-    const tabSelect = document.getElementById("adminGoogleTabSelect");
-    if (!tabSelect) return;
-    clearNode(tabSelect);
-    if (!spreadsheetId) {
-      tabSelect.appendChild(el("option", { value: "", text: "Select a tab..." }));
-      return;
-    }
-    tabSelect.appendChild(el("option", { value: "", text: "Loading tabs..." }));
-    try {
-      const data = await window.shalomGoogleSheets.getTabs(spreadsheetId);
-      const tabs = Array.isArray(data.tabs) ? data.tabs : [];
-      clearNode(tabSelect);
-      if (!tabs.length) {
-        tabSelect.appendChild(el("option", { value: "", text: "No tabs found" }));
-        return;
-      }
-      tabs.forEach((t) => {
-        tabSelect.appendChild(el("option", { value: t.title, text: t.title }));
-      });
-    } catch (err) {
-      clearNode(tabSelect);
-      tabSelect.appendChild(el("option", { value: "", text: "Select a tab..." }));
-      setBoxMessage("adminGoogleSheetsMsg", err?.message || "Could not load sheet tabs.");
-    }
-  }
-
-  /* ---------- JSON Backups & Restore ---------- */
-
-  async function loadAdminBackups() {
-    const list = document.getElementById("adminBackupsList");
-    if (!list || !hasPermission("super_admin")) return;
-    const { ok, data } = await apiJson("./api/admin/backups");
-    clearNode(list);
-    if (!ok || !data.success) {
-      list.appendChild(el("p", { class: "auth-muted", text: data.message || "Unable to load backups." }));
-      return;
-    }
-    const backups = Array.isArray(data.backups) ? data.backups : [];
-    if (!backups.length) {
-      list.appendChild(el("p", { class: "auth-muted", text: "No snapshots yet. Click 'Create Backup Now' to save one." }));
-      return;
-    }
-    backups.slice(0, 20).forEach((b) => {
-      const kb = b.sizeBytes ? `${(b.sizeBytes / 1024).toFixed(1)} KB` : "";
-      const shortHash = b.sha256 ? `SHA256: ${b.sha256.slice(0, 12)}…` : "";
-      list.appendChild(
-        el("div", { class: "auth-item-row" }, [
-          el("div", { class: "auth-item-meta" }, [
-            el("div", { class: "auth-item-title", text: b.fileName || "snapshot" }),
-            el("div", {
-              class: "auth-item-sub",
-              text: `${formatDateTime(b.createdAt)}${b.fileCount ? ` · ${b.fileCount} file(s)` : ""}${kb ? ` · ${kb}` : ""}${shortHash ? ` · ${shortHash}` : ""}`
-            })
-          ]),
-          el("div", { class: "auth-member-actions" }, [
-            el("button", {
-              type: "button",
-              class: "admin-btn-sm",
-              text: "Download",
-              onclick: async () => {
-                try {
-                  const res = await authFetch(`./api/admin/backups/${encodeURIComponent(b.fileName)}/download`, {
-                    method: "GET"
-                  });
-                  if (!res.ok) {
-                    notifyToast("Backup download failed");
-                    return;
-                  }
-                  const blob = await res.blob();
-                  const blobUrl = URL.createObjectURL(blob);
-                  const a = document.createElement("a");
-                  a.href = blobUrl;
-                  a.download = `${b.fileName}.json`;
-                  document.body.appendChild(a);
-                  a.click();
-                  a.remove();
-                  setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
-                  notifyToast(`Downloaded ${b.fileName}`);
-                } catch {
-                  notifyToast("Unable to download backup");
-                }
-              }
-            }),
-            el("button", {
-              type: "button",
-              class: "admin-btn-sm admin-btn-danger",
-              text: "Restore",
-              onclick: async () => {
-                const confirmed = window.confirm(
-                  `Restore accounts and auth state from "${b.fileName}"?\n\nIntegrity will be verified and a safety backup of the current live files will be created first.`
-                );
-                if (!confirmed) return;
-                setBoxMessage("adminBackupsMsg", "");
-                const res = await apiJson("./api/admin/backups/restore", {
-                  method: "POST",
-                  body: JSON.stringify({ fileName: b.fileName })
-                });
-                setBoxMessage("adminBackupsMsg", res.data.message || (res.ok ? "Backup restored." : "Restore failed."), res.ok ? "ok" : "error");
-                if (res.ok) {
-                  loadAdminBackups();
-                  loadAdminMembers();
-                }
-              }
-            })
-          ])
-        ])
-      );
-    });
-  }
-
-  /* ---------- Family Devices & Limit ---------- */
-
-  async function loadAdminDevices() {
-    const list = document.getElementById("adminDevicesList");
-    const limitWrap = document.getElementById("adminDeviceLimitWrap");
-    const limitInput = document.getElementById("adminDeviceLimitInput");
-    if (!list || !hasPermission("sessions.manage")) return;
-    if (limitWrap) limitWrap.hidden = !hasPermission("super_admin");
-    const { ok, data } = await apiJson("./api/admin/devices");
-    clearNode(list);
-    if (!ok || !data.success) {
-      list.appendChild(el("p", { class: "auth-muted", text: data.message || "Unable to load devices." }));
-      return;
-    }
-    if (limitInput && data.maxDevicesPerFamily) {
-      limitInput.value = String(data.maxDevicesPerFamily);
-    }
-    const devices = Array.isArray(data.devices) ? data.devices : [];
-    if (!devices.length) {
-      list.appendChild(el("p", { class: "auth-muted", text: "No devices registered yet." }));
-      return;
-    }
-    devices.forEach((d) => {
-      const isRevoked = Boolean(d.revokedAt);
-      const canRevoke = !isRevoked && !(d.role === "super_admin" && state.currentUser?.role !== "super_admin");
-      list.appendChild(
-        el("div", { class: "auth-item-row" }, [
-          el("div", { class: "auth-item-meta" }, [
-            el("div", { class: "auth-item-title" }, [
-              `${d.familyName || "Account"} (${d.memberId || "—"}) `,
-              el("span", { class: "st-badge st-badge-muted", text: d.deviceLabel || "Device" }),
-              " ",
-              el("span", { class: isRevoked ? "st-badge st-badge-bad" : "st-badge st-badge-ok", text: isRevoked ? "REVOKED" : "ACTIVE" })
-            ]),
-            el("div", {
-              class: "auth-item-sub",
-              text: `${d.os || "OS"} · ${d.deviceType || "Device"} · First seen: ${formatDateTime(d.firstSeenAt)} · Last seen: ${formatDateTime(d.lastSeenAt)} · Active sessions: ${d.activeSessions || 0}${isRevoked ? ` · Revoked by ${d.revokedBy || "admin"}` : ""}`
-            })
-          ]),
-          canRevoke
-            ? el("button", {
-                type: "button",
-                class: "admin-btn-sm admin-btn-danger",
-                text: "Revoke Device",
-                onclick: async () => {
-                  if (!window.confirm(`Revoke device "${d.deviceLabel}" for ${d.memberId}? All active sessions on this device will end immediately.`)) return;
-                  const res = await apiJson(`./api/admin/devices/${encodeURIComponent(d.id)}/revoke`, {
-                    method: "POST",
-                    body: JSON.stringify({ reason: "Revoked from Admin Dashboard" })
-                  });
-                  setBoxMessage("adminDevicesMsg", res.data.message || (res.ok ? "Device revoked." : "Failed."), res.ok ? "ok" : "error");
-                  if (res.ok) {
-                    loadAdminDevices();
-                    loadAdminSessions();
-                  }
-                }
-              })
-            : null
-        ])
-      );
-    });
-  }
-
-  /* ---------- Protected Sermon Uploads ---------- */
-
-  async function loadAdminSermons() {
-    const list = document.getElementById("adminSermonsList");
-    if (!list || !hasPermission("videos.manage")) return;
-    const { ok, data } = await apiJson("./api/sermons?includeUnpublished=1");
-    clearNode(list);
-    if (!ok || !data.success) {
-      list.appendChild(el("p", { class: "auth-muted", text: data.message || "Unable to load protected sermons." }));
-      return;
-    }
-    const sermons = Array.isArray(data.sermons) ? data.sermons : [];
-    if (!sermons.length) {
-      list.appendChild(el("p", { class: "auth-muted", text: "No protected sermons uploaded yet." }));
-      return;
-    }
-    sermons.forEach((s) => {
-      const actions = [
-        el("button", {
-          type: "button",
-          class: s.isPublished ? "admin-btn-sm" : "admin-btn-sm admin-btn-ok",
-          text: s.isPublished ? "Unpublish" : "Publish",
-          onclick: async () => {
-            const action = s.isPublished ? "unpublish" : "publish";
-            const res = await apiJson(`./api/admin/sermons/${encodeURIComponent(s.id)}/${action}`, { method: "POST" });
-            notifyToast(res.ok ? `Sermon ${s.isPublished ? "unpublished" : "published"}` : res.data.message || "Action failed");
-            if (res.ok) loadAdminSermons();
-          }
-        }),
-        el("button", {
-          type: "button",
-          class: "admin-btn-sm admin-btn-danger",
-          text: "Delete",
-          onclick: async () => {
-            if (!window.confirm(`Delete protected sermon "${s.title}"? This removes the uploaded file.`)) return;
-            const res = await apiJson(`./api/admin/sermons/${encodeURIComponent(s.id)}`, { method: "DELETE" });
-            notifyToast(res.ok ? "Sermon deleted" : res.data.message || "Delete failed");
-            if (res.ok) loadAdminSermons();
-          }
-        })
-      ];
-      list.appendChild(
-        el("div", { class: "auth-item-row" }, [
-          el("div", { class: "auth-item-meta" }, [
-            el("div", { class: "auth-item-title" }, [
-              `${s.title} `,
-              el("span", { class: s.isPublished ? "st-badge st-badge-ok" : "st-badge st-badge-warn", text: s.isPublished ? "PUBLISHED" : "DRAFT" }),
-              s.category ? " " : null,
-              s.category ? el("span", { class: "st-badge st-badge-muted", text: s.category }) : null
-            ]),
-            el("div", {
-              class: "auth-item-sub",
-              text: `${s.preacher ? `${s.preacher} · ` : ""}${s.sermonDate || ""} · ${s.hasProtectedFile ? "Protected Stream Ready" : "No file attached"}`
-            })
-          ]),
-          el("div", { class: "auth-member-actions" }, actions)
-        ])
-      );
-    });
-  }
-
-  function formatApkSize(bytes) {
-    const n = Number(bytes) || 0;
-    if (n <= 0) return "0 MB";
-    if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
-    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-  }
-
-  async function loadAdminAppUpdates() {
-    const activeBox = document.getElementById("adminActiveApkCard");
-    const list = document.getElementById("adminApkReleasesList");
-    const minInput = document.getElementById("adminApkMinSupportedInput");
-    const certEl = document.getElementById("adminApkPinnedCertValue");
-    if (!list) return;
-
-    const { ok, data } = await apiJson("./api/admin/app-updates");
-    clearNode(list);
-    if (activeBox) clearNode(activeBox);
-
-    if (!ok || !data.success) {
-      list.appendChild(el("p", { class: "auth-muted", text: data.message || "Unable to load APK releases." }));
-      return;
-    }
-
-    if (minInput) minInput.value = String(data.minimumSupportedVersionCode || 1);
-    if (certEl) {
-      certEl.textContent = data.pinnedCertSha256Formatted
-        ? data.pinnedCertSha256Formatted
-        : "Not pinned yet (will auto-pin on first verified signed APK upload)";
-    }
-
-    const releases = Array.isArray(data.releases) ? data.releases : [];
-    const active = releases.find((r) => r.isActive) || null;
-
-    if (activeBox) {
-      if (!active) {
-        activeBox.appendChild(
-          el("p", { class: "auth-muted", style: "margin:0;", text: "No APK release is currently published. Upload a signed release APK below to enable automatic update notifications." })
-        );
-      } else {
-        activeBox.appendChild(
-          el("div", { class: "auth-member-card", style: "margin:0;" }, [
-            el("div", { class: "auth-member-info" }, [
-              el("div", { class: "auth-member-title" }, [
-                `v${active.versionName} (Build ${active.versionCode}) `,
-                el("span", { class: "st-badge st-badge-ok", text: "LIVE" }),
-                " ",
-                el("span", {
-                  class: active.isMandatory ? "st-badge st-badge-bad" : "st-badge st-badge-gold",
-                  text: active.isMandatory ? "MANDATORY" : "OPTIONAL"
-                }),
-                " ",
-                el("span", { class: "st-badge st-badge-muted", text: `Min Build ${data.minimumSupportedVersionCode}` })
-              ]),
-              el("div", {
-                class: "auth-item-sub",
-                text: `${formatApkSize(active.fileSize)} · Published ${formatDateTime(active.publishedAt)} · Scheme: ${active.signingScheme || "—"}`
-              }),
-              el("div", {
-                class: "auth-item-sub",
-                text: `SHA-256: ${active.sha256 ? `${active.sha256.slice(0, 20)}…${active.sha256.slice(-10)}` : "—"}`
-              }),
-              active.releaseNotes
-                ? el("div", { class: "auth-item-sub", style: "margin-top:4px;white-space:pre-line;", text: active.releaseNotes })
-                : null
-            ])
-          ])
-        );
-      }
-    }
-
-    if (!releases.length) {
-      list.appendChild(el("p", { class: "auth-muted", text: "No APK releases uploaded yet." }));
-      return;
-    }
-
-    releases.forEach((r) => {
-      const actions = [];
-      if (!r.isActive) {
-        if (r.status === "published") {
-          actions.push(
-            el("button", {
-              type: "button",
-              class: "admin-btn-sm admin-btn-ok",
-              text: "Roll Back Here",
-              onclick: async () => {
-                if (!window.confirm(`Roll back the active APK release to v${r.versionName} (build ${r.versionCode})?`)) return;
-                const res = await apiJson(`./api/admin/app-updates/${encodeURIComponent(r.id)}/rollback`, { method: "POST" });
-                setBoxMessage("adminApkMsg", res.data.message || (res.ok ? "Rolled back." : "Rollback failed."), res.ok ? "ok" : "error");
-                if (res.ok) {
-                  loadAdminAppUpdates();
-                  window.shalomAppUpdater?.checkForUpdates({ force: true });
-                }
-              }
-            })
-          );
-        } else {
-          actions.push(
-            el("button", {
-              type: "button",
-              class: "admin-btn-sm admin-btn-ok",
-              text: "Publish",
-              onclick: async () => {
-                const res = await apiJson(`./api/admin/app-updates/${encodeURIComponent(r.id)}/publish`, { method: "POST" });
-                setBoxMessage("adminApkMsg", res.data.message || (res.ok ? "Published." : "Publish failed."), res.ok ? "ok" : "error");
-                if (res.ok) {
-                  loadAdminAppUpdates();
-                  window.shalomAppUpdater?.checkForUpdates({ force: true });
-                }
-              }
-            })
-          );
-        }
-      }
-
-      actions.push(
-        el("button", {
-          type: "button",
-          class: "admin-btn-sm",
-          text: r.isMandatory ? "Make Optional" : "Make Mandatory",
-          onclick: async () => {
-            const res = await apiJson(`./api/admin/app-updates/${encodeURIComponent(r.id)}`, {
-              method: "PUT",
-              body: JSON.stringify({
-                isMandatory: !r.isMandatory,
-                ...(!r.isMandatory ? { minSupportedVersionCode: r.versionCode } : {})
-              })
-            });
-            setBoxMessage("adminApkMsg", res.data.message || (res.ok ? "Updated." : "Failed."), res.ok ? "ok" : "error");
-            if (res.ok) {
-              loadAdminAppUpdates();
-              window.shalomAppUpdater?.checkForUpdates({ force: true });
-            }
-          }
-        })
-      );
-
-      if (!r.isActive) {
-        actions.push(
-          el("button", {
-            type: "button",
-            class: "admin-btn-sm admin-btn-danger",
-            text: "Delete",
-            onclick: async () => {
-              if (!window.confirm(`Delete APK release v${r.versionName} (build ${r.versionCode}) from server storage?`)) return;
-              const res = await apiJson(`./api/admin/app-updates/${encodeURIComponent(r.id)}`, { method: "DELETE" });
-              setBoxMessage("adminApkMsg", res.data.message || (res.ok ? "Deleted." : "Failed."), res.ok ? "ok" : "error");
-              if (res.ok) loadAdminAppUpdates();
-            }
-          })
-        );
-      }
-
-      list.appendChild(
-        el("div", { class: "auth-member-card" }, [
-          el("div", { class: "auth-member-info" }, [
-            el("div", { class: "auth-member-title" }, [
-              `v${r.versionName} (Build ${r.versionCode}) `,
-              r.isActive
-                ? el("span", { class: "st-badge st-badge-ok", text: "ACTIVE" })
-                : el("span", { class: "st-badge st-badge-muted", text: r.status.toUpperCase() }),
-              " ",
-              el("span", {
-                class: r.isMandatory ? "st-badge st-badge-bad" : "st-badge st-badge-gold",
-                text: r.isMandatory ? "MANDATORY" : "OPTIONAL"
-              }),
-              " ",
-              el("span", {
-                class: r.signatureVerified ? "st-badge st-badge-ok" : "st-badge st-badge-warn",
-                text: r.signatureVerified ? `${(r.signingScheme || "v2").toUpperCase()} VERIFIED` : `${(r.signingScheme || "v1").toUpperCase()} CERT`
-              })
-            ]),
-            el("div", {
-              class: "auth-item-sub",
-              text: `${formatApkSize(r.fileSize)} · Min Build ${r.minSupportedVersionCode} · ${formatDateTime(r.publishedAt || r.createdAt)} · By ${r.uploadedBy || "Admin"}`
-            }),
-            el("div", {
-              class: "auth-item-sub",
-              text: `SHA-256: ${r.sha256 ? `${r.sha256.slice(0, 18)}…${r.sha256.slice(-8)}` : "—"} · Cert: ${r.certSha256 ? `${r.certSha256.slice(0, 16)}…` : "—"}`
-            }),
-            r.releaseNotes
-              ? el("div", { class: "auth-item-sub", style: "white-space:pre-line;", text: r.releaseNotes })
-              : null
-          ]),
-          el("div", { class: "auth-member-actions" }, actions)
-        ])
-      );
-    });
-  }
-
   function bindAdminEvents() {
     document.getElementById("adminNavLibraryBtn")?.addEventListener("click", () => switchAdminSection("library"));
     document.getElementById("adminNavMembersBtn")?.addEventListener("click", () => switchAdminSection("members"));
     document.getElementById("adminNavMonitoringBtn")?.addEventListener("click", () => switchAdminSection("monitoring"));
     document.getElementById("adminNavSessionsBtn")?.addEventListener("click", () => switchAdminSection("sessions"));
-    document.getElementById("adminNavUpdatesBtn")?.addEventListener("click", () => switchAdminSection("updates"));
     document.getElementById("adminNavAuditBtn")?.addEventListener("click", () => switchAdminSection("audit"));
 
     document.getElementById("adminMemberFilterBtn")?.addEventListener("click", () => {
@@ -2413,51 +1533,6 @@
         state.membersPage += 1;
         loadAdminMembers();
       }
-    });
-
-    async function downloadAuthedXlsx(url, method, fallbackName) {
-      try {
-        const res = await fetch(url, {
-          method,
-          credentials: "same-origin",
-          headers: {
-            "X-Requested-With": "ShalomTabernacle",
-            ...(state.accessToken ? { Authorization: `Bearer ${state.accessToken}` } : {})
-          }
-        });
-        if (!res.ok) {
-          let msg = "Excel download failed.";
-          try {
-            const errJson = await res.json();
-            if (errJson?.message) msg = errJson.message;
-          } catch {}
-          notifyToast(msg);
-          return;
-        }
-        const blob = await res.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = blobUrl;
-        a.download = fallbackName;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
-        notifyToast(`Downloaded ${fallbackName}`);
-      } catch {
-        notifyToast("Unable to download Excel sheet.");
-      }
-    }
-
-    document.getElementById("adminExportMembersXlsxBtn")?.addEventListener("click", () => {
-      downloadAuthedXlsx("./api/admin/members/export-xlsx", "GET", "shalom-tabernacle-members.xlsx");
-    });
-    document.getElementById("adminDownloadCredsXlsxBtn")?.addEventListener("click", () => {
-      downloadAuthedXlsx("./api/admin/members/download-credentials-xlsx", "GET", "shalom-tabernacle-credentials.xlsx");
-    });
-    document.getElementById("adminGenerateCredsXlsxBtn")?.addEventListener("click", async () => {
-      await downloadAuthedXlsx("./api/admin/members/generate-credentials-xlsx", "POST", "shalom-tabernacle-credentials.xlsx");
-      loadAdminMembers();
     });
 
     document.getElementById("adminLoginFilterBtn")?.addEventListener("click", () => {
@@ -2484,21 +1559,7 @@
     });
 
     document.getElementById("adminRefreshSessionsBtn")?.addEventListener("click", loadAdminSessions);
-    document.getElementById("adminRefreshDevicesBtn")?.addEventListener("click", loadAdminDevices);
-    document.getElementById("adminSaveDeviceLimitBtn")?.addEventListener("click", async () => {
-      setBoxMessage("adminDevicesMsg", "");
-      const val = Number(document.getElementById("adminDeviceLimitInput")?.value);
-      const { ok, data } = await apiJson("./api/admin/config/device-limit", {
-        method: "POST",
-        body: JSON.stringify({ maxDevicesPerFamily: val })
-      });
-      setBoxMessage("adminDevicesMsg", data.message || (ok ? "Saved." : "Invalid limit."), ok ? "ok" : "error");
-      if (ok) loadAdminDevices();
-    });
     document.getElementById("adminRefreshAuditBtn")?.addEventListener("click", loadAdminAuditLogs);
-
-    const createWrap = document.getElementById("adminCreateMemberWrap");
-    if (createWrap) bindPasswordToggles(createWrap);
 
     document.getElementById("adminCreateMemberForm")?.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -2506,11 +1567,9 @@
       const payload = {
         fullName: document.getElementById("adminNewMemberName")?.value.trim() || "",
         mobile: document.getElementById("adminNewMemberMobile")?.value.trim() || "",
-        memberId: document.getElementById("adminNewMemberId")?.value.trim() || "",
-        password: document.getElementById("adminNewMemberPassword")?.value || "",
         email: document.getElementById("adminNewMemberEmail")?.value.trim() || "",
         familyInfo: document.getElementById("adminNewMemberFamily")?.value.trim() || "",
-        status: document.getElementById("adminNewMemberStatus")?.value || "APPROVED",
+        status: document.getElementById("adminNewMemberStatus")?.value || "PENDING",
         adminNotes: document.getElementById("adminNewMemberNotes")?.value.trim() || ""
       };
       const roleEl = document.getElementById("adminNewMemberRole");
@@ -2525,16 +1584,12 @@
       if (ok && data.success) {
         event.target.reset();
         setBoxMessage("adminCreateMemberMsg", data.message || "Member created.", "ok");
-        if (data.passwordAssigned) {
-          notifyToast(`Created ${data.member?.memberId || ""} — ready to sign in!`);
-        } else {
-          showSecretCodeModal(
-            "Member Created — One-Time Setup Code",
-            data.member?.memberId || "",
-            data.setupCode || "",
-            "Share this Member ID and one-time setup code privately so the member can set their password. This code is shown only once."
-          );
-        }
+        showSecretCodeModal(
+          "Member Created — One-Time Setup Code",
+          data.member?.memberId || "",
+          data.setupCode || "",
+          "Share this Member ID and one-time setup code privately so the member can set their password. This code is shown only once."
+        );
         loadAdminMembers();
         loadAdminOverview();
       } else {
@@ -2556,322 +1611,24 @@
       const m = document.getElementById("adminMemberDetailModal");
       if (m) m.hidden = true;
     });
-
-    // Excel Family Import (.xlsx / .xls)
-    document.getElementById("adminImportClearBtn")?.addEventListener("click", () => {
-      clearImportPreviewUI();
-      setBoxMessage("adminImportMsg", "");
-      const input = document.getElementById("adminImportFileInput");
-      if (input) input.value = "";
-    });
-
-    document.getElementById("adminImportPreviewBtn")?.addEventListener("click", async () => {
-      setBoxMessage("adminImportMsg", "");
-      const fileInput = document.getElementById("adminImportFileInput");
-      const file = fileInput?.files?.[0];
-      if (!file) {
-        setBoxMessage("adminImportMsg", "Please select an .xlsx or .xls file first.");
-        return;
-      }
-      const formData = new FormData();
-      formData.append("file", file);
-      const btn = document.getElementById("adminImportPreviewBtn");
-      if (btn) btn.disabled = true;
-      const { ok, data } = await apiJson("./api/admin/members/import-excel/preview", {
-        method: "POST",
-        body: formData
-      });
-      if (btn) btn.disabled = false;
-      if (ok && data.success && data.preview) {
-        renderImportPreview(data.preview);
-        setBoxMessage(
-          "adminImportMsg",
-          `Preview ready (${data.preview.validCount} valid, ${data.preview.duplicateCount} duplicate, ${data.preview.invalidCount} invalid). Review below before confirming.`,
-          "ok"
-        );
-      } else {
-        clearImportPreviewUI();
-        setBoxMessage("adminImportMsg", data.message || "Could not preview Excel file.");
-      }
-    });
-
-    document.getElementById("adminImportCommitBtn")?.addEventListener("click", async () => {
-      const preview = state.activeImportPreview;
-      if (!preview?.previewId) {
-        setBoxMessage("adminImportMsg", "Please preview a spreadsheet first.");
-        return;
-      }
-      const overwriteExisting = Boolean(document.getElementById("adminImportOverwriteChk")?.checked);
-      const btn = document.getElementById("adminImportCommitBtn");
-      if (btn) btn.disabled = true;
-      const { ok, data } = await apiJson("./api/admin/members/import-excel/commit", {
-        method: "POST",
-        body: JSON.stringify({ previewId: preview.previewId, overwriteExisting })
-      });
-      if (btn) btn.disabled = false;
-      if (ok && data.success) {
-        clearImportPreviewUI();
-        const input = document.getElementById("adminImportFileInput");
-        if (input) input.value = "";
-        setBoxMessage("adminImportMsg", data.message || "Import complete.", "ok");
-        notifyToast(data.message || "Family import complete");
-        loadAdminMembers();
-        loadAdminOverview();
-        if (hasPermission("super_admin")) loadAdminBackups();
-      } else {
-        setBoxMessage("adminImportMsg", data.message || "Import failed.");
-      }
-    });
-
-    // Google Sheets Integration (client-side Firebase Auth popup, in-memory token only)
-    const gsConnectCheck = () => {
-      if (window.shalomGoogleSheets && typeof window.shalomGoogleSheets.onChange === "function") {
-        window.shalomGoogleSheets.onChange(syncGoogleSheetsUI);
-        return true;
-      }
-      return false;
-    };
-    if (!gsConnectCheck()) {
-      window.addEventListener("load", () => gsConnectCheck(), { once: true });
-    }
-
-    document.getElementById("adminGoogleSignInBtn")?.addEventListener("click", async () => {
-      setBoxMessage("adminGoogleSheetsMsg", "");
-      if (!window.shalomGoogleSheets) {
-        setBoxMessage("adminGoogleSheetsMsg", "Google Sheets module is still loading. Please try again.");
-        return;
-      }
-      const btn = document.getElementById("adminGoogleSignInBtn");
-      if (btn) btn.disabled = true;
-      try {
-        await window.shalomGoogleSheets.signIn();
-        await refreshGoogleSpreadsheets();
-        notifyToast("Google Sheets connected");
-      } catch (err) {
-        setBoxMessage("adminGoogleSheetsMsg", err?.message || "Google Sign-In was cancelled or blocked. Allow pop-ups and try again.");
-      } finally {
-        if (btn) btn.disabled = false;
-      }
-    });
-
-    document.getElementById("adminGoogleDisconnectBtn")?.addEventListener("click", async () => {
-      if (window.shalomGoogleSheets) await window.shalomGoogleSheets.signOut();
-      setBoxMessage("adminGoogleSheetsMsg", "Disconnected from Google Sheets.", "ok");
-    });
-
-    document.getElementById("adminGoogleRefreshListsBtn")?.addEventListener("click", refreshGoogleSpreadsheets);
-
-    document.getElementById("adminGoogleSheetSelect")?.addEventListener("change", (event) => {
-      refreshGoogleSheetTabs(event.target.value);
-    });
-
-    document.getElementById("adminGooglePreviewImportBtn")?.addEventListener("click", async () => {
-      setBoxMessage("adminGoogleSheetsMsg", "");
-      const sheetSel = document.getElementById("adminGoogleSheetSelect");
-      const tabSel = document.getElementById("adminGoogleTabSelect");
-      const spreadsheetId = sheetSel?.value || "";
-      const tabName = tabSel?.value || "";
-      if (!spreadsheetId || !tabName) {
-        setBoxMessage("adminGoogleSheetsMsg", "Please select both a spreadsheet and a sheet tab.");
-        return;
-      }
-      const sheetTitle = sheetSel?.options[sheetSel.selectedIndex]?.text || spreadsheetId;
-      try {
-        const readRes = await window.shalomGoogleSheets.readTab(spreadsheetId, tabName);
-        const rows = Array.isArray(readRes.rows) ? readRes.rows : [];
-        if (!rows.length) {
-          setBoxMessage("adminGoogleSheetsMsg", "No data rows found in the selected tab.");
-          return;
-        }
-        const { ok, data } = await apiJson("./api/admin/members/import-excel/preview", {
-          method: "POST",
-          body: JSON.stringify({ rows, source: `Google Sheet: ${sheetTitle} / ${tabName}` })
-        });
-        if (ok && data.success && data.preview) {
-          renderImportPreview(data.preview);
-          setBoxMessage("adminGoogleSheetsMsg", `Loaded ${rows.length} row(s) into the preview table above. Review and confirm import.`, "ok");
-          document.getElementById("adminExcelImportWrap")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        } else {
-          setBoxMessage("adminGoogleSheetsMsg", data.message || "Could not validate Google Sheet rows.");
-        }
-      } catch (err) {
-        setBoxMessage("adminGoogleSheetsMsg", err?.message || "Could not read Google Sheet.");
-      }
-    });
-
-    document.getElementById("adminGoogleExportRosterBtn")?.addEventListener("click", async () => {
-      setBoxMessage("adminGoogleSheetsMsg", "");
-      const sheetSel = document.getElementById("adminGoogleSheetSelect");
-      const tabSel = document.getElementById("adminGoogleTabSelect");
-      const spreadsheetId = sheetSel?.value || "";
-      const tabName = tabSel?.value || "";
-      if (!spreadsheetId || !tabName) {
-        setBoxMessage("adminGoogleSheetsMsg", "Please select both a spreadsheet and a sheet tab first.");
-        return;
-      }
-      const sheetTitle = sheetSel?.options[sheetSel.selectedIndex]?.text || spreadsheetId;
-      const confirmed = window.confirm(
-        `Export the family roster (Member ID, Family Name, Mobile, Email, Family Details, Role, Status, Blocked, Last Login) to:\n\nSpreadsheet: "${sheetTitle}"\nTab: "${tabName}"\n\nExisting cells starting at A1 will be overwritten. Passwords and password hashes are NEVER exported. Continue?`
-      );
-      if (!confirmed) return;
-      try {
-        const res = await window.shalomGoogleSheets.exportFamiliesToSheet(spreadsheetId, tabName);
-        setBoxMessage("adminGoogleSheetsMsg", res.message || "Exported family roster.", "ok");
-        notifyToast(res.message || "Exported to Google Sheet");
-      } catch (err) {
-        setBoxMessage("adminGoogleSheetsMsg", err?.message || "Could not export to Google Sheet.");
-      }
-    });
-
-    // JSON Backups & Restore (Super Admin)
-    document.getElementById("adminRefreshBackupsBtn")?.addEventListener("click", loadAdminBackups);
-    document.getElementById("adminCreateBackupBtn")?.addEventListener("click", async () => {
-      setBoxMessage("adminBackupsMsg", "");
-      const btn = document.getElementById("adminCreateBackupBtn");
-      if (btn) btn.disabled = true;
-      const { ok, data } = await apiJson("./api/admin/backups", { method: "POST" });
-      if (btn) btn.disabled = false;
-      setBoxMessage("adminBackupsMsg", data.message || (ok ? "Backup created." : "Backup failed."), ok ? "ok" : "error");
-      if (ok) loadAdminBackups();
-    });
-
-    // Protected Sermon Upload
-    document.getElementById("adminRefreshSermonsBtn")?.addEventListener("click", loadAdminSermons);
-    document.getElementById("adminSermonUploadForm")?.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      setBoxMessage("adminSermonUploadMsg", "");
-      const fileInput = document.getElementById("adminSermonFileInput");
-      const file = fileInput?.files?.[0];
-      if (!file) {
-        setBoxMessage("adminSermonUploadMsg", "Please choose a video or audio file.");
-        return;
-      }
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("title", document.getElementById("adminSermonTitle")?.value.trim() || "");
-      formData.append("category", document.getElementById("adminSermonCategory")?.value.trim() || "General");
-      formData.append("preacher", document.getElementById("adminSermonPreacher")?.value.trim() || "");
-      formData.append("description", document.getElementById("adminSermonDesc")?.value.trim() || "");
-      formData.append("isPublished", document.getElementById("adminSermonPublishedChk")?.checked ? "true" : "false");
-
-      const btn = document.getElementById("adminSermonUploadBtn");
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = "Uploading...";
-      }
-      const { ok, data } = await apiJson("./api/admin/sermons/upload", {
-        method: "POST",
-        body: formData
-      });
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = "Upload Protected Sermon";
-      }
-      if (ok && data.success) {
-        event.target.reset();
-        setBoxMessage("adminSermonUploadMsg", `Uploaded "${data.sermon?.title || "sermon"}" to protected storage.`, "ok");
-        notifyToast("Protected sermon uploaded");
-        loadAdminSermons();
-      } else {
-        setBoxMessage("adminSermonUploadMsg", data.message || "Could not upload sermon.");
-      }
-    });
-
-    // Android APK Release Management (Super Admin only)
-    document.getElementById("adminRefreshApkBtn")?.addEventListener("click", loadAdminAppUpdates);
-    document.getElementById("adminApkSavePolicyBtn")?.addEventListener("click", async () => {
-      setBoxMessage("adminApkMsg", "");
-      const minCode = Number(document.getElementById("adminApkMinSupportedInput")?.value);
-      const { ok, data } = await apiJson("./api/admin/app-updates/policy", {
-        method: "PUT",
-        body: JSON.stringify({ minimumSupportedVersionCode: minCode })
-      });
-      setBoxMessage("adminApkMsg", data.message || (ok ? "Policy updated." : "Could not save policy."), ok ? "ok" : "error");
-      if (ok) {
-        loadAdminAppUpdates();
-        window.shalomAppUpdater?.checkForUpdates({ force: true });
-      }
-    });
-
-    document.getElementById("adminApkUploadForm")?.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      setBoxMessage("adminApkUploadMsg", "");
-      const fileInput = document.getElementById("adminApkFileInput");
-      const file = fileInput?.files?.[0];
-      if (!file) {
-        setBoxMessage("adminApkUploadMsg", "Please choose a signed .apk file.");
-        return;
-      }
-      const fd = new FormData();
-      fd.append("file", file);
-      const vName = document.getElementById("adminApkVersionName")?.value.trim() || "";
-      const vCode = document.getElementById("adminApkVersionCode")?.value.trim() || "";
-      const minSup = document.getElementById("adminApkMinVersionCode")?.value.trim() || "";
-      if (vName) fd.append("versionName", vName);
-      if (vCode) fd.append("versionCode", vCode);
-      if (minSup) fd.append("minSupportedVersionCode", minSup);
-      fd.append("releaseNotes", document.getElementById("adminApkReleaseNotes")?.value.trim() || "");
-      fd.append("isMandatory", document.getElementById("adminApkMandatoryChk")?.checked ? "true" : "false");
-      fd.append("publishNow", document.getElementById("adminApkPublishNowChk")?.checked ? "true" : "false");
-
-      const btn = document.getElementById("adminApkUploadBtn");
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = "Verifying & Uploading...";
-      }
-      const { ok, data } = await apiJson("./api/admin/app-updates/upload", {
-        method: "POST",
-        body: fd
-      });
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = "Upload & Verify Signed APK";
-      }
-      if (ok && data.success) {
-        event.target.reset();
-        setBoxMessage("adminApkUploadMsg", data.message || "APK verified and saved.", "ok");
-        notifyToast(data.message || "APK uploaded");
-        loadAdminAppUpdates();
-        window.shalomAppUpdater?.checkForUpdates({ force: true });
-      } else {
-        setBoxMessage("adminApkUploadMsg", data.message || "APK verification failed.");
-      }
-    });
   }
 
   /* ---------- Lifecycle ---------- */
 
   async function logout() {
     try {
-      const native = isNativeAndroid();
-      const storedRt = native ? await secureStoreGet(NATIVE_RT_KEY) : null;
-      await fetch(getApiUrl("api/auth/logout"), {
+      await fetch("./api/auth/logout", {
         method: "POST",
-        credentials: native ? "omit" : "same-origin",
+        credentials: "same-origin",
         headers: {
           [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
-          ...(native ? { "X-Client-Platform": "android", "Content-Type": "application/json" } : {}),
           ...(state.accessToken ? { Authorization: `Bearer ${state.accessToken}` } : {})
-        },
-        body: native ? JSON.stringify({ clientPlatform: "android", refreshToken: storedRt || "" }) : undefined
+        }
       });
     } catch {}
-    await secureStoreRemove(NATIVE_RT_KEY);
     clearSessionState();
     showGateScreen(state.needsSetup ? "setup" : "login");
     notifyToast("Signed out");
-  }
-
-  async function logoutAllDevices() {
-    try {
-      const { ok, data } = await apiJson("./api/auth/logout-all", { method: "POST" });
-      if (ok && data.success) {
-        notifyToast(data.message || "Signed out from all devices");
-      }
-    } catch {}
-    await secureStoreRemove(NATIVE_RT_KEY);
-    clearSessionState();
-    showGateScreen(state.needsSetup ? "setup" : "login");
   }
 
   async function init(options = {}) {
