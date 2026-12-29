@@ -1054,12 +1054,6 @@ export function createAuthStore({
       const seedRaw = await readStrictJson(defaultDotDataFamilies, ".data/families.json").catch(() => null);
       const seedDb = seedRaw ? normalizeDb(seedRaw) : null;
       if (seedDb && seedDb.users.some((u) => Boolean(u.passwordHash))) {
-        const hasImportedSuperAdmin = seedDb.users.some(
-          (u) => u.role === ROLES.SUPER_ADMIN && Boolean(u.passwordHash)
-        );
-        if (hasImportedSuperAdmin) {
-          db.users = db.users.filter((u) => !(u.isEnvManaged && !u.passwordHash));
-        }
         const existingIds = new Set(db.users.map((u) => String(u.memberId || "").toUpperCase()));
         let importedCount = 0;
         for (const su of seedDb.users) {
