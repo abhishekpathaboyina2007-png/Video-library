@@ -6828,10 +6828,12 @@ async function getInstalledAppVersion() {
 }
 
 function setUpdateStatus(message, hasUpdate = false) {
-  const statusEl = document.getElementById("updateCheckStatus");
-  if (!statusEl) return;
-  statusEl.textContent = message;
-  statusEl.classList.toggle("has-update", Boolean(hasUpdate));
+  ["updateCheckStatus", "aboutUpdateCheckStatus"].forEach((id) => {
+    const statusEl = document.getElementById(id);
+    if (!statusEl) return;
+    statusEl.textContent = message;
+    statusEl.classList.toggle("has-update", Boolean(hasUpdate));
+  });
 }
 
 function showUpdateAvailableUI(updateInfo, { showBanner = true } = {}) {
@@ -6884,24 +6886,102 @@ function hideUpdateBanner() {
   if (banner) banner.hidden = true;
 }
 
+async function checkWebServiceWorkerUpdate({ manual = false } = {}) {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+    if (manual) {
+      setUpdateStatus("You are using the web version. Refresh the page anytime to get the latest updates.");
+    }
+    return false;
+  }
+
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) {
+      if (manual) {
+        setUpdateStatus("You are using the latest deployed web version.");
+      }
+      return false;
+    }
+
+    if (registration.waiting) {
+      if (manual) {
+        setUpdateStatus("A new version is ready! Applying update now...", true);
+      }
+      registration.waiting.postMessage({ type: "SKIP_WAITING" });
+      return true;
+    }
+
+    await registration.update();
+
+    if (registration.waiting) {
+      if (manual) {
+        setUpdateStatus("New update downloaded! Applying update now...", true);
+      }
+      registration.waiting.postMessage({ type: "SKIP_WAITING" });
+      return true;
+    }
+
+    if (registration.installing) {
+      if (manual) {
+        setUpdateStatus("Downloading the latest update in the background...", true);
+      }
+      registration.installing.addEventListener("statechange", function onState() {
+        if (this.state === "installed" && navigator.serviceWorker.controller) {
+          setUpdateStatus("Update installed! Reloading to activate...", true);
+        }
+      });
+      return true;
+    }
+
+    if (manual) {
+      const ver = await getInstalledAppVersion();
+      setUpdateStatus(`You are already on the latest web version (v${ver}).`);
+    }
+    return false;
+  } catch {
+    if (manual) {
+      setUpdateStatus("Could not check for web updates right now. Please check your connection and try again.");
+    }
+    return false;
+  }
+}
+
 async function checkForAppUpdate({ manual = false } = {}) {
-  const checkBtn = document.getElementById("checkUpdateBtn");
+  const checkBtns = [
+    document.getElementById("checkUpdateBtn"),
+    document.getElementById("aboutCheckUpdateBtn")
+  ].filter(Boolean);
   const versionLabel = document.getElementById("settingsCurrentVersion");
+  const aboutVersionLabel = document.getElementById("aboutAppVersion");
   const repo = getConfiguredUpdateRepo();
   const currentVersion = await getInstalledAppVersion();
 
-  if (versionLabel) {
-    versionLabel.textContent = isNativeCapacitorApp()
-      ? `Android App v${currentVersion}`
-      : `Web Version (${currentVersion}) — updates automatically`;
+  const versionText = isNativeCapacitorApp()
+    ? `Android App v${currentVersion}`
+    : `Web Version (${currentVersion}) — updates automatically`;
+  if (versionLabel) versionLabel.textContent = versionText;
+  if (aboutVersionLabel) aboutVersionLabel.textContent = versionText;
+
+  if (!isNativeCapacitorApp()) {
+    if (!manual) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setUpdateStatus("You are offline. Connect to the internet and try again.");
+      return;
+    }
+    checkBtns.forEach((btn) => { btn.disabled = true; });
+    setUpdateStatus("Checking for updates...");
+    try {
+      await checkWebServiceWorkerUpdate({ manual: true });
+    } finally {
+      checkBtns.forEach((btn) => { btn.disabled = false; });
+    }
+    return;
   }
 
   if (!repo) {
     if (manual) {
       setUpdateStatus(
-        isNativeCapacitorApp()
-          ? "Update repo is not configured in this build yet. Rebuild via GitHub Actions to enable automatic checks."
-          : "You are using the web version, which updates automatically when new changes are deployed."
+        "Update repo is not configured in this build yet. Rebuild via GitHub Actions to enable automatic checks."
       );
     }
     return;
@@ -6923,7 +7003,7 @@ async function checkForAppUpdate({ manual = false } = {}) {
     return;
   }
 
-  if (checkBtn) checkBtn.disabled = true;
+  if (checkBtns.length) checkBtns.forEach((btn) => { btn.disabled = true; });
   if (manual) setUpdateStatus("Checking for updates...");
 
   try {
@@ -6998,19 +7078,43 @@ async function checkForAppUpdate({ manual = false } = {}) {
       setUpdateStatus("Could not reach GitHub Releases. Please check your connection and try again.");
     }
   } finally {
-    if (checkBtn) checkBtn.disabled = false;
+    checkBtns.forEach((btn) => { btn.disabled = false; });
   }
+}
+
+function openSettingsSection(sectionId) {
+  if (typeof showView === "function") {
+    showView("settings");
+  }
+  if (!sectionId) return;
+  setTimeout(() => {
+    const target = document.getElementById(sectionId);
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.classList.add("is-highlighted");
+    setTimeout(() => target.classList.remove("is-highlighted"), 1800);
+  }, 60);
 }
 
 function initAppUpdateChecker() {
   const checkBtn = document.getElementById("checkUpdateBtn");
+  const aboutCheckBtn = document.getElementById("aboutCheckUpdateBtn");
   const dismissBtn = document.getElementById("updateBannerDismissBtn");
 
-  checkBtn?.addEventListener("click", async () => {
+  const runManualUpdateCheck = async () => {
     await checkForAppUpdate({ manual: true });
     if (isNativeCapacitorApp()) {
       await checkAndStageOtaUpdate({ manual: true });
     }
+  };
+
+  checkBtn?.addEventListener("click", runManualUpdateCheck);
+  aboutCheckBtn?.addEventListener("click", runManualUpdateCheck);
+
+  document.querySelectorAll("[data-open-settings-section]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      openSettingsSection(btn.getAttribute("data-open-settings-section") || "");
+    });
   });
 
   dismissBtn?.addEventListener("click", () => {
@@ -7089,30 +7193,40 @@ function saveOtaStatus(text) {
 
 async function refreshUpdateVersionLabels() {
   const versionLabel = document.getElementById("settingsCurrentVersion");
+  const aboutVersionLabel = document.getElementById("aboutAppVersion");
   const otaLabel = document.getElementById("settingsOtaBundleInfo");
+  const aboutOtaLabel = document.getElementById("aboutOtaStatus");
   const ver = await getInstalledAppVersion();
   const liveUpdate = getLiveUpdatePlugin();
 
-  if (versionLabel) {
+  const setOtaText = (txt) => {
+    if (otaLabel) otaLabel.textContent = txt;
+    if (aboutOtaLabel) aboutOtaLabel.textContent = txt;
+  };
+
+  if (versionLabel || aboutVersionLabel) {
+    let text = "";
     if (isNativeCapacitorApp()) {
       let codeSuffix = "";
       try {
         const codeRes = await liveUpdate?.getVersionCode?.();
         if (codeRes?.versionCode) codeSuffix = ` (build ${codeRes.versionCode})`;
       } catch {}
-      versionLabel.textContent = `Android App v${ver}${codeSuffix}`;
+      text = `Android App v${ver}${codeSuffix}`;
     } else {
-      versionLabel.textContent = `Web Version (${ver}) — updates automatically`;
+      text = `Web Version (${ver}) — updates automatically`;
     }
+    if (versionLabel) versionLabel.textContent = text;
+    if (aboutVersionLabel) aboutVersionLabel.textContent = text;
   }
 
-  if (otaLabel) {
+  if (otaLabel || aboutOtaLabel) {
     if (!isNativeCapacitorApp()) {
-      otaLabel.textContent = "Web app updates automatically when deployed";
+      setOtaText("Web app updates automatically when deployed");
       return;
     }
     if (!liveUpdate) {
-      otaLabel.textContent = "OTA plugin unavailable in this APK build";
+      setOtaText("OTA plugin unavailable in this APK build");
       return;
     }
     try {
@@ -7123,12 +7237,12 @@ async function refreshUpdateVersionLabels() {
       const activeId = currentRes?.bundleId || getBuiltInBundleId() || "Built-in";
       const nextId = nextRes?.bundleId || null;
       if (nextId && nextId !== currentRes?.bundleId) {
-        otaLabel.textContent = `Active: ${activeId} · Ready for next launch: ${nextId}`;
+        setOtaText(`Active: ${activeId} · Ready for next launch: ${nextId}`);
       } else {
-        otaLabel.textContent = `Active: ${activeId}`;
+        setOtaText(`Active: ${activeId}`);
       }
     } catch {
-      otaLabel.textContent = getBuiltInBundleId() || "Built-in version";
+      setOtaText(getBuiltInBundleId() || "Built-in version");
     }
   }
 }
@@ -7280,6 +7394,9 @@ async function checkAndStageOtaUpdate({ manual = false } = {}) {
 
     // Already running this bundle (either via OTA or built into the APK)
     if (bundleId === currentId || (!currentId && builtInId && bundleId === builtInId)) {
+      if (manual && !latestAvailableUpdate) {
+        setUpdateStatus(`You are already on the latest web update (${bundleId}).`);
+      }
       await refreshUpdateVersionLabels();
       return;
     }

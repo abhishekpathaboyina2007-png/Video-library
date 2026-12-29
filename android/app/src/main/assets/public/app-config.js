@@ -18,5 +18,5 @@
       Do NOT use temporary AI Studio preview URLs (ais-dev-* / ais-pre-*).
    ===================================================================== */
 
-window.UNIVERSAL_PASSWORD = "Shalom@2026";
+window.UNIVERSAL_PASSWORD = "Shalom@2022";
 window.SHALOM_API_BASE = "";
