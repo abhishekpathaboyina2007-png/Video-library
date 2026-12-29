@@ -118,10 +118,10 @@ jobs:
               BUILD_OTA="true"
               BUILD_APK="true"
             else
-              if echo "$CHANGED" | grep -qE '^(android/|capacitor\.config\.json$|package\.json$|package-lock\.json$|bun\.lock$|\.github/workflows/build-android-apk\.yml$)'; then
+              if echo "$CHANGED" | grep -qE '^(android/|capacitor\.config\.json$|package\.json$|package-lock\.json$|bun\.lock$|\.github/workflows/build-android-apk\.yml$|index\.html$|app-config\.js$|auth-ui\.js$|app\.js$|admin\.html$|admin\.js$|manifest\.json$|service-worker\.js$|logo\.png$|app-icon-192\.png$|app-icon-512\.png$|intro\.mp4$|Dash\.jpg$|scripts/prepare-apk-web\.mjs$)'; then
                 BUILD_APK="true"
               fi
-              if echo "$CHANGED" | grep -qE '^(index\.html$|auth-ui\.js$|app\.js$|admin\.html$|admin\.js$|manifest\.json$|service-worker\.js$|logo\.png$|app-icon-192\.png$|app-icon-512\.png$|intro\.mp4$|Dash\.jpg$|ota-config\.json$|scripts/prepare-apk-web\.mjs$|scripts/build-ota-bundle\.mjs$)'; then
+              if echo "$CHANGED" | grep -qE '^(index\.html$|app-config\.js$|auth-ui\.js$|app\.js$|admin\.html$|admin\.js$|manifest\.json$|service-worker\.js$|logo\.png$|app-icon-192\.png$|app-icon-512\.png$|intro\.mp4$|Dash\.jpg$|ota-config\.json$|scripts/prepare-apk-web\.mjs$|scripts/build-ota-bundle\.mjs$)'; then
                 BUILD_OTA="true"
               fi
             fi
@@ -435,5 +435,28 @@ jobs:
         with:
           files: ${{ steps.build.outputs.apk_file }}
           generate_release_notes: true
+          make_latest: "true"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare rolling APK filename
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        shell: bash
+        run: |
+          cp "${{ steps.build.outputs.apk_file }}" "$RUNNER_TEMP/apk-out/ShalomTabernacle-latest.apk"
+
+      - name: Publish rolling APK to apk-latest Release (on branch pushes)
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: "Shalom Tabernacle APK (Latest v${{ needs.detect-changes.outputs.apk_version_name }})"
+          body: |
+            Automatically built Android APK from push `${{ github.sha }}`.
+            - Variant: `${{ steps.build.outputs.variant }}`
+            - Version: `${{ needs.detect-changes.outputs.apk_version_name }}` (code `${{ needs.detect-changes.outputs.apk_version_code }}`)
+          prerelease: true
+          make_latest: "false"
+          files: ${{ runner.temp }}/apk-out/ShalomTabernacle-latest.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

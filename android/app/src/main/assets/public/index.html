@@ -1285,6 +1285,7 @@ header {
   width:100%;
   aspect-ratio:16/9;
   background:#000;
+  overflow:hidden;
 }
 
 .watch-frame-wrap iframe {
@@ -1294,6 +1295,34 @@ header {
   height:100%;
   border:0;
   display:block;
+}
+
+@media (max-width: 768px) {
+  .watch-page-content {
+    padding:16px 12px calc(110px + var(--sab, env(safe-area-inset-bottom, 0px)));
+  }
+  .watch-player-layout {
+    border-radius:16px;
+    margin-bottom:28px;
+  }
+  .watch-info-bar {
+    padding:16px 16px 18px;
+    gap:12px;
+  }
+  .watch-actions-bar {
+    width:100%;
+  }
+  .watch-actions-bar .outline-button {
+    flex:1 1 auto;
+    justify-content:center;
+    text-align:center;
+  }
+}
+
+@media (max-width: 480px) {
+  .watch-player-layout {
+    border-radius:14px;
+  }
 }
 
 .watch-info-bar {
@@ -4928,183 +4957,97 @@ body.auth-locked {
 
 <body>
 
-<!-- UNIFIED PRIVATE CHURCH AUTHENTICATION GATE -->
+<!-- UNIVERSAL PASSWORD LOGIN GATE -->
 <div class="auth-gate" id="authGate" role="dialog" aria-modal="true" aria-label="Shalom Tabernacle Sign In">
   <div class="auth-gate-card">
     <div class="auth-brand">
       <img src="./logo.png" alt="Shalom Tabernacle Logo" width="44" height="44" onerror="this.style.display='none'">
       <div>
         <div class="auth-brand-title">SHALOM TABERNACLE</div>
-        <div class="auth-brand-sub">PRIVATE MEMBER ACCESS</div>
+        <div class="auth-brand-sub">VIDEO LIBRARY ACCESS</div>
       </div>
     </div>
 
     <!-- LOADING -->
     <div id="authScreenLoading">
-      <h2>Verifying Access...</h2>
+      <h2>Loading Library...</h2>
       <p class="auth-desc">Checking your Shalom Tabernacle session.</p>
     </div>
 
-    <!-- ONE-TIME SUPER ADMIN SETUP -->
-    <div id="authScreenSetup" hidden>
-      <h2>Initial Super Admin Setup</h2>
-      <p class="auth-desc">No Super Admin account exists yet. Create the primary Pastor / Super Admin account to lock and manage Shalom Tabernacle.</p>
-      <div class="admin-error-box" id="authSetupError" hidden></div>
-      <form id="authSetupForm">
-        <div class="admin-field">
-          <label for="authSetupName">Full Name *</label>
-          <input type="text" id="authSetupName" class="admin-input" required maxlength="120" placeholder="Pas. Joel. P">
-        </div>
-        <div class="admin-field">
-          <label for="authSetupMobile">Registered Mobile Number (optional)</label>
-          <input type="tel" id="authSetupMobile" class="admin-input" maxlength="20" placeholder="+91 98765 43210">
-        </div>
-        <div class="admin-field">
-          <label for="authSetupEmail">Email Address (optional)</label>
-          <input type="email" id="authSetupEmail" class="admin-input" maxlength="160" placeholder="pastor@example.org">
-        </div>
-        <div class="admin-field">
-          <label for="authSetupPassword">Password (minimum 8 characters) *</label>
-          <div class="admin-password-wrap">
-            <input type="password" id="authSetupPassword" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
-            <button type="button" class="admin-toggle-pw" data-pw-toggle="authSetupPassword">Show</button>
-          </div>
-        </div>
-        <div class="admin-field">
-          <label for="authSetupConfirm">Confirm Password *</label>
-          <div class="admin-password-wrap">
-            <input type="password" id="authSetupConfirm" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
-            <button type="button" class="admin-toggle-pw" data-pw-toggle="authSetupConfirm">Show</button>
-          </div>
-        </div>
-        <button type="submit" class="gold-button" id="authSetupSubmitBtn" style="width:100%;justify-content:center;">Create Super Admin Account</button>
-      </form>
+    <!-- BACKEND NOT CONFIGURED NOTICE -->
+    <div id="authScreenNotConfigured" hidden>
+      <h2>Backend Connection Required</h2>
+      <p class="auth-desc" id="authNotConfiguredMsg">Deploy server.js to a public HTTPS host and set window.SHALOM_API_BASE in app-config.js to connect this site to your backend.</p>
     </div>
 
-    <!-- UNIFIED LOGIN -->
+    <!-- UNIVERSAL PASSWORD VIEWER LOGIN -->
     <div id="authScreenLogin" hidden>
-      <h2>Sign In</h2>
-      <p class="auth-desc">Authorized church members and administrators only. Public registration is disabled.</p>
+      <h2>Welcome</h2>
+      <p class="auth-desc">Enter your name and the universal password to watch messages and services.</p>
       <div class="admin-error-box" id="authLoginError" hidden></div>
       <form id="authLoginForm">
         <div class="admin-field">
-          <label for="authLoginIdentifier">Member ID or Mobile Number</label>
-          <input type="text" id="authLoginIdentifier" class="admin-input" required maxlength="120" autocomplete="username" placeholder="ST-2026-0001 or mobile number">
+          <label for="authLoginName">Display Name</label>
+          <input type="text" id="authLoginName" class="admin-input" required maxlength="60" autocomplete="name" placeholder="e.g., Abhishek">
         </div>
         <div class="admin-field">
-          <label for="authLoginPassword">Password</label>
+          <label for="authLoginPassword">Universal Password</label>
           <div class="admin-password-wrap">
-            <input type="password" id="authLoginPassword" class="admin-input" required maxlength="256" autocomplete="current-password">
+            <input type="password" id="authLoginPassword" class="admin-input" required maxlength="256" autocomplete="current-password" placeholder="Enter password">
             <button type="button" class="admin-toggle-pw" data-pw-toggle="authLoginPassword">Show</button>
           </div>
         </div>
-        <div class="auth-check-row">
-          <label><input type="checkbox" id="authRememberMe"> Remember me on this device</label>
-          <button type="button" class="auth-link-btn" data-auth-nav="forgot">Forgot password?</button>
-        </div>
-        <button type="submit" class="gold-button" id="authLoginSubmitBtn" style="width:100%;justify-content:center;">Sign In</button>
+        <button type="submit" class="gold-button" id="authLoginSubmitBtn" style="width:100%;justify-content:center;">Login</button>
       </form>
       <div class="auth-link-row">
-        <button type="button" class="auth-link-btn" data-auth-nav="firstSetup">First-time password setup</button>
-        <button type="button" class="auth-link-btn" data-auth-nav="reset">Have a reset code?</button>
+        <button type="button" class="auth-link-btn" data-auth-nav="adminLogin">Admin Login</button>
       </div>
     </div>
 
-    <!-- FIRST-TIME PASSWORD SETUP -->
-    <div id="authScreenFirstSetup" hidden>
-      <h2>First-Time Password Setup</h2>
-      <p class="auth-desc">Enter the Member ID and one-time setup code given to you by the Pastor or Church Admin.</p>
-      <div class="admin-error-box" id="authFirstSetupError" hidden></div>
-      <form id="authFirstSetupForm">
+    <!-- SEPARATE ADMIN LOGIN -->
+    <div id="authScreenAdminLogin" hidden>
+      <h2>Admin Sign In</h2>
+      <p class="auth-desc">Pastor / Admin access only. Enter the separate Admin password to manage videos, live services, and viewer access.</p>
+      <div class="admin-error-box" id="authAdminLoginError" hidden></div>
+      <form id="authAdminLoginForm">
         <div class="admin-field">
-          <label for="authFirstSetupMemberId">Member ID</label>
-          <input type="text" id="authFirstSetupMemberId" class="admin-input" required maxlength="60" placeholder="ST-2026-0002">
-        </div>
-        <div class="admin-field">
-          <label for="authFirstSetupCode">One-Time Setup Code</label>
-          <input type="text" id="authFirstSetupCode" class="admin-input" required maxlength="60" autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX">
-        </div>
-        <div class="admin-field">
-          <label for="authFirstSetupPassword">New Password (min 8 chars)</label>
+          <label for="authAdminLoginPassword">Admin Password</label>
           <div class="admin-password-wrap">
-            <input type="password" id="authFirstSetupPassword" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
-            <button type="button" class="admin-toggle-pw" data-pw-toggle="authFirstSetupPassword">Show</button>
+            <input type="password" id="authAdminLoginPassword" class="admin-input" required maxlength="256" autocomplete="current-password">
+            <button type="button" class="admin-toggle-pw" data-pw-toggle="authAdminLoginPassword">Show</button>
           </div>
         </div>
-        <div class="admin-field">
-          <label for="authFirstSetupConfirm">Confirm New Password</label>
-          <div class="admin-password-wrap">
-            <input type="password" id="authFirstSetupConfirm" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
-            <button type="button" class="admin-toggle-pw" data-pw-toggle="authFirstSetupConfirm">Show</button>
-          </div>
-        </div>
-        <button type="submit" class="gold-button" id="authFirstSetupSubmitBtn" style="width:100%;justify-content:center;">Save Password</button>
+        <button type="submit" class="gold-button" id="authAdminLoginSubmitBtn" style="width:100%;justify-content:center;">Sign In as Admin</button>
       </form>
       <div class="auth-link-row">
-        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Sign In</button>
+        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Viewer Login</button>
       </div>
     </div>
 
-    <!-- FORGOT PASSWORD (ADMIN-ASSISTED) -->
-    <div id="authScreenForgot" hidden>
-      <h2>Password Recovery</h2>
-      <p class="auth-desc">Request an admin-assisted password reset. SMS OTP is not yet configured; the Pastor or Church Admin will provide a single-use reset code privately.</p>
-      <div class="admin-error-box" id="authForgotMsg" hidden></div>
-      <form id="authForgotForm">
+    <!-- ONE-TIME ADMIN SETUP (ONLY WHEN ADMIN_PASSWORD IS NOT SET) -->
+    <div id="authScreenAdminSetup" hidden>
+      <h2>Initial Admin Setup</h2>
+      <p class="auth-desc">Create the protected Admin password (minimum 8 characters). This is separate from the viewer password and locks library management.</p>
+      <div class="admin-error-box" id="authAdminSetupError" hidden></div>
+      <form id="authAdminSetupForm">
         <div class="admin-field">
-          <label for="authForgotIdentifier">Member ID or Mobile Number</label>
-          <input type="text" id="authForgotIdentifier" class="admin-input" required maxlength="120" placeholder="ST-2026-0002 or mobile number">
-        </div>
-        <button type="submit" class="gold-button" id="authForgotSubmitBtn" style="width:100%;justify-content:center;">Request Reset Assistance</button>
-      </form>
-      <div class="auth-link-row">
-        <button type="button" class="auth-link-btn" data-auth-nav="reset">Enter reset code</button>
-        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Sign In</button>
-      </div>
-    </div>
-
-    <!-- COMPLETE RESET WITH CODE -->
-    <div id="authScreenReset" hidden>
-      <h2>Reset Password</h2>
-      <p class="auth-desc">Enter the single-use reset code issued by the Pastor or Church Admin to choose a new password.</p>
-      <div class="admin-error-box" id="authResetError" hidden></div>
-      <form id="authResetForm">
-        <div class="admin-field">
-          <label for="authResetMemberId">Member ID</label>
-          <input type="text" id="authResetMemberId" class="admin-input" required maxlength="60" placeholder="ST-2026-0002">
-        </div>
-        <div class="admin-field">
-          <label for="authResetCode">Reset Code</label>
-          <input type="text" id="authResetCode" class="admin-input" required maxlength="60" autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX">
-        </div>
-        <div class="admin-field">
-          <label for="authResetPassword">New Password (min 8 chars)</label>
+          <label for="authAdminSetupPassword">Admin Password (min 8 chars)</label>
           <div class="admin-password-wrap">
-            <input type="password" id="authResetPassword" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
-            <button type="button" class="admin-toggle-pw" data-pw-toggle="authResetPassword">Show</button>
+            <input type="password" id="authAdminSetupPassword" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
+            <button type="button" class="admin-toggle-pw" data-pw-toggle="authAdminSetupPassword">Show</button>
           </div>
         </div>
         <div class="admin-field">
-          <label for="authResetConfirm">Confirm New Password</label>
+          <label for="authAdminSetupConfirm">Confirm Admin Password</label>
           <div class="admin-password-wrap">
-            <input type="password" id="authResetConfirm" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
-            <button type="button" class="admin-toggle-pw" data-pw-toggle="authResetConfirm">Show</button>
+            <input type="password" id="authAdminSetupConfirm" class="admin-input" minlength="8" maxlength="256" required autocomplete="new-password">
+            <button type="button" class="admin-toggle-pw" data-pw-toggle="authAdminSetupConfirm">Show</button>
           </div>
         </div>
-        <button type="submit" class="gold-button" id="authResetSubmitBtn" style="width:100%;justify-content:center;">Update Password</button>
+        <button type="submit" class="gold-button" id="authAdminSetupSubmitBtn" style="width:100%;justify-content:center;">Save Admin Password</button>
       </form>
       <div class="auth-link-row">
-        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Sign In</button>
-      </div>
-    </div>
-
-    <!-- ACCESS DENIED / PENDING / SUSPENDED -->
-    <div id="authScreenDenied" hidden>
-      <div style="margin-bottom:10px;"><span class="st-badge st-badge-warn" id="authDeniedBadge">PENDING</span></div>
-      <h2 id="authDeniedTitle">Access Restricted</h2>
-      <p class="auth-desc" id="authDeniedDesc">Your account does not currently have active access. Please contact the Shalom Tabernacle Pastor or Church Admin.</p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button type="button" class="gold-button" data-auth-nav="login" style="flex:1;justify-content:center;">Back to Sign In</button>
+        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Viewer Login</button>
       </div>
     </div>
   </div>
@@ -5453,7 +5396,6 @@ body.auth-locked {
         <iframe
           id="watchPageFrame"
           title="Shalom Tabernacle Video Player"
-          src="about:blank"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           referrerpolicy="strict-origin-when-cross-origin"
           allowfullscreen
@@ -5709,108 +5651,30 @@ body.auth-locked {
         </div>
       </div>
 
-      <!-- MY ACCOUNT & SECURITY -->
+      <!-- CURRENT SESSION -->
       <div class="settings-card" id="settingsAccountCard">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-          <h2 class="settings-card-title" style="margin:0;">My Account &amp; Security</h2>
+          <h2 class="settings-card-title" style="margin:0;" id="myAccountWelcome">Welcome</h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="outline-button" id="myAccountOpenAdminBtn" data-view="admin" hidden>Admin Dashboard</button>
             <button type="button" class="outline-button" id="myAccountSignOutBtn">Sign Out</button>
           </div>
         </div>
-        <p class="settings-card-desc">View your church membership status, manage your profile, alerts, and active devices.</p>
+        <p class="settings-card-desc">You are signed in to Shalom Tabernacle Video Library.</p>
 
         <div class="auth-account-summary">
-          <div class="auth-account-stat">
-            <div class="auth-account-stat-label">Member ID</div>
-            <div class="auth-account-stat-value" id="myAccountMemberId">—</div>
-          </div>
           <div class="auth-account-stat">
             <div class="auth-account-stat-label">Name</div>
             <div class="auth-account-stat-value" id="myAccountName">—</div>
           </div>
           <div class="auth-account-stat">
-            <div class="auth-account-stat-label">Role</div>
+            <div class="auth-account-stat-label">Access</div>
             <div class="auth-account-stat-value" id="myAccountRole">—</div>
           </div>
           <div class="auth-account-stat">
-            <div class="auth-account-stat-label">Status</div>
-            <div class="auth-account-stat-value"><span class="st-badge st-badge-ok" id="myAccountStatus">APPROVED</span></div>
-          </div>
-          <div class="auth-account-stat">
-            <div class="auth-account-stat-label">Last Login</div>
+            <div class="auth-account-stat-label">Signed In</div>
             <div class="auth-account-stat-value" id="myAccountLastLogin">—</div>
           </div>
-        </div>
-
-        <div class="auth-sub-section">
-          <h4>Profile Details</h4>
-          <div class="admin-error-box" id="myProfileMsg" hidden></div>
-          <form id="myProfileForm" class="admin-form-grid">
-            <div class="admin-field">
-              <label for="myProfileFullName">Full Name</label>
-              <input type="text" id="myProfileFullName" class="admin-input" maxlength="120" required>
-            </div>
-            <div class="admin-field">
-              <label for="myProfileEmail">Email (optional)</label>
-              <input type="email" id="myProfileEmail" class="admin-input" maxlength="160">
-            </div>
-            <div class="admin-field">
-              <label for="myProfileFamily">Family Info (optional)</label>
-              <input type="text" id="myProfileFamily" class="admin-input" maxlength="300">
-            </div>
-            <div class="admin-field">
-              <label for="myProfilePhoto">Profile Photo URL (https://, optional)</label>
-              <input type="url" id="myProfilePhoto" class="admin-input" maxlength="500" placeholder="https://...">
-            </div>
-            <div class="admin-form-full">
-              <button type="submit" class="gold-button">Save Profile</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="auth-sub-section" id="myAccountChangePwWrap">
-          <h4>Change Password</h4>
-          <div class="admin-error-box" id="myChangePwMsg" hidden></div>
-          <form id="myChangePasswordForm" class="admin-form-grid">
-            <div class="admin-field admin-form-full">
-              <label for="myCurrentPassword">Current Password</label>
-              <div class="admin-password-wrap">
-                <input type="password" id="myCurrentPassword" class="admin-input" required autocomplete="current-password">
-                <button type="button" class="admin-toggle-pw" data-pw-toggle="myCurrentPassword">Show</button>
-              </div>
-            </div>
-            <div class="admin-field">
-              <label for="myNewPassword">New Password (min 8 chars)</label>
-              <div class="admin-password-wrap">
-                <input type="password" id="myNewPassword" class="admin-input" minlength="8" required autocomplete="new-password">
-                <button type="button" class="admin-toggle-pw" data-pw-toggle="myNewPassword">Show</button>
-              </div>
-            </div>
-            <div class="admin-field">
-              <label for="myConfirmNewPassword">Confirm New Password</label>
-              <div class="admin-password-wrap">
-                <input type="password" id="myConfirmNewPassword" class="admin-input" minlength="8" required autocomplete="new-password">
-                <button type="button" class="admin-toggle-pw" data-pw-toggle="myConfirmNewPassword">Show</button>
-              </div>
-            </div>
-            <div class="admin-form-full">
-              <button type="submit" class="outline-button">Update Password</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="auth-sub-section">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-            <h4 style="margin:0;">Account Alerts <span class="st-badge st-badge-warn" id="myAccountUnreadBadge" hidden>0</span></h4>
-            <button type="button" class="admin-btn-sm" id="myAccountMarkReadBtn">Mark All Read</button>
-          </div>
-          <div class="auth-stack" id="myAccountNotificationsList"></div>
-        </div>
-
-        <div class="auth-sub-section">
-          <h4>My Active Devices</h4>
-          <div class="auth-stack" id="myAccountSessionsList"></div>
         </div>
       </div>
 
@@ -5921,177 +5785,12 @@ body.auth-locked {
           <button type="button" class="outline-button" id="adminRefreshBtn">↻ Sync Library</button>
           <button type="button" class="outline-button" id="adminLiveToggleBtn">🔴 Live Stream Setup</button>
           <button type="button" class="outline-button" id="adminSheetSyncToggleBtn" data-i18n="sheetSyncToggleBtn">⇄ Sheet Sync</button>
-          <button type="button" class="outline-button" id="adminChangePwToggleBtn" hidden>🔑 Change Password</button>
+          <button type="button" class="outline-button" id="adminViewerPwToggleBtn">🔐 Viewer Password</button>
+          <button type="button" class="outline-button" id="adminChangePwToggleBtn" hidden>🔑 Admin Password</button>
         </div>
         <div class="admin-topbar-actions">
           <button type="button" class="outline-button" data-view="home">← View Library</button>
           <button type="button" class="outline-button" id="adminLogoutBtn">Lock &amp; Sign Out</button>
-        </div>
-      </div>
-
-      <div class="auth-admin-nav" role="tablist" aria-label="Admin sections">
-        <button type="button" class="outline-button active" id="adminNavLibraryBtn">Library &amp; Live</button>
-        <button type="button" class="outline-button" id="adminNavMembersBtn">Members &amp; Verification</button>
-        <button type="button" class="outline-button" id="adminNavMonitoringBtn">Login &amp; Security</button>
-        <button type="button" class="outline-button" id="adminNavSessionsBtn">Active Sessions</button>
-        <button type="button" class="outline-button" id="adminNavAuditBtn" hidden>Audit Logs</button>
-      </div>
-
-      <!-- ADDITIVE: MEMBERS & VERIFICATION SECTION -->
-      <div id="adminMembersSection" hidden>
-        <div class="admin-editor-panel" id="adminCreateMemberWrap">
-          <div class="admin-editor-header">
-            <h3>+ Create Member Account</h3>
-          </div>
-          <div class="admin-error-box" id="adminCreateMemberMsg" hidden></div>
-          <form id="adminCreateMemberForm" class="admin-form-grid">
-            <div class="admin-field">
-              <label for="adminNewMemberName">Full Name *</label>
-              <input type="text" id="adminNewMemberName" class="admin-input" required maxlength="120" placeholder="Member full name">
-            </div>
-            <div class="admin-field">
-              <label for="adminNewMemberMobile">Registered Mobile Number *</label>
-              <input type="tel" id="adminNewMemberMobile" class="admin-input" required maxlength="20" placeholder="+91 98765 43210">
-            </div>
-            <div class="admin-field">
-              <label for="adminNewMemberEmail">Email (optional)</label>
-              <input type="email" id="adminNewMemberEmail" class="admin-input" maxlength="160">
-            </div>
-            <div class="admin-field">
-              <label for="adminNewMemberFamily">Family Info (optional)</label>
-              <input type="text" id="adminNewMemberFamily" class="admin-input" maxlength="300">
-            </div>
-            <div class="admin-field" id="adminNewMemberRoleWrap" hidden>
-              <label for="adminNewMemberRole">Role (Super Admin Only)</label>
-              <select id="adminNewMemberRole" class="admin-select">
-                <option value="member">Member</option>
-                <option value="church_admin">Church Admin</option>
-              </select>
-            </div>
-            <div class="admin-field">
-              <label for="adminNewMemberStatus">Initial Status</label>
-              <select id="adminNewMemberStatus" class="admin-select">
-                <option value="PENDING">Pending Verification</option>
-                <option value="APPROVED">Approved Immediately</option>
-                <option value="INACTIVE">Inactive</option>
-              </select>
-            </div>
-            <div class="admin-field admin-form-full">
-              <label for="adminNewMemberNotes">Internal Admin Note (optional, hidden from member)</label>
-              <input type="text" id="adminNewMemberNotes" class="admin-input" maxlength="500">
-            </div>
-            <div class="admin-form-full">
-              <button type="submit" class="gold-button">Create Member &amp; Issue Setup Code</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header">
-            <h3>Member Directory &amp; Verification</h3>
-            <span class="auth-muted" id="adminMembersSummary"></span>
-          </div>
-          <div class="auth-filter-grid">
-            <input type="search" id="adminMemberSearch" class="admin-input" placeholder="Search ID, name, mobile, email...">
-            <select id="adminMemberStatusFilter" class="admin-select">
-              <option value="">All Statuses</option>
-              <option value="PENDING">Pending</option>
-              <option value="APPROVED">Approved</option>
-              <option value="REJECTED">Rejected</option>
-              <option value="SUSPENDED">Suspended</option>
-              <option value="REVOKED">Revoked</option>
-              <option value="INACTIVE">Inactive</option>
-            </select>
-            <select id="adminMemberRoleFilter" class="admin-select">
-              <option value="">All Roles</option>
-              <option value="member">Members</option>
-              <option value="church_admin">Church Admins</option>
-              <option value="super_admin">Super Admin</option>
-            </select>
-            <button type="button" class="outline-button" id="adminMemberFilterBtn">Apply Filters</button>
-          </div>
-          <div class="auth-stack" id="adminMembersList"></div>
-          <div class="auth-pagination">
-            <button type="button" class="outline-button" id="adminMembersPrevBtn">← Previous</button>
-            <button type="button" class="outline-button" id="adminMembersNextBtn">Next →</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- ADDITIVE: LOGIN & SECURITY MONITORING SECTION -->
-      <div id="adminMonitoringSection" hidden>
-        <div class="admin-stats" id="adminOverviewGrid" style="margin-bottom:16px;"></div>
-
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header">
-            <h3>Admin Notifications</h3>
-            <button type="button" class="admin-btn-sm" id="adminMarkNotifReadBtn">Mark All Read</button>
-          </div>
-          <div class="auth-stack" id="adminNotificationsList"></div>
-        </div>
-
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header">
-            <h3>Security Events &amp; Alerts</h3>
-          </div>
-          <div class="auth-stack" id="adminSecurityEventsList"></div>
-        </div>
-
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header">
-            <h3>Login Activity History</h3>
-            <span class="auth-muted" id="adminLoginsSummary"></span>
-          </div>
-          <div class="auth-filter-grid">
-            <input type="search" id="adminLoginSearch" class="admin-input" placeholder="Search name or Member ID...">
-            <select id="adminLoginOutcomeFilter" class="admin-select">
-              <option value="">All Outcomes</option>
-              <option value="success">Success</option>
-              <option value="failed">Failed</option>
-            </select>
-            <select id="adminLoginRoleFilter" class="admin-select">
-              <option value="">All Roles</option>
-              <option value="member">Member</option>
-              <option value="church_admin">Church Admin</option>
-              <option value="super_admin">Super Admin</option>
-            </select>
-            <select id="adminLoginDeviceFilter" class="admin-select">
-              <option value="">All Devices</option>
-              <option value="mobile">Mobile</option>
-              <option value="tablet">Tablet</option>
-              <option value="desktop">Desktop</option>
-            </select>
-            <input type="date" id="adminLoginDateFrom" class="admin-input" aria-label="From date">
-            <input type="date" id="adminLoginDateTo" class="admin-input" aria-label="To date">
-            <button type="button" class="outline-button" id="adminLoginFilterBtn">Apply Filters</button>
-          </div>
-          <div class="auth-stack" id="adminLoginsList"></div>
-          <div class="auth-pagination">
-            <button type="button" class="outline-button" id="adminLoginsPrevBtn">← Previous</button>
-            <button type="button" class="outline-button" id="adminLoginsNextBtn">Next →</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- ADDITIVE: ACTIVE SESSIONS SECTION -->
-      <div id="adminSessionsSection" hidden>
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header">
-            <h3>Active Sessions</h3>
-            <button type="button" class="outline-button" id="adminRefreshSessionsBtn">↻ Refresh</button>
-          </div>
-          <div class="auth-stack" id="adminSessionsList"></div>
-        </div>
-      </div>
-
-      <!-- ADDITIVE: AUDIT LOGS SECTION (SUPER ADMIN ONLY) -->
-      <div id="adminAuditSection" hidden>
-        <div class="admin-editor-panel">
-          <div class="admin-editor-header">
-            <h3>Administrative Audit Log</h3>
-            <button type="button" class="outline-button" id="adminRefreshAuditBtn">↻ Refresh</button>
-          </div>
-          <div class="auth-stack" id="adminAuditLogsList"></div>
         </div>
       </div>
 
@@ -6367,10 +6066,41 @@ function doPost(e) {
         </div>
       </div>
 
+      <!-- UNIVERSAL VIEWER PASSWORD PANEL -->
+      <div class="admin-editor-panel" id="adminViewerPwPanel" hidden>
+        <div class="admin-editor-header">
+          <h3>Universal Viewer Password</h3>
+          <button type="button" class="admin-btn-sm" id="adminCloseViewerPwPanelBtn">Close</button>
+        </div>
+        <div class="admin-info-box" id="adminViewerPwStatus">
+          Manage the shared password viewers enter with their name to watch the library.
+        </div>
+        <div class="admin-error-box" id="adminViewerPwMsg" hidden></div>
+        <form id="adminViewerPwForm" class="admin-form-grid">
+          <div class="admin-field">
+            <label for="adminViewerPwInput">New Universal Password (min 6 chars)</label>
+            <input type="password" id="adminViewerPwInput" class="admin-input" minlength="6" maxlength="256" required autocomplete="new-password">
+          </div>
+          <div class="admin-field">
+            <label for="adminViewerPwConfirm">Confirm Universal Password</label>
+            <input type="password" id="adminViewerPwConfirm" class="admin-input" minlength="6" maxlength="256" required autocomplete="new-password">
+          </div>
+          <div class="admin-field admin-form-full">
+            <label class="admin-check-label">
+              <input type="checkbox" id="adminViewerPwLogoutAll" checked>
+              Sign out currently active viewers when password changes
+            </label>
+          </div>
+          <div class="admin-form-full" style="display:flex;gap:10px;">
+            <button type="submit" class="gold-button" id="adminViewerPwSaveBtn">Save Viewer Password</button>
+          </div>
+        </form>
+      </div>
+
       <!-- CHANGE PASSWORD PANEL -->
       <div class="admin-editor-panel" id="adminChangePwPanel" hidden>
         <div class="admin-editor-header">
-          <h3>Change Pastor Password</h3>
+          <h3>Change Admin Password</h3>
           <button type="button" class="admin-btn-sm" id="adminClosePwPanelBtn">Close</button>
         </div>
         <div class="admin-error-box" id="adminChangePwError" hidden></div>
@@ -6384,7 +6114,7 @@ function doPost(e) {
             <input type="password" id="adminNewPwInput" class="admin-input" minlength="8" required autocomplete="new-password">
           </div>
           <div class="admin-form-full" style="display:flex;gap:10px;">
-            <button type="submit" class="gold-button">Update Password</button>
+            <button type="submit" class="gold-button">Update Admin Password</button>
           </div>
         </form>
       </div>
@@ -6721,41 +6451,14 @@ function doPost(e) {
   </div>
 </aside>
 
-<!-- ONE-TIME SECRET CODE MODAL (SHOWN ONCE ON CREATE / RESET) -->
-<div class="modal-backdrop" id="authSecretCodeModal" hidden role="dialog" aria-modal="true" aria-labelledby="authSecretModalTitle">
-  <div class="modal-card">
-    <h3 id="authSecretModalTitle">One-Time Setup Code</h3>
-    <p class="auth-desc" id="authSecretModalNote">Share this single-use code privately. It will not be shown again.</p>
-    <div class="auth-secret-box">
-      <div class="auth-muted">Member ID</div>
-      <div class="auth-secret-code" id="authSecretModalMemberId" style="font-size:16px;">—</div>
-      <div class="auth-muted" style="margin-top:10px;">One-Time Code</div>
-      <div class="auth-secret-code" id="authSecretModalCode">—</div>
-    </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;">
-      <button type="button" class="gold-button" id="authSecretModalCopyBtn" style="flex:1;justify-content:center;">Copy Code</button>
-      <button type="button" class="outline-button" id="authSecretModalCloseBtn" style="flex:1;justify-content:center;">Done</button>
-    </div>
-  </div>
-</div>
-
-<!-- MEMBER DETAIL & VERIFICATION MODAL -->
-<div class="modal-backdrop" id="adminMemberDetailModal" hidden role="dialog" aria-modal="true" aria-label="Member Details">
-  <div class="modal-card auth-detail-modal-card">
-    <div style="display:flex;justify-content:flex-end;margin-bottom:6px;">
-      <button type="button" class="outline-button" id="adminMemberDetailCloseBtn">Close</button>
-    </div>
-    <div id="adminMemberDetailBody"></div>
-  </div>
-</div>
-
 <!-- TOAST CONFIRMATION -->
 
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
-<!-- AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./auth-ui.js?v=42"></script>
-<script src="./app.js?v=42"></script>
+<!-- API CONFIG, AUTHENTICATION & LIBRARY CONNECTION -->
+<script src="./app-config.js?v=47"></script>
+<script src="./auth-ui.js?v=47"></script>
+<script src="./app.js?v=47"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 

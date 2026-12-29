@@ -27,15 +27,33 @@ function showAdminTab(tab) {
   }
 }
 
+function resolveAdminApiUrl(path) {
+  const base = typeof window.SHALOM_API_BASE === "string" ? window.SHALOM_API_BASE.trim().replace(/\/+$/, "") : "";
+  const cleanRel = String(path || "").replace(/^\.\//, "");
+  const normalized = cleanRel.startsWith("/") ? cleanRel : `/${cleanRel}`;
+  return base ? `${base}${normalized}` : `.${normalized}`;
+}
+
 async function apiRequest(path, options = {}) {
+  const url = resolveAdminApiUrl(path);
+  let crossOrigin = false;
+  try {
+    crossOrigin = new URL(url, window.location.href).origin !== window.location.origin;
+  } catch {}
   const headers = {
     "Content-Type": "application/json",
+    "X-Requested-With": "ShalomTabernacle",
     ...(options.headers || {})
   };
   if (adminToken) {
     headers.Authorization = `Bearer ${adminToken}`;
   }
-  const res = await fetch(path, { ...options, headers, cache: "no-store" });
+  const res = await fetch(url, {
+    ...options,
+    credentials: crossOrigin ? "include" : "same-origin",
+    headers,
+    cache: "no-store"
+  });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && adminToken) {
     adminToken = null;
@@ -188,10 +206,7 @@ document.getElementById("setupForm").addEventListener("submit", async event => {
   }
   const { ok, data } = await apiRequest("./api/admin/setup", {
     method: "POST",
-    body: JSON.stringify({
-      mobile: document.getElementById("setupIdentifier")?.value.trim() || "",
-      password: pw
-    })
+    body: JSON.stringify({ password: pw })
   });
   if (ok && data.success && data.token) {
     adminToken = data.token;
@@ -206,14 +221,10 @@ document.getElementById("setupForm").addEventListener("submit", async event => {
 document.getElementById("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
   statusText.textContent = "Verifying...";
-  const idInput = document.getElementById("identifier");
   const pwInput = document.getElementById("password");
   const { ok, data } = await apiRequest("./api/admin/login", {
     method: "POST",
-    body: JSON.stringify({
-      identifier: idInput ? idInput.value.trim() : "",
-      password: pwInput.value
-    })
+    body: JSON.stringify({ password: pwInput.value })
   });
   if (ok && data.success && data.token) {
     adminToken = data.token;

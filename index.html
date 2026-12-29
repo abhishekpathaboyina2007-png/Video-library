@@ -1285,6 +1285,7 @@ header {
   width:100%;
   aspect-ratio:16/9;
   background:#000;
+  overflow:hidden;
 }
 
 .watch-frame-wrap iframe {
@@ -1294,6 +1295,34 @@ header {
   height:100%;
   border:0;
   display:block;
+}
+
+@media (max-width: 768px) {
+  .watch-page-content {
+    padding:16px 12px calc(110px + var(--sab, env(safe-area-inset-bottom, 0px)));
+  }
+  .watch-player-layout {
+    border-radius:16px;
+    margin-bottom:28px;
+  }
+  .watch-info-bar {
+    padding:16px 16px 18px;
+    gap:12px;
+  }
+  .watch-actions-bar {
+    width:100%;
+  }
+  .watch-actions-bar .outline-button {
+    flex:1 1 auto;
+    justify-content:center;
+    text-align:center;
+  }
+}
+
+@media (max-width: 480px) {
+  .watch-player-layout {
+    border-radius:14px;
+  }
 }
 
 .watch-info-bar {
@@ -5367,7 +5396,6 @@ body.auth-locked {
         <iframe
           id="watchPageFrame"
           title="Shalom Tabernacle Video Player"
-          src="about:blank"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           referrerpolicy="strict-origin-when-cross-origin"
           allowfullscreen
@@ -6428,9 +6456,9 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- API CONFIG, AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./app-config.js?v=44"></script>
-<script src="./auth-ui.js?v=44"></script>
-<script src="./app.js?v=44"></script>
+<script src="./app-config.js?v=47"></script>
+<script src="./auth-ui.js?v=47"></script>
+<script src="./app.js?v=47"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 

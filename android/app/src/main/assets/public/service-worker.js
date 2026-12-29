@@ -1,8 +1,9 @@
-const CACHE_NAME = "shalom-tabernacle-v42";
+const CACHE_NAME = "shalom-tabernacle-v47";
 
 const CORE_FILES_TO_CACHE = [
   "./",
   "./index.html",
+  "./app-config.js",
   "./auth-ui.js",
   "./app.js",
   "./manifest.json",
@@ -19,7 +20,11 @@ const EXCLUDED_PATHS = [
   "/api",
   "/admin",
   "/admin.html",
-  "/admin.js"
+  "/admin.js",
+  "/server.js",
+  "/auth-store.js",
+  "/.data",
+  "/data"
 ];
 
 function isExcludedPath(pathname) {

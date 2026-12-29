@@ -4344,6 +4344,10 @@ function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type =
     }
   }
 
+  if (typeof showView === "function") {
+    showView("watch");
+  }
+
   const savedProg = getPlaybackProgress(activePlayerKey);
   const hasResumeAudio = Boolean(activeAudioUrl && savedProg && savedProg.currentTime >= 5 && !savedProg.completed);
   const preferAudio = Boolean(activeAudioUrl) && (getBoolSetting(AUDIO_FIRST_KEY, false) || (autoResumeAudio && hasResumeAudio));
@@ -4357,10 +4361,6 @@ function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type =
   }
   syncPlayerWatchedButton();
   updateMiniPlayerUI(title, subtitle, resolvedThumb);
-
-  if (typeof showView === "function") {
-    showView("watch");
-  }
   return true;
 }
 
@@ -4411,7 +4411,7 @@ function closeVideoPlayer() {
 
 /* ==========================================
    SINGLE DELEGATED CARD & HISTORY HANDLER
-========================================== */
+   ========================================== */
 
 function initCardAndHistoryInteractions() {
   const watchBtn = document.getElementById("watchPageWatchedBtn");
