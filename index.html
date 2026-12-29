@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
   <title>Shalom Tabernacle | Visakhapatnam</title>
   <meta name="description" content="Watch messages and explore playlists from Shalom Tabernacle, Visakhapatnam.">
-  <meta name="theme-color" content="#0E0608" id="metaThemeColor">
+  <meta name="theme-color" content="#F4F8FD" id="metaThemeColor">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Shalom">
 
   <link rel="manifest" href="./manifest.json">
@@ -18,27 +18,20 @@
   <script>
     (function() {
       try {
-        var savedTheme = localStorage.getItem("shalomTheme") || "crimson";
-        var oldLightSet = {
-          light:1, purewhite:1, olive:1, sky:1, lavender:1, sand:1, mint:1, rose:1,
-          ice:1, pearl:1, linen:1, sage:1, peach:1, periwinkle:1, champagne:1
-        };
-        var resolvedTheme = savedTheme === "dark"
-          ? "dark"
-          : ((savedTheme === "light" || oldLightSet[savedTheme]) ? "light" : "crimson");
+        var savedTheme = localStorage.getItem("shalomTheme") || "light";
+        var resolvedTheme = savedTheme === "dark" ? "dark" : "light";
+        if (savedTheme === "crimson") {
+          localStorage.setItem("shalomTheme", "light");
+        }
         var meta = document.getElementById("metaThemeColor");
-        if (resolvedTheme === "light") {
-          document.documentElement.setAttribute("data-theme", "light");
-          document.documentElement.setAttribute("data-theme-mode", "light");
-          if (meta) meta.setAttribute("content", "#F3F6FA");
-        } else if (resolvedTheme === "dark") {
+        if (resolvedTheme === "dark") {
           document.documentElement.removeAttribute("data-theme");
           document.documentElement.setAttribute("data-theme-mode", "dark");
-          if (meta) meta.setAttribute("content", "#00050D");
+          if (meta) meta.setAttribute("content", "#06101D");
         } else {
-          document.documentElement.setAttribute("data-theme", "crimson");
-          document.documentElement.setAttribute("data-theme-mode", "dark");
-          if (meta) meta.setAttribute("content", "#0E0608");
+          document.documentElement.setAttribute("data-theme", "light");
+          document.documentElement.setAttribute("data-theme-mode", "light");
+          if (meta) meta.setAttribute("content", "#F4F8FD");
         }
         var savedScale = localStorage.getItem("shalomTextSize");
         if (savedScale === "compact" || savedScale === "large") {
@@ -154,109 +147,83 @@
   --sar:max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
   --sab:max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
   --sal:max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
-  --bg:#00050D;
-  --surface:#0F171E;
-  --surface-alt:#19222C;
-  --header-bg:rgba(0,5,13,.94);
-  --bottom-nav-bg:rgba(0,5,13,.98);
-  --accent-rgb:0,168,225;
-  --gold:#00A8E1;
-  --gold-light:#35C2F7;
-  --white:#FFFFFF;
-  --text-soft:#C2CDD6;
-  --text-quote:#AAB7C4;
-  --muted:#8197A4;
-  --border:#233040;
-  --card-border:#1F2B38;
-  --input-bg:#0B1218;
-  --input-border:#2A3A4B;
-  --btn-grad:linear-gradient(135deg,#1A98FF,#00A8E1);
-  --button-text:#00050D;
-  --view-all-hover-text:#00050D;
-  --audio-panel-bg:radial-gradient(circle at top right, rgba(0,168,225,.14), transparent 60%), #0B121A;
-  --code-bg:#070C12;
-  --code-text:#D3E6F2;
+  --bg:#06101D;
+  --body-bg:radial-gradient(ellipse at 85% 0%,rgba(14,165,233,.20),transparent 48%),radial-gradient(ellipse at 8% 45%,rgba(37,99,235,.16),transparent 46%),linear-gradient(180deg,#09172A 0%,#06101D 58%,#040A14 100%);
+  --surface:rgba(15,28,46,.78);
+  --surface-alt:rgba(24,42,66,.78);
+  --header-bg:linear-gradient(180deg,rgba(12,26,46,.84) 0%,rgba(6,16,29,.76) 100%);
+  --bottom-nav-bg:rgba(8,19,35,.84);
+  --accent-rgb:14,165,233;
+  --gold:#38BDF8;
+  --gold-light:#7DD3FC;
+  --white:#F8FBFF;
+  --text:#F8FBFF;
+  --text-main:#F8FBFF;
+  --text-soft:#CDE0F5;
+  --text-quote:#A8C2DD;
+  --muted:#7FA0C0;
+  --border:rgba(125,211,252,.18);
+  --card-border:rgba(125,211,252,.16);
+  --input-bg:rgba(8,19,35,.82);
+  --input-border:rgba(125,211,252,.26);
+  --btn-grad:linear-gradient(180deg,#38BDF8 0%,#0284C7 100%);
+  --btn-gloss:inset 0 1px 0 rgba(255,255,255,.50), 0 6px 20px rgba(2,132,199,.34);
+  --button-text:#FFFFFF;
+  --view-all-hover-text:#FFFFFF;
+  --glass-card-bg:linear-gradient(165deg,rgba(24,44,72,.76) 0%,rgba(11,23,40,.82) 100%);
+  --glass-sheen:inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(56,189,248,.06);
+  --glass-shadow:0 12px 32px rgba(2,8,20,.42), 0 2px 8px rgba(14,165,233,.08);
+  --glass-hover-shadow:0 18px 40px rgba(2,8,20,.50), 0 0 0 1px rgba(56,189,248,.35);
+  --outline-bg:rgba(24,44,72,.56);
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(56,189,248,.22), transparent 60%), linear-gradient(160deg,rgba(16,34,58,.86) 0%,rgba(8,19,34,.92) 100%);
+  --code-bg:#06101D;
+  --code-text:#D8EEFF;
   --danger-border:#6E383C;
   --danger-text:#F29B9E;
-  --banner-bg:linear-gradient(145deg,#121D28,#080E16);
-  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(0,168,225,.14),transparent 50%),#0F171E;
-  --hero-bg:radial-gradient(ellipse at 82% 20%,rgba(0,168,225,.20),transparent 46%),radial-gradient(ellipse at 8% 100%,rgba(26,152,255,.10),transparent 42%),linear-gradient(180deg,#081421 0%,#00050D 100%);
+  --banner-bg:linear-gradient(145deg,rgba(22,43,72,.88),rgba(9,20,36,.92));
+  --about-bg:radial-gradient(ellipse at 92% 0%,rgba(56,189,248,.22),transparent 54%),linear-gradient(160deg,rgba(20,38,64,.82) 0%,rgba(10,22,38,.88) 100%);
+  --hero-bg:radial-gradient(ellipse at 82% 20%,rgba(14,165,233,.28),transparent 48%),radial-gradient(ellipse at 10% 100%,rgba(37,99,235,.18),transparent 44%),linear-gradient(180deg,#0A2240 0%,#06101D 100%);
   --heading:'Plus Jakarta Sans','Noto Sans Telugu',Arial,sans-serif;
   --body:'Plus Jakarta Sans','Noto Sans Telugu',Arial,sans-serif;
 }
 
 :root[data-theme="light"] {
-  --accent-rgb:0,126,185;
-  --bg:#F3F6FA;
-  --surface:#FFFFFF;
-  --surface-alt:#E9EFF5;
-  --header-bg:rgba(243,246,250,.94);
-  --bottom-nav-bg:rgba(255,255,255,.97);
-  --gold:#007EB9;
-  --gold-light:#005B87;
-  --white:#0F171E;
-  --text-soft:#2C3E4F;
-  --text-quote:#3C5062;
-  --muted:#586E82;
-  --border:#D5E0EB;
-  --card-border:#D9E3ED;
-  --input-bg:#FFFFFF;
-  --input-border:#C4D2E0;
-  --btn-grad:linear-gradient(135deg,#008FD1,#007EB9);
+  --accent-rgb:2,132,199;
+  --bg:#F4F8FD;
+  --body-bg:radial-gradient(ellipse at 88% 0%,rgba(56,189,248,.24),transparent 46%),radial-gradient(ellipse at 6% 36%,rgba(59,130,246,.14),transparent 48%),linear-gradient(180deg,#FFFFFF 0%,#F2F7FD 50%,#E7F0FA 100%);
+  --surface:rgba(255,255,255,.82);
+  --surface-alt:rgba(232,242,253,.82);
+  --header-bg:linear-gradient(180deg,rgba(255,255,255,.95) 0%,rgba(241,247,255,.90) 100%);
+  --bottom-nav-bg:rgba(255,255,255,.86);
+  --gold:#0284C7;
+  --gold-light:#0369A1;
+  --white:#0B1F38;
+  --text:#0B1F38;
+  --text-main:#0B1F38;
+  --text-soft:#25405C;
+  --text-quote:#365371;
+  --muted:#56728F;
+  --border:rgba(14,116,184,.18);
+  --card-border:rgba(14,116,184,.16);
+  --input-bg:rgba(255,255,255,.92);
+  --input-border:rgba(2,132,199,.24);
+  --btn-grad:linear-gradient(180deg,#25A8F5 0%,#0284C7 56%,#0369A1 100%);
+  --btn-gloss:inset 0 1px 0 rgba(255,255,255,.65), 0 8px 20px rgba(2,132,199,.28);
   --button-text:#FFFFFF;
   --view-all-hover-text:#FFFFFF;
-  --audio-panel-bg:radial-gradient(circle at top right, rgba(0,126,185,.12), transparent 60%), #EEF4FA;
-  --code-bg:#0F171E;
-  --code-text:#E2EEF7;
+  --glass-card-bg:linear-gradient(165deg,rgba(255,255,255,.92) 0%,rgba(240,247,255,.78) 100%);
+  --glass-sheen:inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(2,132,199,.07);
+  --glass-shadow:0 10px 28px rgba(14,68,125,.09), 0 2px 6px rgba(2,132,199,.06);
+  --glass-hover-shadow:0 16px 36px rgba(14,68,125,.15), 0 0 0 1px rgba(2,132,199,.32);
+  --outline-bg:rgba(255,255,255,.78);
+  --audio-panel-bg:radial-gradient(circle at top right, rgba(56,189,248,.22), transparent 60%), linear-gradient(160deg,rgba(255,255,255,.92) 0%,rgba(232,243,253,.88) 100%);
+  --code-bg:#0B1F38;
+  --code-text:#E2F1FC;
   --danger-border:#C97C82;
   --danger-text:#A02C34;
-  --banner-bg:linear-gradient(145deg,#FFFFFF,#EAF1F7);
-  --about-bg:radial-gradient(ellipse at 90% 0%,rgba(0,126,185,.1),transparent 50%),#FFFFFF;
-  --hero-bg:radial-gradient(ellipse at 82% 20%,rgba(0,168,225,.18),transparent 48%),linear-gradient(180deg,#E5EEF7 0%,#F3F6FA 100%);
-}
-
-:root[data-theme="crimson"] {
-  --accent-rgb:182,42,48;
-  --bg:#0E0608;
-  --body-bg:radial-gradient(ellipse at 85% 0%,rgba(155,21,24,.22),transparent 46%),radial-gradient(ellipse at 10% 38%,rgba(74,20,30,.18),transparent 48%),linear-gradient(180deg,#16090C 0%,#0E0608 55%,#0A0406 100%);
-  --surface:#180C0F;
-  --surface-alt:#231216;
-  --header-bg:rgba(14,6,8,.92);
-  --bottom-nav-bg:rgba(14,6,8,.97);
-  --gold:#B62A30;
-  --gold-light:#DE5C61;
-  --white:#F7F1F2;
-  --text-soft:#DECED1;
-  --text-quote:#C7B2B6;
-  --muted:#A3898E;
-  --border:#381B21;
-  --card-border:#2E161B;
-  --input-bg:#12080A;
-  --input-border:#462229;
-  --btn-grad:linear-gradient(135deg,#C7383E 0%,#8E1A20 100%);
-  --button-text:#FFFFFF;
-  --view-all-hover-text:#FFFFFF;
-  --audio-panel-bg:radial-gradient(circle at top right, rgba(182,42,48,.20), transparent 58%), linear-gradient(160deg,#1C0D11 0%,#11070A 100%);
-  --code-bg:#0B0507;
-  --code-text:#F0DADF;
-  --danger-border:#7E3036;
-  --danger-text:#F29CA0;
-  --banner-bg:linear-gradient(135deg,#240E13 0%,#14080B 60%,#1B0D12 100%);
-  --about-bg:radial-gradient(ellipse at 92% 0%,rgba(182,42,48,.22),transparent 55%),linear-gradient(160deg,#1E0E12 0%,#140A0D 100%);
-  --hero-bg:radial-gradient(ellipse at 78% 18%,rgba(155,21,24,.34),transparent 52%),radial-gradient(ellipse at 12% 88%,rgba(72,18,28,.28),transparent 48%),linear-gradient(155deg,#2B0D13 0%,#16090C 48%,#0E0608 100%);
-}
-
-:root[data-theme="crimson"] .settings-card,
-:root[data-theme="crimson"] .admin-auth-card,
-:root[data-theme="crimson"] .playlist-card,
-:root[data-theme="crimson"] .video-card {
-  background:linear-gradient(165deg,#1D0E12 0%,#14090C 100%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.04), 0 8px 24px rgba(0,0,0,.32);
-}
-
-:root[data-theme="crimson"] header {
-  background:linear-gradient(180deg,rgba(24,10,13,.96) 0%,rgba(14,6,8,.90) 100%);
-  backdrop-filter:blur(12px);
+  --banner-bg:linear-gradient(145deg,rgba(255,255,255,.95),rgba(230,242,253,.9));
+  --about-bg:radial-gradient(ellipse at 92% 0%,rgba(56,189,248,.20),transparent 54%),linear-gradient(160deg,rgba(255,255,255,.94) 0%,rgba(236,245,255,.86) 100%);
+  --hero-bg:radial-gradient(ellipse at 82% 18%,rgba(56,189,248,.26),transparent 48%),radial-gradient(ellipse at 10% 90%,rgba(37,99,235,.12),transparent 46%),linear-gradient(180deg,#E6F2FC 0%,#F4F8FD 100%);
 }
 
 :root[data-text-size="compact"] {
@@ -313,11 +280,12 @@ header {
   gap:16px;
   background:var(--header-bg);
   border-bottom:1px solid var(--border);
+  box-shadow:var(--glass-sheen), 0 8px 26px rgba(2,132,199,.08);
   position:sticky;
   top:0;
   z-index:100;
-  backdrop-filter:blur(12px);
-  -webkit-backdrop-filter:blur(12px);
+  backdrop-filter:blur(20px) saturate(180%);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);
 }
 
 .brand {
@@ -394,17 +362,26 @@ header {
   align-items:center;
   justify-content:center;
   gap:6px;
-  background:var(--surface-alt);
+  background:var(--outline-bg);
   border:1px solid var(--border);
+  box-shadow:var(--glass-sheen), 0 4px 12px rgba(2,132,199,.08);
   color:var(--white);
   padding:8px 13px;
-  border-radius:8px;
+  border-radius:12px;
   font-size:11.5px;
   font-weight:700;
   line-height:1.2;
   white-space:nowrap;
   flex-shrink:0;
-  transition:border-color .2s,background .2s,color .2s;
+  backdrop-filter:blur(12px) saturate(160%);
+  -webkit-backdrop-filter:blur(12px) saturate(160%);
+  transition:border-color .2s,background .2s,color .2s,box-shadow .2s,transform .15s;
+}
+
+.settings-header-btn {
+  background:linear-gradient(180deg, rgba(var(--accent-rgb),.18) 0%, rgba(var(--accent-rgb),.08) 100%);
+  border-color:rgba(var(--accent-rgb),.34);
+  color:var(--gold-light);
 }
 
 .theme-toggle:hover,
@@ -412,8 +389,10 @@ header {
 .settings-header-btn:hover,
 .settings-header-btn.active {
   border-color:var(--gold);
-  color:var(--gold-light);
-  background:rgba(var(--accent-rgb),.14);
+  color:var(--button-text);
+  background:var(--btn-grad);
+  box-shadow:var(--btn-gloss);
+  transform:translateY(-1px);
 }
 
 .theme-toggle svg,
@@ -462,20 +441,18 @@ header {
   justify-content:space-between;
   gap:16px;
   flex-wrap:wrap;
-  background:linear-gradient(90deg, rgba(var(--accent-rgb),.18) 0%, rgba(15,23,30,.96) 100%);
-  border-bottom:1px solid rgba(var(--accent-rgb),.45);
+  background:linear-gradient(90deg, rgba(var(--accent-rgb),.20) 0%, rgba(12,26,46,.88) 100%);
+  border-bottom:1px solid rgba(var(--accent-rgb),.42);
+  box-shadow:var(--glass-sheen), 0 8px 24px rgba(2,132,199,.12);
+  backdrop-filter:blur(16px) saturate(170%);
+  -webkit-backdrop-filter:blur(16px) saturate(170%);
   color:var(--text);
   padding:12px 7%;
 }
 
 :root[data-theme="light"] .update-banner {
-  background:linear-gradient(90deg, rgba(0,126,185,.14) 0%, rgba(255,255,255,.98) 100%);
-  border-bottom:1px solid rgba(0,126,185,.35);
-}
-
-:root[data-theme="crimson"] .update-banner {
-  background:linear-gradient(90deg, rgba(155,21,24,.28) 0%, rgba(24,12,15,.96) 100%);
-  border-bottom:1px solid rgba(182,42,48,.48);
+  background:linear-gradient(90deg, rgba(56,189,248,.18) 0%, rgba(255,255,255,.94) 100%);
+  border-bottom:1px solid rgba(2,132,199,.28);
 }
 
 .update-banner[hidden] {
@@ -564,27 +541,41 @@ header {
 }
 
 .gold-button {
-  border:1px solid var(--gold);
+  position:relative;
+  overflow:hidden;
+  border:1px solid rgba(var(--accent-rgb),.7);
   background:var(--btn-grad);
   color:var(--button-text);
-  box-shadow:0 4px 18px rgba(var(--accent-rgb),.2);
+  box-shadow:var(--btn-gloss);
+}
+
+.gold-button::before {
+  content:"";
+  position:absolute;
+  inset:0 0 50% 0;
+  background:linear-gradient(180deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,.04) 100%);
+  pointer-events:none;
 }
 
 .gold-button:hover {
   transform:translateY(-1px);
-  box-shadow:0 8px 26px rgba(var(--accent-rgb),.32);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.72), 0 10px 26px rgba(var(--accent-rgb),.36);
 }
 
 .outline-button {
-  border:1px solid rgba(var(--accent-rgb),.55);
-  background:rgba(15,23,30,.7);
+  border:1px solid rgba(var(--accent-rgb),.34);
+  background:var(--outline-bg);
+  box-shadow:var(--glass-sheen), 0 4px 12px rgba(2,132,199,.07);
+  backdrop-filter:blur(12px) saturate(150%);
+  -webkit-backdrop-filter:blur(12px) saturate(150%);
   color:var(--white);
 }
 
 .outline-button:hover {
-  background:rgba(var(--accent-rgb),.14);
-  border-color:var(--gold-light);
+  background:rgba(var(--accent-rgb),.12);
+  border-color:var(--gold);
   color:var(--gold-light);
+  transform:translateY(-1px);
 }
 
 /* VIEW SYSTEM */
@@ -1143,11 +1134,14 @@ header {
 }
 
 .card {
-  background:var(--surface);
+  background:var(--glass-card-bg);
   border:1px solid var(--card-border);
-  border-radius:10px;
+  border-radius:14px;
+  box-shadow:var(--glass-sheen), var(--glass-shadow);
+  backdrop-filter:blur(14px) saturate(150%);
+  -webkit-backdrop-filter:blur(14px) saturate(150%);
   overflow:hidden;
-  transition:transform .2s ease,border-color .2s ease;
+  transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease;
   min-width:0;
   contain:layout style;
 }
@@ -1159,7 +1153,8 @@ header {
 
 .card:hover {
   transform:translateY(-3px);
-  border-color:rgba(var(--accent-rgb),.65);
+  border-color:rgba(var(--accent-rgb),.55);
+  box-shadow:var(--glass-sheen), var(--glass-hover-shadow);
 }
 
 .thumb-wrap {
@@ -1766,17 +1761,17 @@ header {
   bottom:24px;
   z-index:400;
   width:min(92vw,380px);
-  background:var(--surface);
-  border:1px solid rgba(var(--accent-rgb),.55);
+  background:var(--glass-card-bg);
+  border:1px solid rgba(var(--accent-rgb),.38);
   border-radius:16px;
   padding:12px 14px;
-  box-shadow:0 16px 45px rgba(0,0,0,.45);
+  box-shadow:var(--glass-sheen), 0 18px 46px rgba(2,28,60,.28);
   display:flex;
   align-items:center;
   justify-content:space-between;
   gap:12px;
-  backdrop-filter:blur(10px);
-  -webkit-backdrop-filter:blur(10px);
+  backdrop-filter:blur(20px) saturate(180%);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);
   animation:viewFade .25s ease;
 }
 
@@ -2053,7 +2048,10 @@ header {
 .about-panel {
   background:var(--about-bg);
   border:1px solid var(--border);
-  border-radius:18px;
+  border-radius:20px;
+  box-shadow:var(--glass-sheen), var(--glass-shadow);
+  backdrop-filter:blur(16px) saturate(160%);
+  -webkit-backdrop-filter:blur(16px) saturate(160%);
   padding:clamp(25px,5vw,55px);
   max-width:850px;
 }
@@ -2120,9 +2118,12 @@ header {
 }
 
 .about-division-card {
-  background:var(--surface);
+  background:var(--glass-card-bg);
   border:1px solid var(--border);
-  border-radius:18px;
+  border-radius:20px;
+  box-shadow:var(--glass-sheen), var(--glass-shadow);
+  backdrop-filter:blur(16px) saturate(160%);
+  -webkit-backdrop-filter:blur(16px) saturate(160%);
   padding:clamp(20px,3.5vw,30px);
 }
 
@@ -2157,9 +2158,10 @@ header {
 }
 
 .about-meta-item {
-  background:rgba(255,255,255,.03);
+  background:rgba(var(--accent-rgb),.06);
   border:1px solid var(--border);
-  border-radius:12px;
+  border-radius:14px;
+  box-shadow:var(--glass-sheen);
   padding:12px 14px;
 }
 
@@ -2175,7 +2177,7 @@ header {
 .about-meta-value {
   font-size:calc(13px * var(--text-scale));
   font-weight:600;
-  color:var(--text-main);
+  color:var(--white);
   word-break:break-word;
 }
 
@@ -2247,9 +2249,12 @@ header {
 }
 
 .settings-card {
-  background:var(--surface);
+  background:var(--glass-card-bg);
   border:1px solid var(--border);
-  border-radius:18px;
+  border-radius:20px;
+  box-shadow:var(--glass-sheen), var(--glass-shadow);
+  backdrop-filter:blur(16px) saturate(160%);
+  -webkit-backdrop-filter:blur(16px) saturate(160%);
   padding:clamp(20px,4vw,30px);
 }
 
@@ -2499,6 +2504,7 @@ header {
 .segment-btn.active {
   background:var(--btn-grad);
   color:var(--button-text);
+  box-shadow:var(--btn-gloss);
 }
 
 .onoff-group {
@@ -3667,23 +3673,32 @@ footer strong {
 
   header {
     min-height:calc(64px + var(--sat));
-    padding:calc(9px + var(--sat)) max(4%,var(--sar)) 9px max(4%,var(--sal));
-    gap:10px;
-    backdrop-filter:none;
-    -webkit-backdrop-filter:none;
+    padding:calc(9px + var(--sat)) max(3.5%,var(--sar)) 9px max(3.5%,var(--sal));
+    gap:8px;
+    backdrop-filter:blur(18px) saturate(180%);
+    -webkit-backdrop-filter:blur(18px) saturate(180%);
   }
 
   .brand { gap:8px; min-width:0; flex-shrink:1; }
-  .brand img { width:36px; height:36px; flex-shrink:0; }
-  .brand-name { font-size:12.5px; letter-spacing:1.2px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .brand-name span { font-size:8.5px; letter-spacing:2.4px; }
+  .brand img { width:34px; height:34px; flex-shrink:0; }
+  .brand-name { font-size:12px; letter-spacing:1.1px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .brand-name span { font-size:8px; letter-spacing:2.2px; }
   .header-right { gap:5px; flex-shrink:0; }
   .desktop-nav { display:none; }
-  .theme-toggle span,
-  .settings-header-btn span { display:none; }
-  .theme-toggle,
-  .settings-header-btn { padding:8px 9px; }
-  .lang-toggle { padding:8px 9px; font-size:10px; }
+  .theme-toggle span { display:none; }
+  .theme-toggle { padding:8px 9px; }
+  .settings-header-btn { padding:8px 10px; font-size:11px; gap:4px; }
+  .lang-toggle { padding:8px 8px; font-size:10px; }
+}
+
+@media(max-width:390px) {
+  .brand-name { font-size:11px; letter-spacing:.8px; }
+  .settings-header-btn span { font-size:10px; }
+  .settings-header-btn { padding:7px 8px; }
+  .theme-toggle, .lang-toggle { padding:7px 7px; }
+}
+
+@media(max-width:680px) {
 
   .hero {
     min-height:390px;
@@ -3855,6 +3870,9 @@ footer strong {
     align-items:center;
     background:var(--bottom-nav-bg);
     border-top:1px solid var(--border);
+    box-shadow:var(--glass-sheen), 0 -8px 26px rgba(2,132,199,.08);
+    backdrop-filter:blur(20px) saturate(180%);
+    -webkit-backdrop-filter:blur(20px) saturate(180%);
     z-index:200;
   }
 
@@ -4691,7 +4709,7 @@ body.auth-locked {
   position: fixed;
   inset: 0;
   z-index: 600;
-  background: radial-gradient(circle at top center, rgba(168, 22, 42, 0.24), transparent 55%), var(--bg, #0E0608);
+  background: radial-gradient(circle at top center, rgba(56, 189, 248, 0.24), transparent 56%), var(--body-bg, var(--bg, #F4F8FD));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4706,11 +4724,13 @@ body.auth-locked {
 .auth-gate-card {
   width: 100%;
   max-width: 440px;
-  background: var(--surface, #1A0B0F);
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  border-radius: 16px;
+  background: var(--glass-card-bg, var(--surface, #FFFFFF));
+  border: 1px solid var(--border, rgba(2, 132, 199, 0.18));
+  border-radius: 20px;
   padding: 28px 24px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--glass-sheen), 0 24px 60px rgba(14, 68, 125, 0.18);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
   margin: auto;
 }
 
@@ -5605,9 +5625,9 @@ body.auth-locked {
     </div>
 
     <div class="about-divisions-grid">
-      <!-- DIVISION 1: APP & UPDATES -->
+      <!-- APP INFO & UPDATES -->
       <div class="about-division-card" id="aboutAppDivision">
-        <div class="about-division-eyebrow">App</div>
+        <div class="about-division-eyebrow">App Info</div>
         <h3 class="about-division-title">App Info &amp; Updates</h3>
         <p class="about-division-desc">
           View your installed Shalom Tabernacle version, check for updates, install the app, or replay the welcome intro.
@@ -5630,6 +5650,7 @@ body.auth-locked {
 
         <div class="settings-actions">
           <button type="button" class="gold-button" id="aboutCheckUpdateBtn">Check for Updates</button>
+          <a class="outline-button" id="aboutDownloadUpdateBtn" href="#" target="_blank" rel="noopener noreferrer" hidden style="text-decoration:none;display:inline-flex;align-items:center;">Download Update</a>
           <button type="button" class="outline-button" id="aboutInstallBtn" hidden data-i18n="installAppBtn">
             Install App
           </button>
@@ -5639,78 +5660,6 @@ body.auth-locked {
         </div>
 
         <div class="update-status-text" id="aboutUpdateCheckStatus"></div>
-      </div>
-
-      <!-- DIVISION 2: PREFERENCES -->
-      <div class="about-division-card" id="aboutPreferencesDivision">
-        <div class="about-division-eyebrow">Preferences</div>
-        <h3 class="about-division-title" data-i18n="prefsTitle">Display &amp; App Preferences</h3>
-        <p class="about-division-desc" data-i18n="prefsDesc">
-          Customize your reading theme, switch language, or open the full settings screen.
-        </p>
-
-        <div class="settings-actions">
-          <button type="button" class="gold-button" data-view="settings" data-i18n="openSettingsBtn">
-            ⚙ Themes &amp; Settings
-          </button>
-          <button type="button" class="outline-button" id="aboutThemeBtn">
-            Switch to Light Mode
-          </button>
-          <button type="button" class="outline-button" id="aboutLangBtn">
-            తెలుగులో చూడండి (Telugu)
-          </button>
-        </div>
-      </div>
-
-      <!-- DIVISION 3: SETTINGS OPTIONS -->
-      <div class="about-division-card" id="aboutSettingsDivision">
-        <div class="about-division-eyebrow">Settings</div>
-        <h3 class="about-division-title">Settings Options</h3>
-        <p class="about-division-desc">
-          Jump straight to any Shalom Tabernacle setting division below.
-        </p>
-
-        <div class="about-settings-list">
-          <button type="button" class="about-setting-link" data-open-settings-section="settingsThemesGroupCard">
-            <div class="about-setting-link-info">
-              <div class="about-setting-link-title">Appearance &amp; Themes</div>
-              <div class="about-setting-link-sub">Switch between Crimson, Dark, and Light modes.</div>
-            </div>
-            <span class="about-setting-link-arrow" aria-hidden="true">→</span>
-          </button>
-
-          <button type="button" class="about-setting-link" data-open-settings-section="settingsDisplayCard">
-            <div class="about-setting-link-info">
-              <div class="about-setting-link-title">Fonts &amp; Reading Size</div>
-              <div class="about-setting-link-sub">Choose English &amp; Telugu fonts and text size.</div>
-            </div>
-            <span class="about-setting-link-arrow" aria-hidden="true">→</span>
-          </button>
-
-          <button type="button" class="about-setting-link" data-open-settings-section="settingsFeaturesCard">
-            <div class="about-setting-link-info">
-              <div class="about-setting-link-title">Language &amp; Features</div>
-              <div class="about-setting-link-sub">App language, background listening, audio mode, history &amp; watched badges.</div>
-            </div>
-            <span class="about-setting-link-arrow" aria-hidden="true">→</span>
-          </button>
-
-          <button type="button" class="about-setting-link" data-open-settings-section="settingsDataCard">
-            <div class="about-setting-link-info">
-              <div class="about-setting-link-title">Library Sync &amp; Device Data</div>
-              <div class="about-setting-link-sub">Refresh the video library, clear history/favorites, or reset display settings.</div>
-            </div>
-            <span class="about-setting-link-arrow" aria-hidden="true">→</span>
-          </button>
-
-          <button type="button" class="about-setting-link" data-open-settings-section="settingsUpdatesCard">
-            <div class="about-setting-link-info">
-              <div class="about-setting-link-title">App Updates</div>
-              <div class="about-setting-link-sub">Check for updates, view installed version, and manage OTA updates.</div>
-            </div>
-            <span class="about-setting-link-arrow" aria-hidden="true">→</span>
-          </button>
-        </div>
       </div>
     </div>
 
@@ -5734,12 +5683,11 @@ body.auth-locked {
         <div class="settings-row" style="border-top:0;padding-top:0;padding-bottom:0;margin-top:0;">
           <div class="settings-row-info">
             <h2 class="settings-card-title" data-i18n="settingsThemeTitle" style="margin-bottom:4px;">Appearance</h2>
-            <p class="settings-card-desc" data-i18n="settingsThemeDesc" style="margin-bottom:0;">Switch between Dark, Light, and Crimson modes.</p>
+            <p class="settings-card-desc" data-i18n="settingsThemeDesc" style="margin-bottom:0;">Switch between White &amp; Blue and Dark Blue modes.</p>
           </div>
           <div class="segmented-control" id="themeModeControl" role="group" aria-label="Theme Mode">
-            <button type="button" class="segment-btn active" data-theme-choice="crimson" data-i18n="themeGroupCrimson">Crimson</button>
-            <button type="button" class="segment-btn" data-theme-choice="dark" data-i18n="themeGroupDark">🌙 Dark</button>
-            <button type="button" class="segment-btn" data-theme-choice="light" data-i18n="themeGroupWhite">☀️ Light</button>
+            <button type="button" class="segment-btn active" data-theme-choice="light" data-i18n="themeGroupWhite">☀️ White &amp; Blue</button>
+            <button type="button" class="segment-btn" data-theme-choice="dark" data-i18n="themeGroupDark">🌙 Dark Blue</button>
           </div>
         </div>
       </div>
@@ -6669,9 +6617,9 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- API CONFIG, AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./app-config.js?v=48"></script>
-<script src="./auth-ui.js?v=48"></script>
-<script src="./app.js?v=48"></script>
+<script src="./app-config.js?v=50"></script>
+<script src="./auth-ui.js?v=50"></script>
+<script src="./app.js?v=50"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = "shalom-tabernacle-v48";
+const CACHE_NAME = "shalom-tabernacle-v50";
 
 const CORE_FILES_TO_CACHE = [
   "./",
@@ -79,6 +79,7 @@ self.addEventListener("fetch", (event) => {
   // Never cache external APIs (e.g., Google Apps Script), video streams, or private admin pages.
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith("/intro.mp4")) return;
+  if (url.pathname.endsWith("/version.json")) return;
   if (isExcludedPath(url.pathname)) return;
 
   // Network-first for HTML/JS/manifest/assets so updates arrive fast while staying offline-ready.

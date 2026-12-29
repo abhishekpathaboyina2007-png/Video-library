@@ -49,9 +49,8 @@ const LEGACY_LIGHT_THEMES = new Set([
 ]);
 
 const THEME_CONFIG = {
-  dark: { group: "dark", metaColor: "#00050D", isLight: false, swatchBg: "#00050D", swatchAccent: "#00A8E1", nameEn: "Dark Mode", subEn: "Midnight navy & sky blue", nameTe: "డార్క్ మోడ్", subTe: "మిడ్‌నైట్ నేవీ & స్కై బ్లూ" },
-  light: { group: "white", metaColor: "#F3F6FA", isLight: true, swatchBg: "#F3F6FA", swatchAccent: "#007EB9", nameEn: "Light Mode", subEn: "Crisp daylight & ocean blue", nameTe: "లైట్ మోడ్", subTe: "స్వచ్ఛమైన తెలుపు & బ్లూ" },
-  crimson: { group: "crimson", metaColor: "#0E0608", isLight: false, swatchBg: "#0E0608", swatchAccent: "#B62A30", nameEn: "Crimson Matte", subEn: "Matte oxblood wine & crimson gradient", nameTe: "క్రిమ్సన్ మ్యాట్", subTe: "మ్యాట్ ఆక్స్‌బ్లడ్ & క్రిమ్సన్ గ్రేడియంట్" }
+  light: { group: "white", metaColor: "#F4F8FD", isLight: true, swatchBg: "#F4F8FD", swatchAccent: "#0284C7", nameEn: "White & Blue", subEn: "Glossy crystal white & ocean blue", nameTe: "వైట్ & బ్లూ", subTe: "గ్లాసీ తెలుపు & ఓషన్ బ్లూ" },
+  dark: { group: "dark", metaColor: "#06101D", isLight: false, swatchBg: "#06101D", swatchAccent: "#38BDF8", nameEn: "Dark Blue", subEn: "Glossy midnight navy & sky blue", nameTe: "డార్క్ బ్లూ", subTe: "గ్లాసీ మిడ్‌నైట్ నేవీ & స్కై బ్లూ" }
 };
 
 const ENGLISH_FONTS = {
@@ -297,11 +296,10 @@ const I18N = {
     settingsHeadingHtml: "App <span>Settings.</span>",
     settingsSubtitle: "Choose your preferred color theme, reading text size, listening preferences, and device storage options.",
     settingsThemeTitle: "Appearance",
-    settingsThemeDesc: "Switch between Dark, Light, and Crimson modes.",
+    settingsThemeDesc: "Switch between White & Blue and Dark Blue modes.",
     settingsThemeSubLabel: "Choose Mode",
-    themeGroupDark: "🌙 Dark",
-    themeGroupWhite: "☀️ Light",
-    themeGroupCrimson: "Crimson",
+    themeGroupDark: "🌙 Dark Blue",
+    themeGroupWhite: "☀️ White & Blue",
     themeActiveLabel: "✓ Active",
     themeAppliedToast: "{name} theme enabled",
     settingsDisplayTitle: "Fonts & Reading Size",
@@ -596,11 +594,10 @@ const I18N = {
     settingsHeadingHtml: "యాప్ <span>సెట్టింగ్స్.</span>",
     settingsSubtitle: "మీకు నచ్చిన థీమ్, టెక్స్ట్ పరిమాణం, ఆడియో మరియు స్టోరేజ్ సెట్టింగ్‌లను ఎంచుకోండి.",
     settingsThemeTitle: "థీమ్ మోడ్",
-    settingsThemeDesc: "డార్క్, లైట్ మరియు క్రిమ్సన్ మోడ్‌ల మధ్య మారండి.",
+    settingsThemeDesc: "వైట్ & బ్లూ మరియు డార్క్ బ్లూ మోడ్‌ల మధ్య మారండి.",
     settingsThemeSubLabel: "మోడ్ ఎంచుకోండి",
-    themeGroupDark: "🌙 డార్క్",
-    themeGroupWhite: "☀️ లైట్",
-    themeGroupCrimson: "క్రిమ్సన్",
+    themeGroupDark: "🌙 డార్క్ బ్లూ",
+    themeGroupWhite: "☀️ వైట్ & బ్లూ",
     themeActiveLabel: "✓ యాక్టివ్",
     themeAppliedToast: "{name} థీమ్ ఆన్ చేయబడింది",
     settingsDisplayTitle: "ఫాంట్లు & టెక్స్ట్ పరిమాణం",
@@ -772,9 +769,6 @@ function applyLanguage(lang, { rerenderDynamic = true } = {}) {
   const langToggleLabel = document.getElementById("langToggleLabel");
   if (langToggleLabel) langToggleLabel.textContent = t("langSwitchLabel");
 
-  const aboutLangBtn = document.getElementById("aboutLangBtn");
-  if (aboutLangBtn) aboutLangBtn.textContent = t("langAboutBtn");
-
   applyTheme(getPreferredTheme());
   applyTextSize(getPreferredTextSize());
   syncInstallUI();
@@ -820,7 +814,6 @@ function initLanguageSwitcher() {
   };
 
   document.getElementById("langToggleBtn")?.addEventListener("click", toggleLanguage);
-  document.getElementById("aboutLangBtn")?.addEventListener("click", toggleLanguage);
 }
 
 
@@ -850,10 +843,12 @@ function getPreferredTheme() {
   try {
     const saved = localStorage.getItem(THEME_KEY);
     if (saved === "dark") return "dark";
-    if (saved === "light" || (saved && LEGACY_LIGHT_THEMES.has(saved))) return "light";
-    if (saved === "crimson") return "crimson";
+    if (saved === "light" || saved === "crimson" || (saved && LEGACY_LIGHT_THEMES.has(saved))) {
+      if (saved === "crimson") localStorage.setItem(THEME_KEY, "light");
+      return "light";
+    }
   } catch {}
-  return "crimson";
+  return "light";
 }
 
 function getPreferredTextSize() {
@@ -1023,31 +1018,28 @@ function renderThemeSwatches(group) {
 }
 
 function applyTheme(theme) {
-  const mode = Object.prototype.hasOwnProperty.call(THEME_CONFIG, theme) ? theme : "crimson";
+  const mode = Object.prototype.hasOwnProperty.call(THEME_CONFIG, theme) ? theme : "light";
   const cfg = THEME_CONFIG[mode];
   const root = document.documentElement;
   const metaTheme = document.getElementById("metaThemeColor");
   const toggleLabel = document.getElementById("themeToggleLabel");
   const toggleIcon = document.getElementById("themeToggleIcon");
-  const aboutThemeBtn = document.getElementById("aboutThemeBtn");
 
   if (mode === "dark") {
     root.removeAttribute("data-theme");
   } else {
-    root.setAttribute("data-theme", mode);
+    root.setAttribute("data-theme", "light");
   }
   root.setAttribute("data-theme-mode", cfg.isLight ? "light" : "dark");
   if (metaTheme) metaTheme.setAttribute("content", cfg.metaColor);
 
   if (cfg.isLight) {
     if (toggleLabel) toggleLabel.textContent = t("darkModeShort");
-    if (aboutThemeBtn) aboutThemeBtn.textContent = t("switchToDarkBtn");
     if (toggleIcon) {
       toggleIcon.innerHTML = '<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>';
     }
   } else {
     if (toggleLabel) toggleLabel.textContent = t("lightModeShort");
-    if (aboutThemeBtn) aboutThemeBtn.textContent = t("switchToLightBtn");
     if (toggleIcon) {
       toggleIcon.innerHTML =
         '<circle cx="12" cy="12" r="5"/>' +
@@ -1080,13 +1072,16 @@ function syncNativeStatusBar(cfg) {
   const cap = window.Capacitor;
   if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) return;
   const statusBar = cap.Plugins?.StatusBar;
-  if (!statusBar) return;
+  const systemBars = cap.Plugins?.SystemBars;
   try {
-    const color = cfg?.metaColor || "#0E0608";
+    const color = cfg?.metaColor || "#F4F8FD";
     const style = cfg?.isLight ? "LIGHT" : "DARK";
-    Promise.resolve(statusBar.setOverlaysWebView?.({ overlay: false })).catch(() => {});
-    Promise.resolve(statusBar.setBackgroundColor?.({ color })).catch(() => {});
-    Promise.resolve(statusBar.setStyle?.({ style })).catch(() => {});
+    Promise.resolve(systemBars?.setStyle?.({ style })).catch(() => {});
+    if (statusBar) {
+      Promise.resolve(statusBar.setOverlaysWebView?.({ overlay: false })).catch(() => {});
+      Promise.resolve(statusBar.setBackgroundColor?.({ color })).catch(() => {});
+      Promise.resolve(statusBar.setStyle?.({ style })).catch(() => {});
+    }
   } catch {}
 }
 
@@ -1095,7 +1090,7 @@ function initCapacitorNativeFeatures() {
   if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) return;
 
   const currentMode = getPreferredTheme();
-  syncNativeStatusBar(THEME_CONFIG[currentMode] || THEME_CONFIG.crimson);
+  syncNativeStatusBar(THEME_CONFIG[currentMode] || THEME_CONFIG.light);
 
   const splash = cap.Plugins?.SplashScreen;
   if (splash && typeof splash.hide === "function") {
@@ -1245,13 +1240,12 @@ function initThemeSwitcher() {
   const toggleHandler = () => {
     const current = getPreferredTheme();
     const isCurrentlyLight = Boolean(THEME_CONFIG[current]?.isLight);
-    const next = isCurrentlyLight ? "crimson" : "light";
+    const next = isCurrentlyLight ? "dark" : "light";
     applyTheme(next);
     showToast(t("themeAppliedToast", { name: getThemeDisplayName(next) }));
   };
 
   document.getElementById("themeToggleBtn")?.addEventListener("click", toggleHandler);
-  document.getElementById("aboutThemeBtn")?.addEventListener("click", toggleHandler);
 }
 
 function initAppSettings() {
@@ -1261,7 +1255,7 @@ function initAppSettings() {
     const btn = event.target.closest("[data-theme-choice]");
     if (!btn) return;
     const rawChoice = btn.dataset.themeChoice;
-    const choice = Object.prototype.hasOwnProperty.call(THEME_CONFIG, rawChoice) ? rawChoice : "crimson";
+    const choice = Object.prototype.hasOwnProperty.call(THEME_CONFIG, rawChoice) ? rawChoice : "light";
     applyTheme(choice);
     showToast(t("themeAppliedToast", { name: getThemeDisplayName(choice) }));
   });
@@ -1359,8 +1353,8 @@ function initAppSettings() {
   });
 
   document.getElementById("settingsResetPrefsBtn")?.addEventListener("click", () => {
-    activeThemeGroup = "crimson";
-    applyTheme("crimson");
+    activeThemeGroup = "white";
+    applyTheme("light");
     applyTextSize("normal");
     applyFonts("default", "default");
     setBoolSetting(BG_PLAY_KEY, true);
@@ -6770,9 +6764,31 @@ function isNativeCapacitorApp() {
 }
 
 function getConfiguredUpdateRepo() {
-  const raw = String(APP_UPDATE_CONFIG.githubRepo || "").trim();
-  if (!raw || /^__.*__$/.test(raw)) return "";
-  return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(raw) ? raw : "";
+  const candidates = [
+    String(APP_UPDATE_CONFIG.githubRepo || "").trim(),
+    String(typeof window !== "undefined" ? (window.SHALOM_GITHUB_REPO || "") : "").trim()
+  ];
+  for (const raw of candidates) {
+    if (raw && !/^__.*__$/.test(raw) && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(raw)) {
+      return raw;
+    }
+  }
+  if (typeof window !== "undefined" && window.location) {
+    const host = String(window.location.hostname || "").toLowerCase();
+    if (host.endsWith(".github.io")) {
+      const owner = host.slice(0, -".github.io".length);
+      const repo = String(window.location.pathname || "").split("/").filter(Boolean)[0] || "";
+      if (owner && repo && /^[A-Za-z0-9_.-]+$/.test(owner) && /^[A-Za-z0-9_.-]+$/.test(repo)) {
+        return `${owner}/${repo}`;
+      }
+    }
+  }
+  return "";
+}
+
+function getRunningBuildNumber() {
+  const fromConfig = parseInt(String(typeof window !== "undefined" ? (window.SHALOM_BUILD_NUMBER || "") : ""), 10);
+  return Number.isFinite(fromConfig) && fromConfig > 0 ? fromConfig : 0;
 }
 
 function normalizeVersionTag(value) {
@@ -6815,6 +6831,9 @@ function isSafeGitHubDownloadUrl(rawUrl) {
 
 async function getInstalledAppVersion() {
   const configured = normalizeVersionTag(APP_UPDATE_CONFIG.currentVersion);
+  const webConfigured = normalizeVersionTag(
+    typeof window !== "undefined" ? (window.SHALOM_APP_VERSION || "") : ""
+  );
   if (isNativeCapacitorApp()) {
     try {
       const info = await window.Capacitor.Plugins?.App?.getInfo?.();
@@ -6824,7 +6843,8 @@ async function getInstalledAppVersion() {
     } catch {}
   }
   if (configured && !/^__.*__$/.test(configured)) return configured;
-  return "1.0.0";
+  if (webConfigured) return webConfigured;
+  return "1.0.50";
 }
 
 function setUpdateStatus(message, hasUpdate = false) {
@@ -6836,6 +6856,60 @@ function setUpdateStatus(message, hasUpdate = false) {
   });
 }
 
+function setUpdateActionButtonsHidden(hidden) {
+  ["settingsDownloadUpdateBtn", "aboutDownloadUpdateBtn"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.hidden = Boolean(hidden);
+    if (hidden) {
+      el.removeAttribute("data-update-mode");
+    }
+  });
+}
+
+async function applyWebReloadUpdate() {
+  setUpdateStatus("Applying the latest web update...", true);
+  try {
+    if ("serviceWorker" in navigator) {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (registration?.waiting) {
+        registration.waiting.postMessage({ type: "SKIP_WAITING" });
+      }
+    }
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+    }
+  } catch {}
+  try {
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("updated", String(Date.now()));
+    window.location.replace(nextUrl.toString());
+  } catch {
+    window.location.reload();
+  }
+}
+
+function configureUpdateActionLink(el, updateInfo) {
+  if (!el) return;
+  if (updateInfo.isWebReload) {
+    el.href = "#";
+    el.removeAttribute("target");
+    el.removeAttribute("rel");
+    el.dataset.updateMode = "web-reload";
+    el.textContent = "Reload to Update";
+    el.hidden = false;
+    return;
+  }
+  if (!isSafeGitHubDownloadUrl(updateInfo.downloadUrl)) return;
+  el.href = updateInfo.downloadUrl;
+  el.target = "_blank";
+  el.rel = "noopener noreferrer";
+  el.dataset.updateMode = "download";
+  el.textContent = updateInfo.isApkAsset ? "Download APK" : "Download Update";
+  el.hidden = false;
+}
+
 function showUpdateAvailableUI(updateInfo, { showBanner = true } = {}) {
   latestAvailableUpdate = updateInfo;
   const banner = document.getElementById("appUpdateBanner");
@@ -6843,19 +6917,13 @@ function showUpdateAvailableUI(updateInfo, { showBanner = true } = {}) {
   const descEl = document.getElementById("updateBannerDesc");
   const bannerBtn = document.getElementById("updateBannerDownloadBtn");
   const settingsBtn = document.getElementById("settingsDownloadUpdateBtn");
+  const aboutBtn = document.getElementById("aboutDownloadUpdateBtn");
 
-  if (!isSafeGitHubDownloadUrl(updateInfo.downloadUrl)) return;
+  if (!updateInfo.isWebReload && !isSafeGitHubDownloadUrl(updateInfo.downloadUrl)) return;
 
-  if (bannerBtn) {
-    bannerBtn.href = updateInfo.downloadUrl;
-    bannerBtn.textContent = updateInfo.isApkAsset ? "Download APK" : "Download Update";
-  }
-
-  if (settingsBtn) {
-    settingsBtn.href = updateInfo.downloadUrl;
-    settingsBtn.textContent = updateInfo.isApkAsset ? "Download APK" : "Download Update";
-    settingsBtn.hidden = false;
-  }
+  configureUpdateActionLink(bannerBtn, updateInfo);
+  configureUpdateActionLink(settingsBtn, updateInfo);
+  configureUpdateActionLink(aboutBtn, updateInfo);
 
   if (titleEl) {
     titleEl.textContent = `Update Available · v${updateInfo.version}`;
@@ -6868,17 +6936,19 @@ function showUpdateAvailableUI(updateInfo, { showBanner = true } = {}) {
       .trim();
     descEl.textContent = cleanNotes
       ? cleanNotes.slice(0, 140) + (cleanNotes.length > 140 ? "..." : "")
-      : "A newer version of Shalom Tabernacle is ready to download and install.";
+      : (updateInfo.isWebReload
+        ? "A newer version of Shalom Tabernacle is live. Tap Reload to Update to get the latest changes."
+        : "A newer version of Shalom Tabernacle is ready to download and install.");
   }
 
   if (banner && showBanner) {
     banner.hidden = false;
   }
 
-  setUpdateStatus(
-    `New version v${updateInfo.version} is available! Tap ${updateInfo.isApkAsset ? "Download APK" : "Download Update"} to install it.`,
-    true
-  );
+  const statusText = updateInfo.isWebReload
+    ? `New web version v${updateInfo.version} is available! Tap Reload to Update to apply it now.`
+    : `New version v${updateInfo.version} is available! Tap ${updateInfo.isApkAsset ? "Download APK" : "Download Update"} to install it.`;
+  setUpdateStatus(statusText, true);
 }
 
 function hideUpdateBanner() {
@@ -6886,67 +6956,174 @@ function hideUpdateBanner() {
   if (banner) banner.hidden = true;
 }
 
-async function checkWebServiceWorkerUpdate({ manual = false } = {}) {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
-    if (manual) {
-      setUpdateStatus("You are using the web version. Refresh the page anytime to get the latest updates.");
-    }
-    return false;
-  }
+function parseReleaseVersionAndBuild(release) {
+  const tag = String(release?.tag_name || "").trim();
+  const name = String(release?.name || "").trim();
+  const body = String(release?.body || "");
 
-  try {
-    const registration = await navigator.serviceWorker.getRegistration();
-    if (!registration) {
-      if (manual) {
-        setUpdateStatus("You are using the latest deployed web version.");
-      }
-      return false;
-    }
+  const bodyVersionMatch = body.match(/Version:\s*`?v?(\d+\.\d+(?:\.\d+)?)`?/i);
+  const nameVersionMatch = name.match(/v(\d+\.\d+(?:\.\d+)?)/i);
+  const tagVersionMatch = tag.match(/^v?(\d+\.\d+(?:\.\d+)?)$/i);
 
-    if (registration.waiting) {
-      if (manual) {
-        setUpdateStatus("A new version is ready! Applying update now...", true);
-      }
-      registration.waiting.postMessage({ type: "SKIP_WAITING" });
-      return true;
-    }
+  const version = normalizeVersionTag(
+    (tagVersionMatch && tagVersionMatch[1]) ||
+    (bodyVersionMatch && bodyVersionMatch[1]) ||
+    (nameVersionMatch && nameVersionMatch[1]) ||
+    ""
+  );
 
-    await registration.update();
+  const bodyCodeMatch = body.match(/code\s*`?(\d+)`?/i);
+  const buildCode = bodyCodeMatch ? parseInt(bodyCodeMatch[1], 10) : 0;
 
-    if (registration.waiting) {
-      if (manual) {
-        setUpdateStatus("New update downloaded! Applying update now...", true);
-      }
-      registration.waiting.postMessage({ type: "SKIP_WAITING" });
-      return true;
-    }
-
-    if (registration.installing) {
-      if (manual) {
-        setUpdateStatus("Downloading the latest update in the background...", true);
-      }
-      registration.installing.addEventListener("statechange", function onState() {
-        if (this.state === "installed" && navigator.serviceWorker.controller) {
-          setUpdateStatus("Update installed! Reloading to activate...", true);
-        }
-      });
-      return true;
-    }
-
-    if (manual) {
-      const ver = await getInstalledAppVersion();
-      setUpdateStatus(`You are already on the latest web version (v${ver}).`);
-    }
-    return false;
-  } catch {
-    if (manual) {
-      setUpdateStatus("Could not check for web updates right now. Please check your connection and try again.");
-    }
-    return false;
-  }
+  return {
+    version,
+    buildCode: Number.isFinite(buildCode) && buildCode > 0 ? buildCode : 0
+  };
 }
 
-async function checkForAppUpdate({ manual = false } = {}) {
+async function fetchLatestApkRelease(repo) {
+  const headers = { Accept: "application/vnd.github+json" };
+  let hadHttpError = false;
+  let sawRateLimit = false;
+
+  const tryEndpoint = async (url) => {
+    const res = await fetch(url, { headers, cache: "no-store" });
+    if (res.status === 403) sawRateLimit = true;
+    if (res.ok) {
+      return await res.json();
+    }
+    if (res.status !== 404) {
+      hadHttpError = true;
+    }
+    return null;
+  };
+
+  const latestRelease = await tryEndpoint(`https://api.github.com/repos/${repo}/releases/latest`);
+  if (latestRelease) {
+    const latestAssets = Array.isArray(latestRelease.assets) ? latestRelease.assets : [];
+    const hasApk = latestAssets.some(
+      (a) => typeof a?.name === "string" && a.name.toLowerCase().endsWith(".apk")
+    );
+    if (hasApk) return { release: latestRelease, status: "ok" };
+  }
+
+  const rollingRelease = await tryEndpoint(`https://api.github.com/repos/${repo}/releases/tags/apk-latest`);
+  if (rollingRelease) {
+    return { release: rollingRelease, status: "ok" };
+  }
+
+  if (latestRelease) return { release: latestRelease, status: "ok" };
+  if (sawRateLimit) return { release: null, status: "rate-limit" };
+  if (hadHttpError) return { release: null, status: "error" };
+  return { release: null, status: "not-found" };
+}
+
+async function checkWebServiceWorkerUpdate({ manual = false } = {}) {
+  const currentVersion = await getInstalledAppVersion();
+  const currentBuild = getRunningBuildNumber();
+  let remoteCheckSucceeded = false;
+
+  // 1. Compare deployed version.json with running app version/build (works on GitHub Pages, web & PWA).
+  try {
+    const res = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" });
+    if (res.ok) {
+      const remote = await res.json();
+      remoteCheckSucceeded = true;
+      const remoteVersion = normalizeVersionTag(remote?.version || "");
+      const remoteBuild = parseInt(String(remote?.build || "0"), 10) || 0;
+      const isNewerBuild = remoteBuild > 0 && currentBuild > 0 && remoteBuild > currentBuild;
+      const isNewerVersion = remoteVersion && compareVersions(remoteVersion, currentVersion) > 0;
+
+      if (isNewerBuild || isNewerVersion) {
+        const displayVersion = remoteVersion || `${currentVersion} (build ${remoteBuild})`;
+        showUpdateAvailableUI(
+          {
+            version: displayVersion,
+            notes: remote?.notes || "",
+            isWebReload: true
+          },
+          { showBanner: true }
+        );
+        return true;
+      }
+    }
+  } catch {
+    // Fall through to service worker check below.
+  }
+
+  // 2. Check Service Worker registration for any waiting/installing update.
+  if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (registration) {
+        if (registration.waiting) {
+          showUpdateAvailableUI(
+            {
+              version: currentVersion,
+              notes: "A newer version has been downloaded and is ready to activate.",
+              isWebReload: true
+            },
+            { showBanner: true }
+          );
+          return true;
+        }
+
+        await registration.update();
+
+        if (registration.waiting) {
+          showUpdateAvailableUI(
+            {
+              version: currentVersion,
+              notes: "A newer version has been downloaded and is ready to activate.",
+              isWebReload: true
+            },
+            { showBanner: true }
+          );
+          return true;
+        }
+
+        if (registration.installing) {
+          if (manual) {
+            setUpdateStatus("Downloading the latest web update...", true);
+          }
+          registration.installing.addEventListener("statechange", function onState() {
+            if (this.state === "installed" && navigator.serviceWorker.controller) {
+              showUpdateAvailableUI(
+                {
+                  version: currentVersion,
+                  notes: "Update installed! Tap Reload to Update to activate it.",
+                  isWebReload: true
+                },
+                { showBanner: true }
+              );
+            }
+          });
+          return true;
+        }
+      }
+    } catch {
+      if (manual && !remoteCheckSucceeded) {
+        setUpdateStatus("Could not check for web updates right now. Please check your connection and try again.");
+        return false;
+      }
+    }
+  }
+
+  if (manual) {
+    latestAvailableUpdate = null;
+    setUpdateActionButtonsHidden(true);
+    hideUpdateBanner();
+    if (remoteCheckSucceeded) {
+      const buildSuffix = currentBuild > 0 ? `, build ${currentBuild}` : "";
+      setUpdateStatus(`You are already on the latest version (v${currentVersion}${buildSuffix}).`);
+    } else {
+      setUpdateStatus(`Could not reach update info right now. Current version: v${currentVersion}.`);
+    }
+  }
+  return false;
+}
+
+async function checkForAppUpdate({ manual = false, manageButtons = true } = {}) {
   const checkBtns = [
     document.getElementById("checkUpdateBtn"),
     document.getElementById("aboutCheckUpdateBtn")
@@ -6955,86 +7132,95 @@ async function checkForAppUpdate({ manual = false } = {}) {
   const aboutVersionLabel = document.getElementById("aboutAppVersion");
   const repo = getConfiguredUpdateRepo();
   const currentVersion = await getInstalledAppVersion();
+  const currentBuild = getRunningBuildNumber();
 
   const versionText = isNativeCapacitorApp()
     ? `Android App v${currentVersion}`
-    : `Web Version (${currentVersion}) — updates automatically`;
+    : `Web Version v${currentVersion}${currentBuild > 0 ? ` (build ${currentBuild})` : ""}`;
   if (versionLabel) versionLabel.textContent = versionText;
   if (aboutVersionLabel) aboutVersionLabel.textContent = versionText;
 
   if (!isNativeCapacitorApp()) {
-    if (!manual) return;
+    if (!manual) return { foundUpdate: false, checked: false };
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       setUpdateStatus("You are offline. Connect to the internet and try again.");
-      return;
+      return { foundUpdate: false, checked: false, status: "offline" };
     }
-    checkBtns.forEach((btn) => { btn.disabled = true; });
+    if (manageButtons) checkBtns.forEach((btn) => { btn.disabled = true; });
     setUpdateStatus("Checking for updates...");
     try {
-      await checkWebServiceWorkerUpdate({ manual: true });
+      const found = await checkWebServiceWorkerUpdate({ manual: true });
+      return { foundUpdate: found, checked: true, status: found ? "update-available" : "up-to-date" };
     } finally {
-      checkBtns.forEach((btn) => { btn.disabled = false; });
+      if (manageButtons) checkBtns.forEach((btn) => { btn.disabled = false; });
     }
-    return;
   }
 
   if (!repo) {
     if (manual) {
       setUpdateStatus(
-        "Update repo is not configured in this build yet. Rebuild via GitHub Actions to enable automatic checks."
+        "Update repository is not configured in this build yet. Rebuild via GitHub Actions to enable automatic checks."
       );
     }
-    return;
+    return { foundUpdate: false, checked: false, status: "unconfigured" };
   }
-
-  if (!manual && !isNativeCapacitorApp()) return;
 
   if (!manual) {
     try {
       const lastCheck = parseInt(localStorage.getItem(UPDATE_LAST_CHECK_KEY) || "0", 10);
       if (Number.isFinite(lastCheck) && Date.now() - lastCheck < APP_UPDATE_CONFIG.checkIntervalMs) {
-        return;
+        return { foundUpdate: false, checked: false, status: "throttled" };
       }
     } catch {}
   }
 
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     if (manual) setUpdateStatus("You are offline. Connect to the internet and try again.");
-    return;
+    return { foundUpdate: false, checked: false, status: "offline" };
   }
 
-  if (checkBtns.length) checkBtns.forEach((btn) => { btn.disabled = true; });
+  if (manageButtons && checkBtns.length) checkBtns.forEach((btn) => { btn.disabled = true; });
   if (manual) setUpdateStatus("Checking for updates...");
 
   try {
-    const response = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-      headers: { Accept: "application/vnd.github+json" },
-      cache: "no-store"
-    });
+    const result = await fetchLatestApkRelease(repo);
 
     try {
       localStorage.setItem(UPDATE_LAST_CHECK_KEY, String(Date.now()));
     } catch {}
 
-    if (response.status === 404) {
-      if (manual) setUpdateStatus(`You are on v${currentVersion}. No GitHub Releases have been published yet.`);
-      return;
+    if (result.status === "rate-limit") {
+      if (manual) setUpdateStatus("GitHub update check is temporarily rate-limited. Please try again in a few minutes.");
+      return { foundUpdate: false, checked: false, status: "rate-limit" };
     }
 
-    if (!response.ok) {
-      if (manual) setUpdateStatus("Could not check for updates right now. Please try again later.");
-      return;
+    if (result.status === "error") {
+      if (manual) setUpdateStatus("Could not check GitHub Releases right now. Please try again later.");
+      return { foundUpdate: false, checked: false, status: "error" };
     }
 
-    const release = await response.json();
-    const tagName = String(release?.tag_name || release?.name || "").trim();
-    const latestVersion = normalizeVersionTag(tagName);
-    if (!latestVersion) {
+    if (!result.release) {
+      if (manual) setUpdateStatus(`You are on v${currentVersion}. No published APK release was found yet.`);
+      return { foundUpdate: false, checked: true, status: "not-found" };
+    }
+
+    const release = result.release;
+    const { version: latestVersion, buildCode: latestBuildCode } = parseReleaseVersionAndBuild(release);
+    if (!latestVersion && !latestBuildCode) {
       if (manual) setUpdateStatus(`You are up to date (v${currentVersion}).`);
-      return;
+      return { foundUpdate: false, checked: true, status: "up-to-date" };
     }
 
-    if (compareVersions(latestVersion, currentVersion) > 0) {
+    let installedVersionCode = 0;
+    try {
+      const info = await window.Capacitor?.Plugins?.App?.getInfo?.();
+      installedVersionCode = parseInt(String(info?.build || "0"), 10) || 0;
+    } catch {}
+
+    const isNewerByVersion = latestVersion ? compareVersions(latestVersion, currentVersion) > 0 : false;
+    const isNewerByBuild = latestBuildCode > 0 && installedVersionCode > 0 && latestBuildCode > installedVersionCode;
+
+    if (isNewerByVersion || isNewerByBuild) {
       const assets = Array.isArray(release.assets) ? release.assets : [];
       const apkAsset = assets.find(
         (asset) =>
@@ -7046,54 +7232,44 @@ async function checkForAppUpdate({ manual = false } = {}) {
       const downloadUrl = apkAsset ? apkAsset.browser_download_url : fallbackUrl;
 
       if (!downloadUrl) {
-        if (manual) setUpdateStatus(`Update v${latestVersion} found, but no valid download link was attached.`);
-        return;
+        if (manual) setUpdateStatus(`Update v${latestVersion || latestBuildCode} found, but no valid download link was attached.`);
+        return { foundUpdate: false, checked: true, status: "no-link" };
       }
 
+      const displayVer = latestVersion || `${currentVersion} (build ${latestBuildCode})`;
       let dismissedTag = "";
       try {
         dismissedTag = localStorage.getItem(UPDATE_DISMISSED_TAG_KEY) || "";
       } catch {}
 
-      const showBanner = manual || dismissedTag !== latestVersion;
+      const showBanner = manual || dismissedTag !== displayVer;
       showUpdateAvailableUI(
         {
-          version: latestVersion,
+          version: displayVer,
           downloadUrl,
           isApkAsset: Boolean(apkAsset),
           notes: release.body || ""
         },
         { showBanner }
       );
+      return { foundUpdate: true, checked: true, status: "update-available" };
     } else {
-      const settingsBtn = document.getElementById("settingsDownloadUpdateBtn");
-      if (settingsBtn) settingsBtn.hidden = true;
+      latestAvailableUpdate = null;
+      setUpdateActionButtonsHidden(true);
       hideUpdateBanner();
       if (manual) {
-        setUpdateStatus(`You are already on the latest version (v${currentVersion}).`);
+        setUpdateStatus(`You are already on the latest APK version (v${currentVersion}).`);
       }
+      return { foundUpdate: false, checked: true, status: "up-to-date" };
     }
   } catch {
     if (manual) {
       setUpdateStatus("Could not reach GitHub Releases. Please check your connection and try again.");
     }
+    return { foundUpdate: false, checked: false, status: "error" };
   } finally {
-    checkBtns.forEach((btn) => { btn.disabled = false; });
+    if (manageButtons) checkBtns.forEach((btn) => { btn.disabled = false; });
   }
-}
-
-function openSettingsSection(sectionId) {
-  if (typeof showView === "function") {
-    showView("settings");
-  }
-  if (!sectionId) return;
-  setTimeout(() => {
-    const target = document.getElementById(sectionId);
-    if (!target) return;
-    target.scrollIntoView({ behavior: "smooth", block: "start" });
-    target.classList.add("is-highlighted");
-    setTimeout(() => target.classList.remove("is-highlighted"), 1800);
-  }, 60);
 }
 
 function initAppUpdateChecker() {
@@ -7101,21 +7277,36 @@ function initAppUpdateChecker() {
   const aboutCheckBtn = document.getElementById("aboutCheckUpdateBtn");
   const dismissBtn = document.getElementById("updateBannerDismissBtn");
 
+  const handleUpdateActionClick = (event) => {
+    const el = event.currentTarget;
+    if (el?.dataset?.updateMode === "web-reload") {
+      event.preventDefault();
+      applyWebReloadUpdate();
+    }
+  };
+
+  ["updateBannerDownloadBtn", "settingsDownloadUpdateBtn", "aboutDownloadUpdateBtn"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("click", handleUpdateActionClick);
+  });
+
   const runManualUpdateCheck = async () => {
-    await checkForAppUpdate({ manual: true });
-    if (isNativeCapacitorApp()) {
-      await checkAndStageOtaUpdate({ manual: true });
+    const checkBtns = [checkBtn, aboutCheckBtn].filter(Boolean);
+    checkBtns.forEach((btn) => { btn.disabled = true; });
+    try {
+      const apkResult = await checkForAppUpdate({ manual: true, manageButtons: false });
+      if (isNativeCapacitorApp()) {
+        await checkAndStageOtaUpdate({
+          manual: true,
+          suppressStatus: Boolean(apkResult?.foundUpdate)
+        });
+      }
+    } finally {
+      checkBtns.forEach((btn) => { btn.disabled = false; });
     }
   };
 
   checkBtn?.addEventListener("click", runManualUpdateCheck);
   aboutCheckBtn?.addEventListener("click", runManualUpdateCheck);
-
-  document.querySelectorAll("[data-open-settings-section]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      openSettingsSection(btn.getAttribute("data-open-settings-section") || "");
-    });
-  });
 
   dismissBtn?.addEventListener("click", () => {
     hideUpdateBanner();
@@ -7214,7 +7405,8 @@ async function refreshUpdateVersionLabels() {
       } catch {}
       text = `Android App v${ver}${codeSuffix}`;
     } else {
-      text = `Web Version (${ver}) — updates automatically`;
+      const b = getRunningBuildNumber();
+      text = `Web Version v${ver}${b > 0 ? ` (build ${b})` : ""}`;
     }
     if (versionLabel) versionLabel.textContent = text;
     if (aboutVersionLabel) aboutVersionLabel.textContent = text;
@@ -7311,14 +7503,14 @@ function isOtaManifestCompatible(manifest, installedVersionCode) {
   return { ok: true, reason: "" };
 }
 
-async function checkAndStageOtaUpdate({ manual = false } = {}) {
+async function checkAndStageOtaUpdate({ manual = false, suppressStatus = false } = {}) {
   const liveUpdate = getLiveUpdatePlugin();
   if (!liveUpdate) return;
   if (otaCheckInFlight) return;
 
   const repo = getConfiguredUpdateRepo();
   if (!repo) {
-    if (manual) {
+    if (manual && !suppressStatus) {
       setUpdateStatus("OTA repository is not configured in this build yet.");
     }
     return;
@@ -7372,7 +7564,7 @@ async function checkAndStageOtaUpdate({ manual = false } = {}) {
 
     const compat = isOtaManifestCompatible(manifest, installedVersionCode);
     if (!compat.ok) {
-      if (manual) {
+      if (manual && !suppressStatus) {
         setUpdateStatus(`Web update ${bundleId} requires a newer APK. ${compat.reason}`);
       }
       return;
@@ -7394,7 +7586,7 @@ async function checkAndStageOtaUpdate({ manual = false } = {}) {
 
     // Already running this bundle (either via OTA or built into the APK)
     if (bundleId === currentId || (!currentId && builtInId && bundleId === builtInId)) {
-      if (manual && !latestAvailableUpdate) {
+      if (manual && !suppressStatus && !latestAvailableUpdate) {
         setUpdateStatus(`You are already on the latest web update (${bundleId}).`);
       }
       await refreshUpdateVersionLabels();
@@ -7403,7 +7595,7 @@ async function checkAndStageOtaUpdate({ manual = false } = {}) {
 
     // Already downloaded and queued for the next launch
     if (bundleId === nextId) {
-      if (manual) {
+      if (manual && !suppressStatus) {
         setUpdateStatus(`Web update ${bundleId} is already downloaded and will activate next time you open the app.`, true);
       }
       await refreshUpdateVersionLabels();
@@ -7436,17 +7628,21 @@ async function checkAndStageOtaUpdate({ manual = false } = {}) {
     saveOtaStatus(`Staged ${bundleId} for next launch`);
     await refreshUpdateVersionLabels();
 
-    if (manual) {
+    if (manual && !suppressStatus) {
       setUpdateStatus(
         `Update ${bundleId} downloaded and verified. It will activate automatically the next time you open the app.`,
         true
       );
     }
-  } catch {
+  } catch (err) {
     // Silent failure for background OTA so playback and browsing are never disrupted.
     // On failure, clean native bundle state leaves the current working bundle untouched.
     if (manual) {
       await refreshUpdateVersionLabels();
+      if (!suppressStatus && !latestAvailableUpdate) {
+        const msg = err && err.message ? ` (${err.message})` : "";
+        setUpdateStatus(`Could not download web OTA update right now${msg}. Please try again later.`);
+      }
     }
   } finally {
     otaCheckInFlight = false;

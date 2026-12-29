@@ -14,6 +14,7 @@ const REQUIRED_FILES = [
   "app.js",
   "manifest.json",
   "service-worker.js",
+  "version.json",
   "logo.png",
   "app-icon-192.png",
   "app-icon-512.png"

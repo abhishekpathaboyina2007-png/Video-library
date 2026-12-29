@@ -1,0 +1,5 @@
+{
+  "version": "1.0.50",
+  "build": 50,
+  "notes": "Fixed mobile status bar / notch overlap across Android APK and mobile browsers."
+}
