@@ -182,13 +182,13 @@ const I18N = {
     noPlaylistsYet: "Playlists will appear here once added.",
     favoritesEyebrow: "SAVED MESSAGES & PLAYLISTS",
     favoritesHeadingHtml: "Your <span>Favorites.</span>",
-    favoritesSubtitle: "Messages and playlists saved on this device.",
+    favoritesSubtitle: "Messages and playlists synced with your family account.",
     noFavoritesCount: "No saved favorites yet",
     clearFavoritesBtn: "CLEAR FAVORITES",
     emptyFavoritesText: "You haven't saved any favorites yet. Tap the heart icon on any video or playlist.",
     historyEyebrow: "YOUR WATCHING ACTIVITY",
     historyHeadingHtml: "Watch <span>Again.</span>",
-    historySubtitle: "Find videos you opened recently.",
+    historySubtitle: "Find messages you opened recently across your devices.",
     noHistoryCount: "No videos in your history",
     clearHistoryBtn: "CLEAR HISTORY",
     emptyHistoryText: "You haven't opened any videos yet.",
@@ -481,13 +481,13 @@ const I18N = {
     noPlaylistsYet: "ప్లేలిస్ట్‌లు జోడించబడిన తర్వాత ఇక్కడ కనిపిస్తాయి.",
     favoritesEyebrow: "సేవ్ చేసిన సందేశాలు & ప్లేలిస్ట్‌లు",
     favoritesHeadingHtml: "మీ <span>ఇష్టమైనవి.</span>",
-    favoritesSubtitle: "ఈ పరికరంలో సేవ్ చేయబడిన సందేశాలు మరియు ప్లేలిస్ట్‌లు.",
+    favoritesSubtitle: "మీ కుటుంబ ఖాతాతో సింక్ చేయబడిన సందేశాలు మరియు ప్లేలిస్ట్‌లు.",
     noFavoritesCount: "ఇంకా ఇష్టమైనవి సేవ్ చేయబడలేదు",
     clearFavoritesBtn: "ఇష్టమైనవి క్లియర్ చేయండి",
     emptyFavoritesText: "మీరు ఇంకా ఏవీ ఇష్టమైన వాటిలో సేవ్ చేయలేదు. ఏదైనా వీడియో లేదా ప్లేలిస్ట్‌పై హార్ట్ చిహ్నాన్ని నొక్కండి.",
     historyEyebrow: "మీరు చూసిన వీడియోల వివరాలు",
     historyHeadingHtml: "మళ్లీ <span>చూడండి.</span>",
-    historySubtitle: "మీరు ఇటీవల తెరిచిన వీడియోలను చూడండి.",
+    historySubtitle: "మీ పరికరాలలో మీరు ఇటీవల తెరిచిన సందేశాలను చూడండి.",
     noHistoryCount: "మీ చరిత్రలో వీడియోలు లేవు",
     clearHistoryBtn: "చరిత్రను క్లియర్ చేయండి",
     emptyHistoryText: "మీరు ఇంకా ఏ వీడియోలను తెరవలేదు.",
@@ -1188,10 +1188,15 @@ function updateSettingsStorageSummary() {
   const favCount = getFavorites().length;
   const historyCount = typeof getHistory === "function" ? getHistory().length : 0;
   const watchedCount = getWatchedSet().size;
+  const synced = Boolean(window.shalomAuth && window.shalomAuth.isAuthenticated());
   if (currentLanguage === "te") {
-    el.textContent = `ఈ పరికరంలో సేవ్ చేయబడినవి: ${favCount} ఇష్టమైనవి · ${historyCount} చరిత్ర వీడియోలు · ${watchedCount} చూసినవి`;
+    el.textContent = synced
+      ? `మీ కుటుంబ ఖాతాలో సేవ్ చేయబడినవి: ${favCount} ఇష్టమైనవి · ${historyCount} చరిత్ర వీడియోలు · ${watchedCount} చూసినవి`
+      : `ఈ పరికరంలో సేవ్ చేయబడినవి: ${favCount} ఇష్టమైనవి · ${historyCount} చరిత్ర వీడియోలు · ${watchedCount} చూసినవి`;
   } else {
-    el.textContent = `Stored on this device: ${favCount} favorites · ${historyCount} history items · ${watchedCount} watched`;
+    el.textContent = synced
+      ? `Synced with your family account: ${favCount} favorites · ${historyCount} history items · ${watchedCount} watched`
+      : `Stored on this device: ${favCount} favorites · ${historyCount} history items · ${watchedCount} watched`;
   }
 }
 
@@ -1343,7 +1348,9 @@ function initAppSettings() {
     if (typeof getHistory !== "function" || typeof saveHistory !== "function") return;
     if (!getHistory().length) return;
     if (!window.confirm(t("confirmClearHistory"))) return;
-    saveHistory([]);
+    try { localStorage.removeItem(PLAYBACK_PROGRESS_KEY); } catch {}
+    saveHistory([], { replaceHistory: true, replaceProgress: true, immediate: true });
+    syncProgressBars();
     updateSettingsStorageSummary();
     showToast(t("clearedHistoryToast"));
   });
@@ -1351,7 +1358,7 @@ function initAppSettings() {
   document.getElementById("settingsClearFavoritesBtn")?.addEventListener("click", () => {
     if (!getFavorites().length) return;
     if (!window.confirm(t("confirmClearFavorites"))) return;
-    saveFavorites([]);
+    saveFavorites([], { replaceFavorites: true, immediate: true });
     renderFavorites();
     syncFavoriteButtons();
     updateSettingsStorageSummary();
@@ -2169,7 +2176,204 @@ function createPlaylistCard(item, index = 0, { showRecentTag = false, isPriority
 
 
 /* ==========================================
-   FAVORITES SYSTEM (LOCALSTORAGE)
+   CROSS-DEVICE MEMBER LIBRARY SYNC
+========================================== */
+
+const shalomLibrarySync = (() => {
+  let applying = false;
+  let pushTimer = null;
+  let pendingFlags = {};
+
+  function isApplying() {
+    return applying;
+  }
+
+  function collectLocalSnapshot() {
+    const favorites = getFavorites();
+    const history = typeof getHistory === "function" ? getHistory() : [];
+    const watchedKeys = [...getWatchedSet()];
+    const playbackProgress = getPlaybackProgressMap();
+    return { favorites, history, watchedKeys, playbackProgress };
+  }
+
+  function applyMergedSnapshot(snapshot) {
+    applying = true;
+    try {
+      try {
+        localStorage.setItem(FAVORITES_KEY, JSON.stringify(Array.isArray(snapshot.favorites) ? snapshot.favorites : []));
+      } catch {}
+      try {
+        localStorage.setItem(WATCHED_KEY, JSON.stringify(Array.isArray(snapshot.watchedKeys) ? snapshot.watchedKeys : []));
+      } catch {}
+      savePlaybackProgressMap(
+        snapshot.playbackProgress && typeof snapshot.playbackProgress === "object"
+          ? snapshot.playbackProgress
+          : {}
+      );
+      if (typeof saveHistory === "function") {
+        saveHistory(Array.isArray(snapshot.history) ? snapshot.history : []);
+      } else {
+        try {
+          localStorage.setItem("shalomRecentlyWatched", JSON.stringify(Array.isArray(snapshot.history) ? snapshot.history : []));
+        } catch {}
+      }
+      renderFavorites();
+      syncFavoriteButtons();
+      syncWatchedBadges();
+      syncPlayerWatchedButton();
+      syncProgressBars();
+      renderContinueWatching();
+      updateSettingsStorageSummary();
+    } finally {
+      applying = false;
+    }
+  }
+
+  function mergeLocalAndServer(localState, serverState) {
+    const favMap = new Map();
+    for (const item of (Array.isArray(serverState?.favorites) ? serverState.favorites : [])) {
+      if (item && item.key) favMap.set(item.key, item);
+    }
+    for (const item of (Array.isArray(localState?.favorites) ? localState.favorites : [])) {
+      if (!item || !item.key) continue;
+      const prev = favMap.get(item.key);
+      if (!prev || (Number(item.savedAt) || 0) >= (Number(prev.savedAt) || 0)) {
+        favMap.set(item.key, item);
+      }
+    }
+    const favorites = Array.from(favMap.values())
+      .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))
+      .slice(0, 150);
+
+    const histMap = new Map();
+    for (const item of (Array.isArray(serverState?.history) ? serverState.history : [])) {
+      if (item && item.url) histMap.set(item.url, item);
+    }
+    for (const item of (Array.isArray(localState?.history) ? localState.history : [])) {
+      if (!item || !item.url) continue;
+      const prev = histMap.get(item.url);
+      if (!prev || (Number(item.watchedAt) || 0) >= (Number(prev.watchedAt) || 0)) {
+        histMap.set(item.url, item);
+      }
+    }
+    const history = Array.from(histMap.values())
+      .sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0))
+      .slice(0, 100);
+
+    const watchedKeys = Array.from(new Set([
+      ...(Array.isArray(serverState?.watchedKeys) ? serverState.watchedKeys : []),
+      ...(Array.isArray(localState?.watchedKeys) ? localState.watchedKeys : [])
+    ])).slice(0, 500);
+
+    const playbackProgress = { ...(serverState?.playbackProgress || {}) };
+    for (const [k, v] of Object.entries(localState?.playbackProgress || {})) {
+      if (!v || typeof v !== "object") continue;
+      const prev = playbackProgress[k];
+      if (!prev || (Number(v.updatedAt) || 0) >= (Number(prev.updatedAt) || 0)) {
+        playbackProgress[k] = v;
+      }
+    }
+    return { favorites, history, watchedKeys, playbackProgress };
+  }
+
+  async function pushNow(extraFlags = {}) {
+    if (applying) return;
+    if (!window.shalomAuth || !window.shalomAuth.isAuthenticated()) return;
+    const flags = { ...pendingFlags, ...extraFlags };
+    pendingFlags = {};
+    if (pushTimer) {
+      clearTimeout(pushTimer);
+      pushTimer = null;
+    }
+    const snapshot = collectLocalSnapshot();
+    try {
+      await window.shalomAuth.fetch("./api/me/library-state", {
+        method: "PUT",
+        body: JSON.stringify({ ...snapshot, ...flags })
+      });
+    } catch {}
+  }
+
+  function schedulePush(flags = {}) {
+    if (applying) return;
+    if (!window.shalomAuth || !window.shalomAuth.isAuthenticated()) return;
+    if (flags.replaceFavorites) pendingFlags.replaceFavorites = true;
+    if (flags.replaceHistory) pendingFlags.replaceHistory = true;
+    if (flags.replaceWatched) pendingFlags.replaceWatched = true;
+    if (flags.replaceProgress) pendingFlags.replaceProgress = true;
+    if (flags.immediate) {
+      pushNow();
+      return;
+    }
+    if (pushTimer) clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => {
+      pushNow();
+    }, 1000);
+  }
+
+  function applyServerState(serverState, userMemberId = "") {
+    const cleanMember = String(userMemberId || window.shalomAuth?.getUser?.()?.memberId || "").trim().toUpperCase();
+    const prevMember = (() => {
+      try { return String(localStorage.getItem("shalomSyncOwnerMemberId") || "").trim().toUpperCase(); } catch { return ""; }
+    })();
+    const isSameOwner = Boolean(cleanMember && (!prevMember || prevMember === cleanMember));
+    const localSnapshot = isSameOwner
+      ? collectLocalSnapshot()
+      : { favorites: [], history: [], watchedKeys: [], playbackProgress: {} };
+    if (cleanMember) {
+      try { localStorage.setItem("shalomSyncOwnerMemberId", cleanMember); } catch {}
+    }
+    const merged = mergeLocalAndServer(localSnapshot, serverState || {});
+    applyMergedSnapshot(merged);
+
+    const localHadData =
+      isSameOwner &&
+      (localSnapshot.favorites.length > 0 ||
+        localSnapshot.history.length > 0 ||
+        localSnapshot.watchedKeys.length > 0 ||
+        Object.keys(localSnapshot.playbackProgress).length > 0);
+    if (localHadData) {
+      schedulePush({ immediate: false });
+    }
+  }
+
+  function resetLocalForSignOut() {
+    if (pushTimer) {
+      clearTimeout(pushTimer);
+      pushTimer = null;
+    }
+    pendingFlags = {};
+    applying = true;
+    try {
+      try { localStorage.removeItem(FAVORITES_KEY); } catch {}
+      try { localStorage.removeItem(WATCHED_KEY); } catch {}
+      try { localStorage.removeItem(PLAYBACK_PROGRESS_KEY); } catch {}
+      try { localStorage.removeItem("shalomRecentlyWatched"); } catch {}
+      try { localStorage.removeItem("shalomSyncOwnerMemberId"); } catch {}
+      if (typeof renderFavorites === "function") renderFavorites();
+      if (typeof syncFavoriteButtons === "function") syncFavoriteButtons();
+      if (typeof syncWatchedBadges === "function") syncWatchedBadges();
+      if (typeof syncPlayerWatchedButton === "function") syncPlayerWatchedButton();
+      if (typeof syncProgressBars === "function") syncProgressBars();
+      if (typeof renderHistory === "function") renderHistory();
+      if (typeof renderContinueWatching === "function") renderContinueWatching();
+      if (typeof updateSettingsStorageSummary === "function") updateSettingsStorageSummary();
+    } finally {
+      applying = false;
+    }
+  }
+
+  return {
+    isApplying,
+    applyServerState,
+    schedulePush,
+    resetLocalForSignOut
+  };
+})();
+window.shalomLibrarySync = shalomLibrarySync;
+
+/* ==========================================
+   FAVORITES SYSTEM (LOCALSTORAGE + CLOUD SYNC)
 ========================================== */
 
 function getFavorites() {
@@ -2191,11 +2395,14 @@ function getFavorites() {
   }
 }
 
-function saveFavorites(items) {
+function saveFavorites(items, syncOpts = {}) {
   try {
     localStorage.setItem(FAVORITES_KEY, JSON.stringify(items));
   } catch (error) {
     console.warn("Favorites storage is unavailable:", error);
+  }
+  if (!shalomLibrarySync.isApplying()) {
+    shalomLibrarySync.schedulePush(syncOpts);
   }
 }
 
@@ -2211,7 +2418,7 @@ function toggleFavoriteByKey(key) {
 
   if (existingIndex >= 0) {
     favorites.splice(existingIndex, 1);
-    saveFavorites(favorites);
+    saveFavorites(favorites, { replaceFavorites: true, immediate: true });
     showToast(t("removedFavToast"));
   } else {
     const record = libraryItemMap.get(key);
@@ -2232,7 +2439,7 @@ function toggleFavoriteByKey(key) {
         firstVideoId: record.firstVideoId,
         savedAt: Date.now()
       });
-      saveFavorites(favorites);
+      saveFavorites(favorites, { immediate: true });
     }
     showToast(t("addedFavToast"));
   }
@@ -2438,6 +2645,9 @@ function savePlaybackProgress(key, currentTime, duration, { force = false } = {}
     if (map[key]) {
       delete map[key];
       savePlaybackProgressMap(map);
+      if (!shalomLibrarySync.isApplying()) {
+        shalomLibrarySync.schedulePush({ replaceProgress: true });
+      }
       syncProgressBars(key);
     }
     lastProgressSaveTs = now;
@@ -2450,6 +2660,9 @@ function savePlaybackProgress(key, currentTime, duration, { force = false } = {}
     updatedAt: now
   };
   savePlaybackProgressMap(map);
+  if (!shalomLibrarySync.isApplying()) {
+    shalomLibrarySync.schedulePush();
+  }
   lastProgressSaveTs = now;
   syncProgressBars(key);
 }
@@ -2460,6 +2673,9 @@ function clearPlaybackProgress(key) {
   if (map[key]) {
     delete map[key];
     savePlaybackProgressMap(map);
+    if (!shalomLibrarySync.isApplying()) {
+      shalomLibrarySync.schedulePush({ replaceProgress: true });
+    }
     syncProgressBars(key);
   }
 }
@@ -3352,6 +3568,7 @@ async function triggerInstallFlow() {
 
 function syncInstallUI() {
   const installed = isAppInstalled();
+  const headerInstallBtn = document.getElementById("headerInstallBtn");
   const aboutInstallBtn = document.getElementById("aboutInstallBtn");
   const settingsInstallBtn = document.getElementById("settingsInstallBtn");
   const banner = document.getElementById("pwaInstallBanner");
@@ -3360,12 +3577,14 @@ function syncInstallUI() {
   const bannerBtn = document.getElementById("pwaBannerInstallBtn");
 
   if (installed) {
+    if (headerInstallBtn) headerInstallBtn.hidden = true;
     if (aboutInstallBtn) aboutInstallBtn.hidden = true;
     if (settingsInstallBtn) settingsInstallBtn.hidden = true;
     if (banner) banner.hidden = true;
     return;
   }
 
+  if (headerInstallBtn) headerInstallBtn.hidden = !(deferredInstallPrompt || isIOSDevice());
   if (aboutInstallBtn) aboutInstallBtn.hidden = false;
   if (settingsInstallBtn) settingsInstallBtn.hidden = false;
 
@@ -3406,6 +3625,7 @@ function initPWAInstallPrompt() {
     displayModeQuery.addEventListener("change", syncInstallUI);
   }
 
+  document.getElementById("headerInstallBtn")?.addEventListener("click", triggerInstallFlow);
   document.getElementById("aboutInstallBtn")?.addEventListener("click", triggerInstallFlow);
   document.getElementById("settingsInstallBtn")?.addEventListener("click", triggerInstallFlow);
   document.getElementById("pwaBannerInstallBtn")?.addEventListener("click", triggerInstallFlow);
@@ -3476,11 +3696,14 @@ function getWatchedSet() {
   }
 }
 
-function saveWatchedSet(watchedSet) {
+function saveWatchedSet(watchedSet, syncOpts = {}) {
   try {
     localStorage.setItem(WATCHED_KEY, JSON.stringify([...watchedSet]));
   } catch (error) {
     console.warn("Watched storage is unavailable:", error);
+  }
+  if (!shalomLibrarySync.isApplying()) {
+    shalomLibrarySync.schedulePush(syncOpts);
   }
 }
 
@@ -3529,7 +3752,7 @@ function toggleWatched(key) {
     watched.add(key);
     nowWatched = true;
   }
-  saveWatchedSet(watched);
+  saveWatchedSet(watched, nowWatched ? {} : { replaceWatched: true });
   syncWatchedBadges();
   syncPlayerWatchedButton();
   updateSettingsStorageSummary();
@@ -5020,7 +5243,7 @@ function initCardAndHistoryInteractions() {
     const favorites = getFavorites();
     if (!favorites.length) return;
     if (!window.confirm(t("confirmClearFavorites"))) return;
-    saveFavorites([]);
+    saveFavorites([], { replaceFavorites: true, immediate: true });
     renderFavorites();
     syncFavoriteButtons();
     updateSettingsStorageSummary();
@@ -5031,8 +5254,8 @@ function initCardAndHistoryInteractions() {
     if (typeof getHistory !== "function" || typeof saveHistory !== "function") return;
     if (!getHistory().length) return;
     if (!window.confirm(t("confirmClearHistory"))) return;
-    saveHistory([]);
     try { localStorage.removeItem(PLAYBACK_PROGRESS_KEY); } catch {}
+    saveHistory([], { replaceHistory: true, replaceProgress: true, immediate: true });
     syncProgressBars();
     updateSettingsStorageSummary();
     showToast(t("clearedHistoryToast"));
@@ -5278,7 +5501,7 @@ async function refreshAdminViewOnEnter() {
       window.shalomAuth.switchAdminSection?.("library");
       await loadAdminLibrary();
     } else if (window.shalomAuth.hasPermission?.("live.manage")) {
-      window.shalomAuth.switchAdminSection?.("library");
+      window.shalomAuth.switchAdminSection?.("services");
       loadAdminLiveSettingsInApp();
     } else if (window.shalomAuth.hasPermission?.("monitoring.view_logins")) {
       window.shalomAuth.switchAdminSection?.("monitoring");
@@ -5474,7 +5697,8 @@ function toDateInputValue(raw) {
 }
 
 function openVideoEditor(video = null) {
-  document.getElementById("adminPlaylistEditorPanel").hidden = true;
+  const plEditor = document.getElementById("adminPlaylistEditorPanel");
+  if (plEditor) plEditor.hidden = true;
   const panel = document.getElementById("adminVideoEditorPanel");
   const titleEl = document.getElementById("adminVideoFormTitle");
   showAdminBoxError("adminVideoFormError", "");
@@ -6474,8 +6698,10 @@ function initPastorAdmin() {
       adminActiveTab = tabBtn.dataset.adminTab === "playlists" ? "playlists" : "videos";
       document.getElementById("adminTabVideosBtn")?.classList.toggle("active", adminActiveTab === "videos");
       document.getElementById("adminTabPlaylistsBtn")?.classList.toggle("active", adminActiveTab === "playlists");
-      document.getElementById("adminVideoEditorPanel").hidden = true;
-      document.getElementById("adminPlaylistEditorPanel").hidden = true;
+      const vEditor = document.getElementById("adminVideoEditorPanel");
+      if (vEditor) vEditor.hidden = true;
+      const pEditor = document.getElementById("adminPlaylistEditorPanel");
+      if (pEditor) pEditor.hidden = true;
       adminConfirmDeleteKey = "";
       renderAdminStats();
       renderAdminItems();
@@ -6601,12 +6827,14 @@ function initPastorAdmin() {
   document.getElementById("adminLogoutBtn")?.addEventListener("click", async () => {
     adminBearerToken = null;
     adminConfirmDeleteKey = "";
-    document.getElementById("adminVideoEditorPanel").hidden = true;
-    document.getElementById("adminPlaylistEditorPanel").hidden = true;
-    document.getElementById("adminChangePwPanel").hidden = true;
-    document.getElementById("adminSheetSyncPanel").hidden = true;
-    const adminLivePanelEl = document.getElementById("adminLivePanel");
-    if (adminLivePanelEl) adminLivePanelEl.hidden = true;
+    const vEditor = document.getElementById("adminVideoEditorPanel");
+    if (vEditor) vEditor.hidden = true;
+    const pEditor = document.getElementById("adminPlaylistEditorPanel");
+    if (pEditor) pEditor.hidden = true;
+    const pwPanel = document.getElementById("adminChangePwPanel");
+    if (pwPanel) pwPanel.hidden = true;
+    const syncPanel = document.getElementById("adminSheetSyncPanel");
+    if (syncPanel) syncPanel.hidden = true;
     if (window.shalomAuth && typeof window.shalomAuth.logout === "function") {
       await window.shalomAuth.logout();
       return;
@@ -6619,11 +6847,8 @@ function initPastorAdmin() {
   });
 
   document.getElementById("adminNewItemBtn")?.addEventListener("click", () => {
-    if (adminActiveTab === "videos") {
-      openVideoEditor(null);
-    } else {
-      openPlaylistEditor(null);
-    }
+    window.shalomAuth?.switchAdminSection?.("library");
+    openVideoEditor(null);
   });
 
   document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => {
@@ -6633,6 +6858,7 @@ function initPastorAdmin() {
   });
 
   document.getElementById("adminSheetSyncToggleBtn")?.addEventListener("click", () => {
+    window.shalomAuth?.switchAdminSection?.("library");
     const panel = document.getElementById("adminSheetSyncPanel");
     if (panel) panel.hidden = !panel.hidden;
   });
@@ -6642,21 +6868,12 @@ function initPastorAdmin() {
     if (panel) panel.hidden = true;
   });
 
-  // Pastor Admin Live Broadcast Controls
+  // Pastor Admin Live Broadcast & Service Schedule Tab
+  window.shalomAdminLoadServices = loadAdminLiveSettingsInApp;
   document.getElementById("adminLiveToggleBtn")?.addEventListener("click", () => {
-    const panel = document.getElementById("adminLivePanel");
-    if (panel) {
-      panel.hidden = !panel.hidden;
-      if (!panel.hidden) {
-        loadAdminLiveSettingsInApp();
-      }
-    }
+    window.shalomAuth?.switchAdminSection?.("services");
+    loadAdminLiveSettingsInApp();
     showAdminBoxError("adminLiveError", "");
-  });
-
-  document.getElementById("adminCloseLivePanelBtn")?.addEventListener("click", () => {
-    const panel = document.getElementById("adminLivePanel");
-    if (panel) panel.hidden = true;
   });
 
   document.getElementById("adminTestLiveBtn")?.addEventListener("click", () => {
@@ -7034,8 +7251,8 @@ document.addEventListener("DOMContentLoaded", () => {
   initPWAInstallPrompt();
   initIntroReveal();
   initCapacitorNativeFeatures();
-  initAppUpdateChecker();
-  initSilentOtaUpdater();
+  const pwaVerEl = document.getElementById("settingsAppVersionValue");
+  if (pwaVerEl) pwaVerEl.textContent = "Web App (PWA)";
   if (typeof renderHistory === "function") renderHistory();
   renderContinueWatching();
   renderFavorites();

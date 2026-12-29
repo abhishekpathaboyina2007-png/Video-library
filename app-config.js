@@ -1,12 +1,13 @@
 /* ==========================================================
    SHALOM TABERNACLE — PUBLIC SERVER ADDRESS CONFIGURATION
-   Leave empty ("") when opening the app directly in a browser
-   hosted by your server (same-origin requests).
+   Leave empty ("") when opening the Shalom Tabernacle PWA
+   from the same Express backend (recommended same-origin mode).
 
-   For standalone Android APK builds, set your single permanent
-   HTTPS server URL below (NO secrets, keys, or passwords here):
-     window.SHALOM_API_BASE = "https://app.yourchurch.org/";
-   Then run: npm run apk:sync
+   If hosting the PWA static frontend on a separate origin from
+   the Express backend, set the backend HTTPS base URL below
+   and add the frontend origin to ALLOWED_ORIGINS on the server
+   (NO secrets, keys, or passwords here):
+     window.SHALOM_API_BASE = "https://api.yourchurch.org";
    ========================================================== */
 
 window.SHALOM_API_BASE = "";

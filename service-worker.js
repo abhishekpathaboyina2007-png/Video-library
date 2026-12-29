@@ -1,11 +1,9 @@
-const CACHE_NAME = "shalom-tabernacle-v51";
+const CACHE_NAME = "shalom-tabernacle-v56";
 
 const CORE_FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./app-config.js",
-  "./app-updater.js",
-  "./google-sheets-client.js",
   "./auth-ui.js",
   "./app.js",
   "./manifest.json",
@@ -22,15 +20,27 @@ const EXCLUDED_PATHS = [
   "/api",
   "/admin",
   "/admin.html",
-  "/admin.js"
+  "/admin.js",
+  "/backups",
+  "/.secrets",
+  "/.data",
+  "/server.js",
+  "/server-config.js",
+  "/auth-store.js",
+  "/firestore-readiness.js",
+  "/google-sheets-auth-store.js"
 ];
 
 function isExcludedPath(pathname) {
+  const lower = String(pathname || "").toLowerCase();
+  if (/service[-_]?account.*\.json$/i.test(lower) || /google[-_]?credentials.*\.json$/i.test(lower)) {
+    return true;
+  }
   return EXCLUDED_PATHS.some(
     (excluded) =>
-      pathname === excluded ||
-      pathname.startsWith(`${excluded}/`) ||
-      pathname.endsWith(excluded)
+      lower === excluded ||
+      lower.startsWith(`${excluded}/`) ||
+      lower.endsWith(excluded)
   );
 }
 
@@ -74,7 +84,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(event.request.url);
 
-  // Never cache external APIs (e.g., Google Apps Script), video streams, or private admin pages.
+  // Never cache external APIs, video streams, auth/secret paths, or admin endpoints.
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith("/intro.mp4")) return;
   if (isExcludedPath(url.pathname)) return;
@@ -83,7 +93,14 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        if (response && response.status === 200 && response.type === "basic") {
+        const cacheControl = String(response?.headers?.get("cache-control") || "").toLowerCase();
+        const canCache =
+          response &&
+          response.status === 200 &&
+          response.type === "basic" &&
+          !cacheControl.includes("no-store") &&
+          !cacheControl.includes("private");
+        if (canCache) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, copy);

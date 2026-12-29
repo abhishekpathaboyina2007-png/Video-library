@@ -6,6 +6,8 @@
 
   <title>Shalom Tabernacle | Visakhapatnam</title>
   <meta name="description" content="Watch messages and explore playlists from Shalom Tabernacle, Visakhapatnam.">
+  <meta property="og:title" content="Shalom Tabernacle | Visakhapatnam">
+  <meta property="og:description" content="Watch messages and explore playlists from Shalom Tabernacle, Visakhapatnam.">
   <meta name="theme-color" content="#0E0608" id="metaThemeColor">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -5304,8 +5306,8 @@ body.apk-update-locked #apkUpdateModal {
       <div class="admin-error-box" id="authLoginError" hidden></div>
       <form id="authLoginForm">
         <div class="admin-field">
-          <label for="authLoginIdentifier">Member ID or Mobile Number</label>
-          <input type="text" id="authLoginIdentifier" class="admin-input" required maxlength="120" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ST-2026-0001 or mobile number">
+          <label for="authLoginIdentifier">Family ID or Mobile Number</label>
+          <input type="text" id="authLoginIdentifier" class="admin-input" required maxlength="120" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="FAM-001, ST-2026-0001, or mobile number">
         </div>
         <div class="admin-field">
           <label for="authLoginPassword">Password</label>
@@ -5473,6 +5475,15 @@ body.apk-update-locked #apkUpdateModal {
         <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
       </svg>
       <span id="themeToggleLabel">Light Mode</span>
+    </button>
+
+    <button type="button" class="settings-header-btn" id="headerInstallBtn" hidden aria-label="Install App" title="Install App">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      <span data-i18n="installAppBtn">Install App</span>
     </button>
 
     <span class="header-member-chip" id="headerMemberChip" hidden></span>
@@ -5693,7 +5704,7 @@ body.apk-update-locked #apkUpdateModal {
     <div class="page-heading">
       <div class="eyebrow" data-i18n="favoritesEyebrow">SAVED MESSAGES &amp; PLAYLISTS</div>
       <h1 data-i18n-html="favoritesHeadingHtml">Your <span>Favorites.</span></h1>
-      <p data-i18n="favoritesSubtitle">Messages and playlists saved on this device.</p>
+      <p data-i18n="favoritesSubtitle">Messages and playlists synced with your family account.</p>
     </div>
 
     <div class="history-tools">
@@ -5727,7 +5738,7 @@ body.apk-update-locked #apkUpdateModal {
     <div class="page-heading">
       <div class="eyebrow" data-i18n="historyEyebrow">YOUR WATCHING ACTIVITY</div>
       <h1 data-i18n-html="historyHeadingHtml">Watch <span>Again.</span></h1>
-      <p data-i18n="historySubtitle">Find videos you opened recently.</p>
+      <p data-i18n="historySubtitle">Find messages you opened recently across your devices.</p>
     </div>
 
     <div class="history-tools">
@@ -6027,10 +6038,10 @@ body.apk-update-locked #apkUpdateModal {
         </div>
         <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div>
-            <div style="font-size:13px;font-weight:600;">App Version: <span id="settingsAppVersionValue">Web App</span></div>
-            <div class="auth-muted" id="settingsAppUpdateStatus" style="margin-top:2px;">Check whether a newer Android release is available.</div>
+            <div style="font-size:13px;font-weight:600;">App Mode: <span id="settingsAppVersionValue">Web App (PWA)</span></div>
+            <div class="auth-muted" id="settingsAppUpdateStatus" style="margin-top:2px;">Updates arrive automatically whenever you open the Shalom Tabernacle Progressive Web App.</div>
           </div>
-          <button type="button" class="outline-button" id="settingsCheckUpdateBtn">Check for Updates</button>
+          <button type="button" class="outline-button" id="settingsCheckUpdateBtn" hidden>Check for Updates</button>
         </div>
       </div>
 
@@ -6107,7 +6118,7 @@ body.apk-update-locked #apkUpdateModal {
               </div>
             </div>
             <div class="admin-field">
-              <label for="myNewPassword">New Password (min 8 chars)</label>
+              <label for="myNewPassword">New Password (min 8 chars, letter + number or symbol)</label>
               <div class="admin-password-wrap">
                 <input type="password" id="myNewPassword" class="admin-input" minlength="8" required autocomplete="new-password">
                 <button type="button" class="admin-toggle-pw" data-pw-toggle="myNewPassword">Show</button>
@@ -6140,8 +6151,8 @@ body.apk-update-locked #apkUpdateModal {
         </div>
       </div>
 
-      <!-- APP UPDATES -->
-      <div class="settings-card" id="settingsUpdatesCard">
+      <!-- APP UPDATES (DEACTIVATED IN PWA MODE) -->
+      <div class="settings-card" id="settingsUpdatesCard" hidden>
         <h2 class="settings-card-title">App Updates</h2>
         <p class="settings-card-desc">Web updates install silently in the background for the next app launch. Native APK updates are checked from GitHub Releases.</p>
 
@@ -6245,7 +6256,7 @@ body.apk-update-locked #apkUpdateModal {
         <div class="admin-topbar-actions">
           <button type="button" class="gold-button" id="adminNewItemBtn">+ Add New Video</button>
           <button type="button" class="outline-button" id="adminRefreshBtn">↻ Sync Library</button>
-          <button type="button" class="outline-button" id="adminLiveToggleBtn">🔴 Live Stream Setup</button>
+          <button type="button" class="outline-button" id="adminLiveToggleBtn">🔴 Live &amp; Services</button>
           <button type="button" class="outline-button" id="adminSheetSyncToggleBtn" data-i18n="sheetSyncToggleBtn">⇄ Sheet Sync</button>
           <button type="button" class="outline-button" id="adminChangePwToggleBtn" hidden>🔑 Change Password</button>
         </div>
@@ -6256,8 +6267,9 @@ body.apk-update-locked #apkUpdateModal {
       </div>
 
       <div class="auth-admin-nav" role="tablist" aria-label="Admin sections">
-        <button type="button" class="outline-button active" id="adminNavLibraryBtn">Library &amp; Live</button>
-        <button type="button" class="outline-button" id="adminNavMembersBtn">Members &amp; Verification</button>
+        <button type="button" class="outline-button active" id="adminNavLibraryBtn">Videos &amp; Sermons</button>
+        <button type="button" class="outline-button" id="adminNavServicesBtn">Services &amp; Live</button>
+        <button type="button" class="outline-button" id="adminNavMembersBtn">Families &amp; Google Sheets</button>
         <button type="button" class="outline-button" id="adminNavMonitoringBtn">Login &amp; Security</button>
         <button type="button" class="outline-button" id="adminNavSessionsBtn">Active Sessions</button>
         <button type="button" class="outline-button" id="adminNavUpdatesBtn" hidden>APK Updates</button>
@@ -6287,7 +6299,7 @@ body.apk-update-locked #apkUpdateModal {
             <div class="admin-field">
               <label for="adminNewMemberPassword">Assign Password (optional — skip setup code)</label>
               <div class="admin-password-wrap">
-                <input type="password" id="adminNewMemberPassword" class="admin-input" minlength="8" autocomplete="new-password" placeholder="Min 8 chars (letter + number)">
+                <input type="password" id="adminNewMemberPassword" class="admin-input" minlength="8" autocomplete="new-password" placeholder="Min 8 chars (letter + number or symbol)">
                 <button type="button" class="admin-toggle-pw" data-pw-toggle="adminNewMemberPassword">Show</button>
               </div>
             </div>
@@ -6351,62 +6363,81 @@ body.apk-update-locked #apkUpdateModal {
           </div>
         </div>
 
+        <div class="admin-editor-panel" id="adminFamilyMobilesCard" hidden>
+          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
+            <div>
+              <h3>13-Family Indian Mobile Registration (FAM-001 to FAM-013)</h3>
+              <div class="auth-muted" id="adminFamilyMobilesSummary" style="margin-top:4px;">
+                Checking mobile number readiness...
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="st-badge st-badge-muted" id="adminFamilyMobilesBadge">CHECKING</span>
+              <button type="button" class="outline-button" id="adminFamilyMobilesRefreshBtn">↻ Refresh</button>
+              <button type="button" class="gold-button" id="adminFamilyMobilesSaveAllBtn">Save Entered Mobiles</button>
+            </div>
+          </div>
+          <div class="admin-error-box" id="adminFamilyMobilesMsg" hidden></div>
+          <div class="auth-muted" id="adminFamilyMobilesSuperAdminNote" style="margin-bottom:10px;"></div>
+          <div class="auth-stack" id="adminFamilyMobilesList"></div>
+        </div>
+
+        <div class="admin-editor-panel" id="adminFirestoreReadinessCard" hidden>
+          <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
+            <h3>Cloud Firestore Readiness (Cloud Run ADC · Standby)</h3>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="st-badge st-badge-warn" id="adminFirestoreBadge">STANDBY</span>
+              <button type="button" class="outline-button" id="adminFirestoreRefreshBtn">↻ Probe Firestore</button>
+            </div>
+          </div>
+          <div class="st-gs-connected-bar">
+            <div>
+              <strong style="color:var(--gold-light);" id="adminFirestoreTitle">Checking Cloud Firestore ADC connectivity...</strong>
+              <div class="auth-muted" id="adminFirestoreMeta" style="margin-top:4px;">
+                Production authentication stays on Local JSON (Member ID + Password) until Firestore ADC permissions and all 13 unique family mobile numbers are verified.
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="admin-editor-panel" id="adminGoogleSheetsWrap" hidden>
           <div class="admin-editor-header" style="flex-wrap:wrap;gap:10px;">
-            <h3>Google Sheets Integration</h3>
-            <span class="auth-muted">Connect Google Drive &amp; Sheets to preview imports or export the family roster (no passwords exported)</span>
+            <h3>Google Sheets Authentication Store (Backend Service Account)</h3>
+            <span class="st-badge st-badge-muted" id="adminGoogleSheetsBadge">CHECKING</span>
           </div>
           <div class="admin-error-box" id="adminGoogleSheetsMsg" hidden></div>
 
-          <div id="adminGoogleSheetsSignedOut">
-            <p class="auth-muted" style="margin:0 0 12px;">
-              Sign in with Google to browse your spreadsheets, preview family account rows before importing, and export the family directory (passwords are never exported).
-            </p>
-            <button type="button" class="gsi-material-button" id="adminGoogleSignInBtn">
-              <div class="gsi-material-button-content-wrapper">
-                <div class="gsi-material-button-icon">
-                  <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" style="display:block;">
-                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"></path>
-                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"></path>
-                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"></path>
-                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"></path>
-                    <path fill="none" d="M0 0h48v48H0z"></path>
-                  </svg>
-                </div>
-                <span class="gsi-material-button-contents">Sign in with Google</span>
+          <div class="st-gs-connected-bar">
+            <div>
+              <strong style="color:var(--gold-light);" id="adminGoogleSheetsTitle">Checking backend Google Sheets connection...</strong>
+              <div class="auth-muted" id="adminGoogleSheetsMeta" style="margin-top:4px;">
+                Credentials stay strictly on the Express backend via Service Account. Passwords remain scrypt-hashed and are never exposed to browsers.
               </div>
-            </button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="outline-button" id="adminGoogleSheetsRefreshStatusBtn">↻ Refresh Status</button>
+              <button type="button" class="gold-button" id="adminGoogleSheetsInitBtn" hidden>Initialize Sheet Tabs</button>
+              <button type="button" class="gold-button" id="adminGoogleSheetsSyncLocalBtn" hidden>Sync Local Accounts → Sheets</button>
+              <button type="button" class="outline-button" id="adminGoogleSheetsSyncCacheBtn" hidden>↻ Sync Live Cache</button>
+              <button type="button" class="outline-button" id="adminGoogleSheetsExportAuditBtn" hidden>Stamp Roster Sync</button>
+              <button type="button" class="outline-button" id="adminGoogleSheetsLoadAuditBtn" hidden>View Sheet Audit</button>
+            </div>
           </div>
 
-          <div id="adminGoogleSheetsConnected" hidden>
-            <div class="st-gs-connected-bar">
+          <div class="auth-sub-section" style="margin-top:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
               <div>
-                <strong style="color:var(--gold-light);" id="adminGoogleUserEmail">Connected</strong>
-                <span class="auth-muted" style="margin-left:8px;">Google session stays in memory only</span>
+                <h4 style="margin:0;">13 Family Accounts Restoration Status (FAM-001 to FAM-013)</h4>
+                <div class="auth-muted" id="adminMigration13Summary">Checking intended 13 family accounts...</div>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button type="button" class="outline-button" id="adminGoogleRefreshListsBtn">↻ Refresh Spreadsheets</button>
-                <button type="button" class="outline-button" id="adminGoogleDisconnectBtn">Disconnect</button>
-              </div>
+              <button type="button" class="outline-button" id="adminMigration13RefreshBtn">↻ Check 13 Families</button>
             </div>
-            <div class="admin-form-grid">
-              <div class="admin-field">
-                <label for="adminGoogleSheetSelect">Spreadsheet</label>
-                <select id="adminGoogleSheetSelect" class="admin-select">
-                  <option value="">Select a spreadsheet...</option>
-                </select>
-              </div>
-              <div class="admin-field">
-                <label for="adminGoogleTabSelect">Sheet Tab</label>
-                <select id="adminGoogleTabSelect" class="admin-select">
-                  <option value="">Select a tab...</option>
-                </select>
-              </div>
-              <div class="admin-form-full" style="display:flex;gap:10px;flex-wrap:wrap;">
-                <button type="button" class="gold-button" id="adminGooglePreviewImportBtn">Preview Import from Sheet</button>
-                <button type="button" class="outline-button" id="adminGoogleExportRosterBtn" hidden>Export Family Roster to Sheet</button>
-              </div>
-            </div>
+            <div class="auth-stack" id="adminMigration13List"></div>
+          </div>
+
+          <div class="auth-sub-section" id="adminGoogleSheetsAuditWrap" hidden style="margin-top:12px;">
+            <h4 style="margin:0 0 8px;">Recent Google Sheets Login_Audit Entries</h4>
+            <div class="auth-stack" id="adminGoogleSheetsAuditList"></div>
           </div>
         </div>
 
@@ -6636,12 +6667,12 @@ body.apk-update-locked #apkUpdateModal {
         </div>
       </div>
 
-      <div id="adminLibrarySection">
+      <!-- UNIFIED SERVICES & LIVE BROADCAST SECTION -->
+      <div id="adminServicesSection" hidden>
       <!-- LIVE STREAM BROADCAST SETUP PANEL -->
-      <div class="admin-editor-panel" id="adminLivePanel" hidden>
+      <div class="admin-editor-panel" id="adminLivePanel">
         <div class="admin-editor-header">
           <h3>🔴 Live Stream &amp; Broadcast Settings</h3>
-          <button type="button" class="admin-btn-sm" id="adminCloseLivePanelBtn">Close</button>
         </div>
         <div class="admin-info-box" id="adminLiveStatusBox">
           Manage the "Live Now" pulsing banner and upcoming service countdown.
@@ -6786,6 +6817,9 @@ body.apk-update-locked #apkUpdateModal {
           <div class="admin-services-list" id="adminServicesList"></div>
         </div>
       </div>
+      </div>
+
+      <div id="adminLibrarySection">
 
       <!-- GOOGLE SHEET TWO-WAY SYNC PANEL -->
       <div class="admin-editor-panel" id="adminSheetSyncPanel" hidden>
@@ -7031,76 +7065,6 @@ function doPost(e) {
         </form>
       </div>
 
-      <!-- ADD / EDIT PLAYLIST FORM -->
-      <div class="admin-editor-panel" id="adminPlaylistEditorPanel" hidden>
-        <div class="admin-editor-header">
-          <h3 id="adminPlaylistFormTitle">Add New Playlist</h3>
-          <button type="button" class="admin-btn-sm" id="adminCancelPlaylistBtn">Cancel</button>
-        </div>
-        <div class="admin-error-box" id="adminPlaylistFormError" hidden></div>
-        <form id="adminPlaylistForm" class="admin-form-grid">
-          <input type="hidden" id="adminPlaylistEditId" value="">
-
-          <div class="admin-field admin-form-full">
-            <label for="adminPlaylistTitle">Playlist / Series Title *</label>
-            <input type="text" id="adminPlaylistTitle" class="admin-input" maxlength="200" required placeholder="e.g., Seven Church Ages Series">
-          </div>
-
-          <div class="admin-field admin-form-full">
-            <label for="adminPlaylistUrl">YouTube Playlist URL *</label>
-            <input type="url" id="adminPlaylistUrl" class="admin-input" required placeholder="https://www.youtube.com/playlist?list=...">
-          </div>
-
-          <div class="admin-field">
-            <label for="adminPlaylistCategory">Category</label>
-            <input type="text" id="adminPlaylistCategory" class="admin-input" list="adminCategorySuggestions" maxlength="80" placeholder="Series">
-          </div>
-
-          <div class="admin-field">
-            <label for="adminPlaylistPreacher">Preacher / Speaker</label>
-            <input type="text" id="adminPlaylistPreacher" class="admin-input" maxlength="100" placeholder="Pas. Joel. P">
-          </div>
-
-          <div class="admin-field">
-            <label for="adminPlaylistDate">Date (optional)</label>
-            <input type="date" id="adminPlaylistDate" class="admin-input">
-          </div>
-
-          <div class="admin-field">
-            <label for="adminPlaylistFirstVideo">Sample Video URL or ID (for thumbnail)</label>
-            <input type="text" id="adminPlaylistFirstVideo" class="admin-input" maxlength="300" placeholder="https://youtu.be/... or 11-char ID">
-          </div>
-
-          <div class="admin-field admin-form-full">
-            <label for="adminPlaylistThumb">Custom Thumbnail URL (optional, https://)</label>
-            <input type="url" id="adminPlaylistThumb" class="admin-input" maxlength="500" placeholder="https://...">
-            <div class="admin-thumb-preview" id="adminPlaylistPreview" hidden>
-              <img id="adminPlaylistPreviewImg" src="./logo.png" alt="Playlist thumbnail preview">
-              <span id="adminPlaylistPreviewText">Playlist thumbnail preview</span>
-            </div>
-          </div>
-
-          <div class="admin-field admin-form-full">
-            <label for="adminPlaylistDescription">Description (optional)</label>
-            <textarea id="adminPlaylistDescription" class="admin-textarea" maxlength="2000" placeholder="Describe this teaching or worship series..."></textarea>
-          </div>
-
-          <div class="admin-form-full admin-checks-row">
-            <label class="admin-check-label">
-              <input type="checkbox" id="adminPlaylistVisible" checked>
-              <span>Visible to Church Members</span>
-            </label>
-            <label class="admin-check-label">
-              <input type="checkbox" id="adminPlaylistFeatured">
-              <span>Featured Playlist</span>
-            </label>
-          </div>
-
-          <div class="admin-form-full" style="display:flex;flex-wrap:wrap;gap:10px;">
-            <button type="submit" class="gold-button" id="adminPlaylistSaveBtn">Save Playlist</button>
-            <button type="button" class="outline-button" id="adminPlaylistCancelBtn2">Cancel</button>
-          </div>
-        </form>
       </div>
 
       <!-- PROTECTED SERMON VIDEO UPLOADS -->
@@ -7414,11 +7378,9 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./app-config.js?v=51"></script>
-<script src="./app-updater.js?v=51"></script>
-<script src="./auth-ui.js?v=51"></script>
-<script type="module" src="./google-sheets-client.js?v=51"></script>
-<script src="./app.js?v=51"></script>
+<script src="./app-config.js?v=56"></script>
+<script src="./auth-ui.js?v=56"></script>
+<script src="./app.js?v=56"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 
@@ -7532,7 +7494,7 @@ function getHistory() {
   }
 }
 
-function saveHistory(history) {
+function saveHistory(history, syncOpts = {}) {
 
   try {
 
@@ -7548,6 +7510,13 @@ function saveHistory(history) {
   renderHistory();
   if (typeof renderContinueWatching === "function") {
     renderContinueWatching();
+  }
+  if (
+    window.shalomLibrarySync &&
+    typeof window.shalomLibrarySync.isApplying === "function" &&
+    !window.shalomLibrarySync.isApplying()
+  ) {
+    window.shalomLibrarySync.schedulePush(syncOpts);
   }
 }
 
@@ -7719,7 +7688,7 @@ document.getElementById("historyGrid").addEventListener(
     }
 
     history.splice(index,1);
-    saveHistory(history);
+    saveHistory(history, { replaceHistory: true, immediate: true });
 
   }
 );
@@ -7742,8 +7711,8 @@ document.getElementById("clearHistory").addEventListener(
       return;
     }
 
-    saveHistory([]);
     try { localStorage.removeItem("shalomPlaybackProgress"); } catch {}
+    saveHistory([], { replaceHistory: true, replaceProgress: true, immediate: true });
     if (typeof syncProgressBars === "function") syncProgressBars();
 
   }

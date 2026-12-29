@@ -3,6 +3,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import dotenv from "dotenv";
 import express from "express";
 import ExcelJS from "exceljs";
 import multer from "multer";
@@ -12,6 +13,7 @@ import {
   ACCOUNT_STATUSES,
   ALL_ADMIN_PERMISSIONS,
   DEFAULT_CHURCH_ADMIN_PERMISSIONS,
+  INTENDED_13_FAMILIES,
   REFRESH_TTL_DEFAULT_MS,
   REFRESH_TTL_REMEMBER_MS,
   RESET_TOKEN_TTL_MS,
@@ -24,9 +26,12 @@ import {
   getApproxLocationFromHeaders,
   hashOpaqueToken,
   hashPasswordWithScrypt,
+  indianMobilesEqual,
   isUserActiveApproved,
   maskIdentifier,
   normalizeEmail,
+  normalizeIndianMobile,
+  normalizeLookupIdentifier,
   normalizeMobile,
   parseUserAgentSummary,
   safeHttpsPhotoUrl,
@@ -35,67 +40,125 @@ import {
   toAdminUser,
   toPublicUser,
   userHasPermission,
+  validateIndianMobile,
   validatePasswordStrength
 } from "./auth-store.js";
-import { createServerConfig } from "./server-config.js";
+import { createServerConfig, parseAllowedOrigins } from "./server-config.js";
 import { EXPECTED_PACKAGE_NAME, inspectAndVerifyApk } from "./apk-verifier.js";
 import { createAppUpdateStore } from "./app-update-store.js";
+import {
+  SheetsConflictError,
+  SheetsUnavailableError,
+  createGoogleSheetsAuthStore
+} from "./google-sheets-auth-store.js";
+import { createFirestoreReadinessProbe } from "./firestore-readiness.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const app = express();
-const PORT = Number(process.env.PORT) || 3000;
-const HOST = "0.0.0.0";
+export function createShalomApp(options = {}) {
+  const env = options.env || process.env;
+  if (!options.env) {
+    dotenv.config({ quiet: true });
+  }
 
-const UPSTREAM_BASE_URL =
-  "https://script.google.com/macros/s/AKfycby_Lxcf0X0bDVZF6hqKcl42YB8AelRc8EoFENbz1D61LaJ9UxZHeqiu7jNtJosgtx05/exec";
-const UPSTREAM_API_URL = `${UPSTREAM_BASE_URL}?action=publicData`;
-const UPSTREAM_CACHE_MS = 60 * 1000;
+  const app = express();
+  const PORT = Number(env.PORT) || 3000;
+  const HOST = "0.0.0.0";
 
-const DATA_DIR = process.env.DATA_DIR
-  ? path.resolve(process.env.DATA_DIR)
-  : path.join(__dirname, ".data");
-const PROTECTED_VIDEO_DIR = process.env.PROTECTED_VIDEO_DIR
-  ? path.resolve(process.env.PROTECTED_VIDEO_DIR)
-  : path.join(DATA_DIR, "protected-videos");
-const EXPORTS_DIR = path.join(DATA_DIR, "exports");
-const CREDENTIALS_XLSX_PATH = path.join(EXPORTS_DIR, "shalom-tabernacle-credentials.xlsx");
-const AUTH_STORE_PATH = path.join(DATA_DIR, "admin-auth.json");
-const LIBRARY_STORE_PATH = path.join(DATA_DIR, "library-store.json");
-const LIVE_SETTINGS_PATH = path.join(DATA_DIR, "live-settings.json");
-const SERMON_STORE_PATH = path.join(DATA_DIR, "sermons.json");
-const LEGACY_SERMON_STORE_PATH = path.join(DATA_DIR, "private-sermons.json");
+  const UPSTREAM_BASE_URL =
+    "https://script.google.com/macros/s/AKfycby_Lxcf0X0bDVZF6hqKcl42YB8AelRc8EoFENbz1D61LaJ9UxZHeqiu7jNtJosgtx05/exec";
+  const UPSTREAM_API_URL = `${UPSTREAM_BASE_URL}?action=publicData`;
+  const UPSTREAM_CACHE_MS = 60 * 1000;
 
-const serverConfig = createServerConfig(DATA_DIR);
-const loadedServerConfig = serverConfig.loadSync();
-const SESSION_SECRET = loadedServerConfig.sessionSecret;
+  const DATA_DIR = options.dataDir
+    ? path.resolve(options.dataDir)
+    : env.DATA_DIR
+    ? path.resolve(env.DATA_DIR)
+    : path.join(__dirname, ".data");
+  const PROTECTED_VIDEO_DIR = env.PROTECTED_VIDEO_DIR
+    ? path.resolve(env.PROTECTED_VIDEO_DIR)
+    : path.join(DATA_DIR, "protected-videos");
+  const EXPORTS_DIR = path.join(DATA_DIR, "exports");
+  const CREDENTIALS_XLSX_PATH = path.join(EXPORTS_DIR, "shalom-tabernacle-credentials.xlsx");
+  const AUTH_STORE_PATH = path.join(DATA_DIR, "admin-auth.json");
+  const LIBRARY_STORE_PATH = path.join(DATA_DIR, "library-store.json");
+  const LIVE_SETTINGS_PATH = path.join(DATA_DIR, "live-settings.json");
+  const SERMON_STORE_PATH = path.join(DATA_DIR, "sermons.json");
+  const LEGACY_SERMON_STORE_PATH = path.join(DATA_DIR, "private-sermons.json");
+  const MEMBER_LIBRARY_STATE_PATH = path.join(DATA_DIR, "member-library-state.json");
 
-const TOKEN_TTL_MS = ACCESS_TOKEN_TTL_MS;
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
-const RATE_LIMIT_MAX_ATTEMPTS = 15;
-const IDENT_RATE_LIMIT_MAX_ATTEMPTS = 8;
-const REFRESH_COOKIE_NAME = "shalom_rt";
+  const serverConfig = createServerConfig(DATA_DIR);
+  const loadedServerConfig = serverConfig.loadSync();
+  const SESSION_SECRET = loadedServerConfig.sessionSecret;
 
-const loginAttemptMap = new Map();
-const identAttemptMap = new Map();
+  const TOKEN_TTL_MS = ACCESS_TOKEN_TTL_MS;
+  const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+  const RATE_LIMIT_MAX_ATTEMPTS = Number(options.rateLimitMaxAttempts) || 15;
+  const IDENT_RATE_LIMIT_MAX_ATTEMPTS = Number(options.identRateLimitMaxAttempts) || 8;
+  const REFRESH_COOKIE_NAME = "shalom_rt";
 
-let upstreamCache = {
-  fetchedAt: 0,
-  videos: []
-};
-let upstreamPromise = null;
+  const loginAttemptMap = new Map();
+  const identAttemptMap = new Map();
 
-app.set("trust proxy", true);
-app.disable("x-powered-by");
-app.use(express.json({ limit: "256kb" }));
+  let upstreamCache = {
+    fetchedAt: 0,
+    videos: []
+  };
+  let upstreamPromise = null;
 
-app.use((_req, res, next) => {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-  next();
-});
+  app.set("trust proxy", true);
+  app.disable("x-powered-by");
+  app.use(express.json({ limit: "256kb" }));
+
+  const configuredAllowedOrigins = parseAllowedOrigins(env.ALLOWED_ORIGINS || "", env.APP_URL || "");
+  const ALLOWED_ORIGINS = new Set([
+    ...configuredAllowedOrigins,
+    "https://localhost",
+    "http://localhost",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "capacitor://localhost"
+  ]);
+
+  function isOriginAllowed(origin) {
+    const clean = String(origin || "").trim();
+    if (!clean) return false;
+    return ALLOWED_ORIGINS.has(clean);
+  }
+
+  app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+
+    // Scoped CORS for configured PWA origins & local dev (never wildcard "*")
+    if (req.path.startsWith("/api/")) {
+      const origin = String(req.headers.origin || "").trim();
+      const reqHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+      let sameOrigin = false;
+      if (origin && reqHost) {
+        try {
+          sameOrigin = new URL(origin).host === reqHost;
+        } catch {}
+      }
+      if (origin && (sameOrigin || isOriginAllowed(origin))) {
+        res.setHeader("Access-Control-Allow-Origin", origin);
+        res.setHeader("Access-Control-Allow-Credentials", "true");
+        res.setHeader("Vary", "Origin");
+        res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+        res.setHeader(
+          "Access-Control-Allow-Headers",
+          "Content-Type, Authorization, X-Requested-With, X-Client-Platform, Range"
+        );
+        res.setHeader("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, Content-Length");
+        if (req.method === "OPTIONS") {
+          return res.status(204).end();
+        }
+      }
+    }
+    next();
+  });
 
 /* ==========================================
    DATA DIRECTORY & ATOMIC FILE HELPERS
@@ -429,7 +492,7 @@ async function getLiveSettings() {
 ========================================== */
 
 function getEnvAdminPassword() {
-  const value = process.env.ADMIN_PASSWORD;
+  const value = env.ADMIN_PASSWORD;
   return typeof value === "string" ? value.trim() : "";
 }
 
@@ -437,12 +500,31 @@ function isEnvManaged() {
   return getEnvAdminPassword().length > 0;
 }
 
-const authStore = createAuthStore({
-  dataDir: DATA_DIR,
-  legacyAdminAuthPath: AUTH_STORE_PATH,
-  getEnvAdminPassword,
-  getBackupKeepCount: () => serverConfig.get().backupKeepCount
+const authStore =
+  options.authStoreOverride ||
+  createAuthStore({
+    dataDir: DATA_DIR,
+    legacyAdminAuthPath: AUTH_STORE_PATH,
+    getEnvAdminPassword,
+    getBackupKeepCount: () => serverConfig.get().backupKeepCount
+  });
+
+const googleSheetsStore =
+  options.googleSheetsStoreOverride ||
+  createGoogleSheetsAuthStore({
+    env,
+    webRootDir: __dirname,
+    sheetsClient: options.sheetsClient || null
+  });
+
+const firestoreReadiness = createFirestoreReadinessProbe({
+  env,
+  webRootDir: __dirname
 });
+
+function useGoogleSheetsAuth() {
+  return googleSheetsStore.isConfigured();
+}
 
 const appUpdateStore = createAppUpdateStore({ dataDir: DATA_DIR });
 
@@ -660,16 +742,6 @@ function buildImportPreviewFromObjects(rawRows, db, sourceLabel) {
   };
 }
 
-function getGoogleBearerToken(req) {
-  const token = String(req.headers["x-google-access-token"] || "").trim();
-  if (!token || token.length < 20 || token.length > 4096) return "";
-  return token;
-}
-
-function isValidGoogleResourceId(id) {
-  return typeof id === "string" && /^[a-zA-Z0-9_-]{10,120}$/.test(id);
-}
-
 function isNativeAndroidClient(req) {
   const headerVal = String(req.headers["x-client-platform"] || "").trim().toLowerCase();
   const bodyVal = String(req.body?.clientPlatform || "").trim().toLowerCase();
@@ -677,7 +749,7 @@ function isNativeAndroidClient(req) {
 }
 
 function getEffectiveRefreshTtlRememberMs() {
-  const days = Number(process.env.REFRESH_TTL_REMEMBER_DAYS);
+  const days = Number(env.REFRESH_TTL_REMEMBER_DAYS);
   if (Number.isFinite(days) && days >= 1 && days <= 365) {
     return Math.floor(days) * 24 * 60 * 60 * 1000;
   }
@@ -769,19 +841,22 @@ function clearRefreshCookie(req, res) {
 }
 
 function verifyCookieCsrf(req) {
-  const xrw = String(req.headers["x-requested-with"] || "").trim();
-  if (xrw === "ShalomTabernacle") return true;
-
   const origin = String(req.headers.origin || "").trim();
   const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
-  if (origin && host) {
-    try {
-      const originHost = new URL(origin).host;
-      if (originHost === host) return true;
-    } catch {
-      return false;
+  if (origin) {
+    if (isOriginAllowed(origin)) return true;
+    if (host) {
+      try {
+        if (new URL(origin).host === host) return true;
+      } catch {
+        return false;
+      }
     }
+    return false;
   }
+
+  const xrw = String(req.headers["x-requested-with"] || "").trim();
+  if (xrw === "ShalomTabernacle") return true;
   return false;
 }
 
@@ -791,6 +866,7 @@ function signAccessToken({ user, sessionId, accessJti }) {
     sub: user.id,
     memberId: user.memberId,
     role: user.role,
+    sv: Number(user.sessionVersion) || 1,
     sid: sessionId,
     jti: accessJti,
     iat: now,
@@ -854,7 +930,24 @@ async function resolveActiveSession(req) {
   const session = db.user_sessions.find(
     (s) => s.sessionId === payload.sid && s.userId === payload.sub
   );
-  const user = db.users.find((u) => u.id === payload.sub);
+
+  let user = null;
+  if (useGoogleSheetsAuth()) {
+    try {
+      user = await googleSheetsStore.getFamilyById(payload.sub, {
+        maxAgeMs: googleSheetsStore.revocationRecheckMs
+      });
+    } catch (err) {
+      return {
+        error: "AUTH_SERVICE_UNAVAILABLE",
+        status: 503,
+        message: "Authentication service is temporarily unavailable. Please try again shortly."
+      };
+    }
+  } else {
+    user = db.users.find((u) => u.id === payload.sub) || null;
+  }
+
   if (!user) {
     return { error: "ACCOUNT_NOT_FOUND", status: 401, message: "Account not found. Please sign in again." };
   }
@@ -876,7 +969,17 @@ async function resolveActiveSession(req) {
       message: statusDenialMessage(user.status)
     };
   }
-  if (!session || session.revokedAt || Date.now() > session.expiresAt) {
+  const currentSv = Number(user.sessionVersion) || 1;
+  const sessionSv = Number(session?.sessionVersion) || 1;
+  const tokenSv = Number(payload.sv) || sessionSv;
+  if (!session || session.revokedAt || Date.now() > session.expiresAt || currentSv !== sessionSv || currentSv !== tokenSv) {
+    if (session && !session.revokedAt && (currentSv !== sessionSv || currentSv !== tokenSv)) {
+      authStore
+        .mutate((mDb) => {
+          authStore.revokeSessionsForUser(mDb, user.id, "session_version_mismatch", "SYSTEM");
+        })
+        .catch(() => {});
+    }
     return { error: "SESSION_REVOKED", status: 401, message: "Your session has ended. Please sign in again." };
   }
   if (session.deviceId) {
@@ -955,30 +1058,7 @@ async function requireAuth(req, res, next) {
     };
     req.adminSession = resolved.session;
 
-    // Enforce minimum_supported_version_code for Android clients on protected APIs
-    const reqPath = String(req.path || "").toLowerCase();
-    const isVersionExempt =
-      reqPath.startsWith("/api/auth/") ||
-      reqPath === "/api/me" ||
-      reqPath.startsWith("/api/me/sessions") ||
-      reqPath.startsWith("/api/me/notifications") ||
-      reqPath.startsWith("/api/app-update/") ||
-      reqPath.startsWith("/api/admin/app-updates");
-    if (!isVersionExempt) {
-      const verCheck = await appUpdateStore.checkVersionAllowed(req);
-      if (!verCheck.allowed) {
-        return res.status(426).json({
-          success: false,
-          code: verCheck.code,
-          installedVersionCode: verCheck.installedVersionCode,
-          minimumSupportedVersionCode: verCheck.minimumSupportedVersionCode,
-          latestVersion: verCheck.latestVersion,
-          latestVersionCode: verCheck.latestVersionCode,
-          message: verCheck.message
-        });
-      }
-    }
-
+    // APK distribution and minimum_supported_version_code locks are deactivated for PWA workflow.
     next();
   } catch {
     return res.status(500).json({ success: false, message: "Authentication check failed." });
@@ -1188,6 +1268,7 @@ function issueSessionRecords(db, { user, req, rememberMe = false, suppliedDevice
     userId: user.id,
     memberId: user.memberId,
     role: user.role,
+    sessionVersion: Number(user.sessionVersion) || 1,
     refreshTokenHash: hashOpaqueToken(refreshToken),
     accessJti,
     deviceId: deviceRecord.id,
@@ -1665,6 +1746,26 @@ async function getMergedLibrary({ includeHidden = false, forceRefresh = false } 
    EXPLICIT BLOCK ON PUBLIC REGISTRATION
 ========================================== */
 
+app.get("/api/health", async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!useGoogleSheetsAuth()) {
+    return res.json({
+      ok: true,
+      authMode: "local_json",
+      sheetsConfigured: false,
+      sheetsReachable: false
+    });
+  }
+  const health = await googleSheetsStore.verifyConnectionHealth({ checkWorksheets: false });
+  return res.status(health.reachable ? 200 : 503).json({
+    ok: Boolean(health.reachable),
+    authMode: "google_sheets",
+    sheetsConfigured: true,
+    sheetsReachable: Boolean(health.reachable),
+    allRequiredTabsPresent: Boolean(health.allRequiredTabsPresent)
+  });
+});
+
 app.post(["/api/auth/register", "/api/register", "/api/signup"], (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   return res.status(403).json({
@@ -1678,22 +1779,52 @@ app.post(["/api/auth/register", "/api/register", "/api/signup"], (_req, res) => 
    UNIFIED AUTHENTICATION ROUTES
 ========================================== */
 
+async function getAuthoritativeUsers({ forceRefresh = false, maxAgeMs } = {}) {
+  if (useGoogleSheetsAuth()) {
+    return await googleSheetsStore.listFamilies({ forceRefresh, maxAgeMs });
+  }
+  const db = await authStore.readDb();
+  return db.users;
+}
+
+async function findAuthoritativeUserByIdOrMemberId(idOrMemberId, { forceRefresh = false } = {}) {
+  if (useGoogleSheetsAuth()) {
+    return await googleSheetsStore.getFamilyById(idOrMemberId, { forceRefresh });
+  }
+  const db = await authStore.readDb();
+  const upper = normalizeLookupIdentifier(idOrMemberId).toUpperCase();
+  return (
+    db.users.find(
+      (u) => u.id === idOrMemberId || normalizeLookupIdentifier(u.memberId).toUpperCase() === upper
+    ) || null
+  );
+}
+
+async function findAuthoritativeUserByIdentifier(identifier, { forceRefresh = false } = {}) {
+  if (useGoogleSheetsAuth()) {
+    return await googleSheetsStore.findFamilyByIdentifier(identifier, { forceRefresh });
+  }
+  const db = await authStore.readDb();
+  return authStore.findUserByIdentifier(db, identifier);
+}
+
 app.get("/api/auth/status", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
-    const db = await authStore.readDb();
+    const users = await getAuthoritativeUsers();
     const envManaged = isEnvManaged();
-    const hasUsableSuperAdmin = db.users.some((u) => u.role === ROLES.SUPER_ADMIN && Boolean(u.passwordHash));
+    const hasUsableSuperAdmin = users.some((u) => u.role === ROLES.SUPER_ADMIN && Boolean(u.passwordHash));
     const needsSetup = !envManaged && !hasUsableSuperAdmin;
     const resolved = await resolveActiveSession(req);
     const authenticated = Boolean(resolved && !resolved.error);
     const otpProviderConfigured = Boolean(
-      String(process.env.SMS_OTP_PROVIDER || "").trim() &&
-        String(process.env.SMS_OTP_API_KEY || "").trim()
+      String(env.SMS_OTP_PROVIDER || "").trim() &&
+        String(env.SMS_OTP_API_KEY || "").trim()
     );
 
     return res.json({
       success: true,
+      authMode: useGoogleSheetsAuth() ? "google_sheets" : "local_json",
       configured: !needsSetup,
       needsSetup,
       envManaged,
@@ -1702,7 +1833,17 @@ app.get("/api/auth/status", async (req, res) => {
       user: authenticated ? toPublicUser(resolved.user) : null,
       authError: resolved?.error ? { code: resolved.error, status: resolved.accountStatus || null, message: resolved.message } : null
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof SheetsUnavailableError) {
+      return res.status(503).json({
+        success: false,
+        code: "AUTH_SERVICE_UNAVAILABLE",
+        serviceUnavailable: true,
+        configured: true,
+        needsSetup: false,
+        message: "Authentication service is temporarily unavailable. Please try again shortly."
+      });
+    }
     return res.status(500).json({ success: false, message: "Unable to check authentication status." });
   }
 });
@@ -1727,6 +1868,70 @@ app.post("/api/auth/setup-super-admin", checkRateLimit, async (req, res) => {
   }
 
   try {
+    if (useGoogleSheetsAuth()) {
+      const existingUsers = await googleSheetsStore.listFamilies({ forceRefresh: true });
+      if (existingUsers.some((u) => u.role === ROLES.SUPER_ADMIN && u.hasValidHash)) {
+        return res.status(403).json({
+          success: false,
+          message: "Super Admin account has already been set up. Please sign in."
+        });
+      }
+      const nowIso = new Date().toISOString();
+      const memberId = `ST-${new Date().getUTCFullYear()}-0001`;
+      const finalId = existingUsers.some((u) => u.familyId === memberId)
+        ? `ADMIN-${crypto.randomBytes(2).toString("hex").toUpperCase()}`
+        : memberId;
+      const upsertRes = await googleSheetsStore.upsertFamily(
+        {
+          memberId: finalId,
+          fullName,
+          mobile,
+          email,
+          role: ROLES.SUPER_ADMIN,
+          status: ACCOUNT_STATUSES.APPROVED,
+          isBlocked: false,
+          sessionVersion: 1,
+          passwordHash: hashPasswordWithScrypt(password),
+          passwordUpdatedAt: nowIso,
+          mustSetPassword: false,
+          createdAt: nowIso
+        },
+        { overwrite: false }
+      );
+      const user = upsertRes.user;
+      const issued = await authStore.mutate((db) => {
+        authStore.appendAuditLog(db, {
+          actor: user,
+          action: "auth.setup_super_admin",
+          targetType: "user",
+          targetId: user.id,
+          summary: `Initial Super Admin account ${user.memberId} provisioned in Google Sheets`
+        });
+        return issueSessionRecords(db, {
+          user,
+          req,
+          rememberMe: Boolean(req.body?.rememberMe),
+          suppliedDeviceToken: req.body?.deviceToken || ""
+        });
+      });
+      await googleSheetsStore.recordLoginAudit({
+        familyId: user.memberId,
+        eventType: "SUPER_ADMIN_SETUP",
+        deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+        result: "SUCCESS",
+        reason: "Initial Super Admin provisioned"
+      });
+      setRefreshCookie(req, res, issued.refreshToken, issued.refreshTtl);
+      return res.status(201).json({
+        success: true,
+        token: issued.accessToken,
+        accessToken: issued.accessToken,
+        deviceToken: issued.deviceToken || undefined,
+        user: toPublicUser(user),
+        message: `Super Admin account created (${user.memberId}). Save your Member ID!`
+      });
+    }
+
     const outcome = await authStore.mutate((db) => {
       const existingShell = db.users.find((u) => u.role === ROLES.SUPER_ADMIN && !u.passwordHash);
       if (db.users.some((u) => u.role === ROLES.SUPER_ADMIN && Boolean(u.passwordHash))) {
@@ -1819,18 +2024,222 @@ app.post("/api/auth/setup-super-admin", checkRateLimit, async (req, res) => {
       user: toPublicUser(outcome.user),
       message: `Super Admin account created (${outcome.user.memberId}). Save your Member ID!`
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof SheetsUnavailableError) {
+      return res.status(503).json({
+        success: false,
+        code: "AUTH_SERVICE_UNAVAILABLE",
+        message: "Authentication service is temporarily unavailable. Please try again shortly."
+      });
+    }
     return res.status(500).json({ success: false, message: "Could not complete Super Admin setup." });
   }
 });
 
 app.post("/api/auth/login", checkRateLimit, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const identifier = sanitizeText(req.body?.identifier || req.body?.memberId || req.body?.mobile || "", 120);
+  const rawIdentifier = sanitizeText(req.body?.identifier || req.body?.memberId || req.body?.mobile || "", 120);
+  const identifier = normalizeLookupIdentifier(rawIdentifier);
   const password = typeof req.body?.password === "string" ? req.body.password : "";
   const rememberMe = Boolean(req.body?.rememberMe);
   const suppliedDeviceToken = typeof req.body?.deviceToken === "string" ? req.body.deviceToken : "";
 
+  if (!identifier || !password) {
+    return res.status(400).json({
+      success: false,
+      message: "Please enter your Family ID (or mobile number) and password."
+    });
+  }
+
+  const identKey = `${getClientIp(req)}:${identifier.toUpperCase().replace(/[\s_-]+/g, "")}`;
+  const identLimit = isRateLimited(identAttemptMap, identKey, IDENT_RATE_LIMIT_MAX_ATTEMPTS);
+
+  if (useGoogleSheetsAuth()) {
+    const uaSummary = parseUserAgentSummary(req.headers["user-agent"]);
+    if (identLimit.limited) {
+      await googleSheetsStore
+        .recordLoginAudit({
+          familyId: identifier.toUpperCase(),
+          eventType: "LOGIN",
+          deviceType: uaSummary.deviceType,
+          result: "FAILED",
+          reason: "Rate limit exceeded"
+        })
+        .catch(() => {});
+      return res.status(429).json({
+        success: false,
+        code: "RATE_LIMITED",
+        message: "Too many failed attempts for this account. Please wait 15 minutes or contact the Pastor/Admin."
+      });
+    }
+
+    let check;
+    try {
+      check = await googleSheetsStore.verifyCredentialsAndGetFamily({ identifier, password });
+    } catch (err) {
+      if (err instanceof SheetsUnavailableError) {
+        logAuthEvent("auth.login.sheets_unavailable", {
+          attemptedIdentifierMasked: maskIdentifier(identifier),
+          code: err.code,
+          ip: getClientIp(req)
+        });
+        return res.status(503).json({
+          success: false,
+          code: "AUTH_SERVICE_UNAVAILABLE",
+          message: "Authentication service is temporarily unavailable. Please try again shortly."
+        });
+      }
+      return res.status(503).json({
+        success: false,
+        code: "AUTH_SERVICE_UNAVAILABLE",
+        message: "Authentication service is temporarily unavailable."
+      });
+    }
+
+    if (!check.ok) {
+      const failureReason =
+        check.reason === "UNKNOWN_FAMILY"
+          ? "Unknown Family ID"
+          : check.reason === "MISSING_OR_INVALID_HASH"
+          ? "Password not initialized"
+          : "Incorrect password";
+      await Promise.allSettled([
+        authStore.mutate((db) => {
+          recordFailedLogin(db, {
+            identifier,
+            user: check.user,
+            failureCategory: check.reason.toLowerCase(),
+            req,
+            suspicious: identLimit.count >= 5
+          });
+        }),
+        googleSheetsStore.recordLoginAudit({
+          familyId: check.user?.memberId || identifier.toUpperCase(),
+          eventType: "LOGIN",
+          deviceType: uaSummary.deviceType,
+          result: "FAILED",
+          reason: failureReason
+        })
+      ]);
+      return res.status(401).json({
+        success: false,
+        code: "INVALID_CREDENTIALS",
+        message: "Invalid Family ID or password."
+      });
+    }
+
+    const user = check.user;
+    if (user.mustSetPassword) {
+      await Promise.allSettled([
+        authStore.mutate((db) => recordFailedLogin(db, { identifier, user, failureCategory: "password_setup_required", req })),
+        googleSheetsStore.recordLoginAudit({
+          familyId: user.memberId,
+          eventType: "LOGIN",
+          deviceType: uaSummary.deviceType,
+          result: "DENIED",
+          reason: "Password setup required"
+        })
+      ]);
+      return res.status(403).json({
+        success: false,
+        code: "PASSWORD_SETUP_REQUIRED",
+        message: "Please complete first-time password setup using the one-time setup code issued by the Pastor/Admin."
+      });
+    }
+
+    if (user.isBlocked) {
+      await Promise.allSettled([
+        authStore.mutate((db) => recordFailedLogin(db, { identifier, user, failureCategory: "account_blocked", req })),
+        googleSheetsStore.recordLoginAudit({
+          familyId: user.memberId,
+          eventType: "LOGIN",
+          deviceType: uaSummary.deviceType,
+          result: "BLOCKED",
+          reason: user.blockedReason || "Account blocked"
+        })
+      ]);
+      return res.status(403).json({
+        success: false,
+        code: "ACCOUNT_BLOCKED",
+        accountStatus: ACCOUNT_STATUSES.SUSPENDED,
+        message: user.blockedReason
+          ? `Your account has been blocked by administration: ${user.blockedReason}`
+          : "Your account has been blocked by Shalom Tabernacle administration."
+      });
+    }
+
+    if (!isUserActiveApproved(user)) {
+      await Promise.allSettled([
+        authStore.mutate((db) =>
+          recordFailedLogin(db, { identifier, user, failureCategory: `status_${user.status.toLowerCase()}`, req })
+        ),
+        googleSheetsStore.recordLoginAudit({
+          familyId: user.memberId,
+          eventType: "LOGIN",
+          deviceType: uaSummary.deviceType,
+          result: "DENIED",
+          reason: `Account status: ${user.status}`
+        })
+      ]);
+      return res.status(403).json({
+        success: false,
+        code: `ACCOUNT_${user.status}`,
+        accountStatus: user.status,
+        message: statusDenialMessage(user.status)
+      });
+    }
+
+    const issued = await authStore.mutate((db) =>
+      issueSessionRecords(db, { user, req, rememberMe, suppliedDeviceToken })
+    );
+    if (issued?.deviceLimitReached) {
+      await Promise.allSettled([
+        authStore.mutate((db) =>
+          recordFailedLogin(db, { identifier, user, failureCategory: "device_limit_reached", req, suspicious: true })
+        ),
+        googleSheetsStore.recordLoginAudit({
+          familyId: user.memberId,
+          eventType: "LOGIN",
+          deviceType: uaSummary.deviceType,
+          result: "DENIED",
+          reason: "Registered device limit reached"
+        })
+      ]);
+      return res.status(403).json({
+        success: false,
+        code: "DEVICE_LIMIT_REACHED",
+        message: `Maximum number of registered devices (${issued.limit}) reached for this family. Contact the Pastor/Admin to revoke an unused device.`
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    await Promise.allSettled([
+      googleSheetsStore.updateFamilyRowFields(user.memberId, (u) => ({
+        ...u,
+        lastLoginAt: nowIso
+      })),
+      googleSheetsStore.recordLoginAudit({
+        familyId: user.memberId,
+        eventType: "LOGIN",
+        deviceType: uaSummary.deviceType,
+        result: "SUCCESS",
+        reason: "Signed in"
+      })
+    ]);
+
+    clearRateLimitFor(identAttemptMap, identKey);
+    setRefreshCookie(req, res, issued.refreshToken, issued.refreshTtl);
+    return res.json({
+      success: true,
+      token: issued.accessToken,
+      accessToken: issued.accessToken,
+      deviceToken: issued.deviceToken || undefined,
+      isNewDevice: issued.isNewDevice,
+      user: toPublicUser({ ...user, lastLoginAt: nowIso })
+    });
+  }
+
+  // Fallback local JSON mode when Google Sheets credentials are not yet configured
   const dbCheck = await authStore.readDb();
   const hasUsableSuperAdmin = dbCheck.users.some((u) => u.role === ROLES.SUPER_ADMIN && Boolean(u.passwordHash));
   const hasAnyUsers = dbCheck.users.some((u) => Boolean(u.passwordHash));
@@ -1842,15 +2251,6 @@ app.post("/api/auth/login", checkRateLimit, async (req, res) => {
     });
   }
 
-  if (!identifier || !password) {
-    return res.status(400).json({
-      success: false,
-      message: "Please enter your Member ID (or mobile number) and password."
-    });
-  }
-
-  const identKey = `${getClientIp(req)}:${identifier.toUpperCase()}`;
-  const identLimit = isRateLimited(identAttemptMap, identKey, IDENT_RATE_LIMIT_MAX_ATTEMPTS);
   if (identLimit.limited) {
     await authStore.mutate((db) => {
       const targetUser = authStore.findUserByIdentifier(db, identifier);
@@ -1880,7 +2280,7 @@ app.post("/api/auth/login", checkRateLimit, async (req, res) => {
         req,
         suspicious: identLimit.count >= 5
       });
-      return { ok: false, status: 401, code: "INVALID_CREDENTIALS", message: "Invalid Member ID/mobile or password." };
+      return { ok: false, status: 401, code: "INVALID_CREDENTIALS", message: "Invalid Family ID or password." };
     }
 
     const pwValid = authStore.verifyUserPassword(user, password);
@@ -1892,7 +2292,7 @@ app.post("/api/auth/login", checkRateLimit, async (req, res) => {
         req,
         suspicious: identLimit.count >= 5
       });
-      return { ok: false, status: 401, code: "INVALID_CREDENTIALS", message: "Invalid Member ID/mobile or password." };
+      return { ok: false, status: 401, code: "INVALID_CREDENTIALS", message: "Invalid Family ID or password." };
     }
 
     if (user.mustSetPassword) {
@@ -1952,20 +2352,11 @@ app.post("/api/auth/login", checkRateLimit, async (req, res) => {
   }
 
   clearRateLimitFor(identAttemptMap, identKey);
-  const nativeClient = isNativeAndroidClient(req);
-  if (!nativeClient) {
-    setRefreshCookie(req, res, outcome.issued.refreshToken, outcome.issued.refreshTtl);
-  }
+  setRefreshCookie(req, res, outcome.issued.refreshToken, outcome.issued.refreshTtl);
   return res.json({
     success: true,
     token: outcome.issued.accessToken,
     accessToken: outcome.issued.accessToken,
-    ...(nativeClient
-      ? {
-          refreshToken: outcome.issued.refreshToken,
-          refreshExpiresInMs: outcome.issued.refreshTtl
-        }
-      : {}),
     deviceToken: outcome.issued.deviceToken || undefined,
     isNewDevice: outcome.issued.isNewDevice,
     user: toPublicUser(outcome.user)
@@ -2205,10 +2596,9 @@ app.post("/api/auth/refresh", async (req, res) => {
   if (!verifyCookieCsrf(req)) {
     return res.status(403).json({ success: false, message: "Invalid request origin." });
   }
-  const nativeClient = isNativeAndroidClient(req);
   const cookies = parseCookies(req.headers.cookie);
   const bodyRefresh = typeof req.body?.refreshToken === "string" ? req.body.refreshToken.trim() : "";
-  const rawRefresh = nativeClient && bodyRefresh ? bodyRefresh : cookies[REFRESH_COOKIE_NAME] || bodyRefresh;
+  const rawRefresh = cookies[REFRESH_COOKIE_NAME] || bodyRefresh;
   if (!rawRefresh || rawRefresh.length < 24) {
     return res.status(401).json({ success: false, code: "NO_SESSION", message: "No active session." });
   }
@@ -2236,8 +2626,28 @@ app.post("/api/auth/refresh", async (req, res) => {
   }
 
   const presentedHash = hashOpaqueToken(rawRefresh);
+  const preDb = await authStore.readDb();
+  const matchedSession = preDb.user_sessions.find((s) => s.refreshTokenHash === presentedHash);
+  if (!matchedSession || matchedSession.revokedAt || Date.now() > matchedSession.expiresAt) {
+    clearRefreshCookie(req, res);
+    return res.status(401).json({ success: false, code: "SESSION_EXPIRED", message: "Session expired. Please sign in again." });
+  }
+
+  let liveAuthoritativeUser = null;
+  if (useGoogleSheetsAuth()) {
+    try {
+      liveAuthoritativeUser = await googleSheetsStore.getFamilyById(matchedSession.userId, { forceRefresh: true });
+    } catch (err) {
+      return res.status(503).json({
+        success: false,
+        code: "AUTH_SERVICE_UNAVAILABLE",
+        message: "Authentication service is temporarily unavailable. Please try again shortly."
+      });
+    }
+  }
+
   const outcome = await authStore.mutate((db) => {
-    const session = db.user_sessions.find((s) => s.refreshTokenHash === presentedHash);
+    const session = db.user_sessions.find((s) => s.sessionId === matchedSession.sessionId);
     if (!session || session.revokedAt || Date.now() > session.expiresAt) {
       return { ok: false, status: 401, code: "SESSION_EXPIRED", message: "Session expired. Please sign in again." };
     }
@@ -2252,7 +2662,12 @@ app.post("/api/auth/refresh", async (req, res) => {
         };
       }
     }
-    const user = db.users.find((u) => u.id === session.userId);
+    const user = useGoogleSheetsAuth()
+      ? liveAuthoritativeUser
+      : db.users.find((u) => u.id === session.userId);
+    const currentSv = Number(user?.sessionVersion) || 1;
+    const sessionSv = Number(session.sessionVersion) || 1;
+
     if (!user || user.isBlocked || !isUserActiveApproved(user) || user.mustSetPassword) {
       authStore.revokeSessionsForUser(db, session.userId, user?.isBlocked ? "account_blocked" : "account_not_active");
       return {
@@ -2267,6 +2682,16 @@ app.post("/api/auth/refresh", async (req, res) => {
           : user
           ? statusDenialMessage(user.status)
           : "Account no longer exists."
+      };
+    }
+
+    if (currentSv !== sessionSv) {
+      authStore.revokeSessionsForUser(db, session.userId, "session_version_mismatch", "SYSTEM");
+      return {
+        ok: false,
+        status: 401,
+        code: "SESSION_REVOKED",
+        message: "Your session has been revoked by administration. Please sign in again."
       };
     }
 
@@ -2285,11 +2710,6 @@ app.post("/api/auth/refresh", async (req, res) => {
     session.refreshTokenHash = hashOpaqueToken(nextRefresh);
     session.accessJti = crypto.randomUUID();
     session.lastActivityAt = new Date().toISOString();
-    const refreshedVer = getSafeAppVersion(req);
-    const refreshedCode = getSafeAppVersionCode(req);
-    if (refreshedVer) session.appVersion = refreshedVer;
-    if (refreshedCode) session.appVersionCode = refreshedCode;
-    if (nativeClient) session.clientPlatform = "android";
 
     const accessToken = signAccessToken({
       user,
@@ -2310,19 +2730,11 @@ app.post("/api/auth/refresh", async (req, res) => {
     });
   }
 
-  if (!nativeClient) {
-    setRefreshCookie(req, res, outcome.refreshToken, outcome.maxAgeMs);
-  }
+  setRefreshCookie(req, res, outcome.refreshToken, outcome.maxAgeMs);
   return res.json({
     success: true,
     token: outcome.accessToken,
     accessToken: outcome.accessToken,
-    ...(nativeClient
-      ? {
-          refreshToken: outcome.refreshToken,
-          refreshExpiresInMs: outcome.maxAgeMs
-        }
-      : {}),
     user: toPublicUser(outcome.user)
   });
 });
@@ -2339,7 +2751,7 @@ app.post("/api/auth/logout", async (req, res) => {
     return res.status(403).json({ success: false, message: "Invalid request origin." });
   }
 
-  await authStore.mutate((db) => {
+  const endedMemberId = await authStore.mutate((db) => {
     const nowIso = new Date().toISOString();
     let endedCount = 0;
     let lastMemberId = "";
@@ -2357,7 +2769,21 @@ app.post("/api/auth/logout", async (req, res) => {
     if (endedCount > 0) {
       logAuthEvent("auth.logout", { memberId: lastMemberId, endedSessions: endedCount, ip: getClientIp(req) });
     }
+    return lastMemberId;
   });
+
+  if (useGoogleSheetsAuth() && (endedMemberId || payload?.memberId)) {
+    const ua = parseUserAgentSummary(req.headers["user-agent"]);
+    await googleSheetsStore
+      .recordLoginAudit({
+        familyId: endedMemberId || payload?.memberId,
+        eventType: "LOGOUT",
+        deviceType: ua.deviceType,
+        result: "SUCCESS",
+        reason: "User signed out"
+      })
+      .catch(() => {});
+  }
 
   clearRefreshCookie(req, res);
   return res.json({ success: true });
@@ -2365,6 +2791,28 @@ app.post("/api/auth/logout", async (req, res) => {
 
 app.post("/api/auth/logout-all", requireAuth, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
+  if (useGoogleSheetsAuth()) {
+    try {
+      await googleSheetsStore.updateFamilyRowFields(req.auth.user.memberId, (u) => ({
+        ...u,
+        sessionVersion: (Number(u.sessionVersion) || 1) + 1
+      }));
+      await googleSheetsStore.recordLoginAudit({
+        familyId: req.auth.user.memberId,
+        eventType: "LOGOUT_ALL",
+        deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+        result: "SUCCESS",
+        reason: "User signed out all devices"
+      });
+    } catch {
+      return res.status(503).json({
+        success: false,
+        code: "AUTH_SERVICE_UNAVAILABLE",
+        message: "Authentication service is temporarily unavailable."
+      });
+    }
+  }
+
   const revokedCount = await authStore.mutate((db) => {
     const count = authStore.revokeSessionsForUser(
       db,
@@ -2440,6 +2888,22 @@ app.put("/api/me", requireAuth, async (req, res) => {
     }
   }
 
+  if (useGoogleSheetsAuth()) {
+    try {
+      const updatedUser = await googleSheetsStore.updateFamilyRowFields(req.auth.user.memberId, (u) => ({
+        ...u,
+        fullName: fullName || u.fullName,
+        familyName: fullName || u.familyName,
+        email: emailParsed !== undefined ? emailParsed : u.email,
+        familyInfo: familyInfo !== undefined ? familyInfo : u.familyInfo
+      }));
+      if (!updatedUser) return res.status(404).json({ success: false, message: "Account not found." });
+      return res.json({ success: true, user: toPublicUser(updatedUser), message: "Profile updated." });
+    } catch {
+      return res.status(503).json({ success: false, message: "Authentication store is temporarily unavailable." });
+    }
+  }
+
   const updated = await authStore.mutate((db) => {
     const user = db.users.find((u) => u.id === req.auth.user.id);
     if (!user) return null;
@@ -2457,7 +2921,7 @@ app.put("/api/me", requireAuth, async (req, res) => {
 
 app.post("/api/me/change-password", requireAuth, async (req, res) => {
   const userRecord = req.auth.user;
-  if (authStore.isEnvPasswordActiveForUser(userRecord)) {
+  if (!useGoogleSheetsAuth() && authStore.isEnvPasswordActiveForUser(userRecord)) {
     return res.status(403).json({
       success: false,
       message: "This Super Admin password is managed via ADMIN_PASSWORD environment secret."
@@ -2475,13 +2939,46 @@ app.post("/api/me/change-password", requireAuth, async (req, res) => {
     return res.status(400).json({ success: false, message: pwErr });
   }
 
+  const nowIso = new Date().toISOString();
+  const nextHash = hashPasswordWithScrypt(newPassword);
+  let activeUser = userRecord;
+
+  if (useGoogleSheetsAuth()) {
+    try {
+      activeUser = await googleSheetsStore.updateFamilyRowFields(userRecord.memberId, (u) => ({
+        ...u,
+        passwordHash: nextHash,
+        passwordUpdatedAt: nowIso,
+        mustSetPassword: false,
+        sessionVersion: (Number(u.sessionVersion) || 1) + 1
+      }));
+      if (!activeUser) return res.status(404).json({ success: false, message: "Account not found." });
+      await googleSheetsStore.recordLoginAudit({
+        familyId: userRecord.memberId,
+        eventType: "PASSWORD_CHANGE",
+        deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+        result: "SUCCESS",
+        reason: "User updated password"
+      });
+    } catch {
+      return res.status(503).json({
+        success: false,
+        code: "AUTH_SERVICE_UNAVAILABLE",
+        message: "Authentication store is temporarily unavailable."
+      });
+    }
+  }
+
   const result = await authStore.mutate((db) => {
-    const user = db.users.find((u) => u.id === userRecord.id);
+    const user = useGoogleSheetsAuth()
+      ? activeUser
+      : db.users.find((u) => u.id === userRecord.id);
     if (!user) return null;
-    const nowIso = new Date().toISOString();
-    user.passwordHash = hashPasswordWithScrypt(newPassword);
-    user.passwordUpdatedAt = nowIso;
-    user.updatedAt = nowIso;
+    if (!useGoogleSheetsAuth()) {
+      user.passwordHash = nextHash;
+      user.passwordUpdatedAt = nowIso;
+      user.updatedAt = nowIso;
+    }
 
     // Revoke all OTHER sessions, keep current session rotated
     authStore.revokeSessionsForUser(db, user.id, "password_changed", user.memberId, req.auth.session.sessionId);
@@ -2492,6 +2989,7 @@ app.post("/api/me/change-password", requireAuth, async (req, res) => {
       nextRefresh = generateOpaqueToken(32);
       currentSession.refreshTokenHash = hashOpaqueToken(nextRefresh);
       currentSession.accessJti = crypto.randomUUID();
+      currentSession.sessionVersion = Number(user.sessionVersion) || 1;
       remainingMs = Math.max(60 * 1000, currentSession.expiresAt - Date.now());
     }
     const nextAccess = signAccessToken({
@@ -2580,6 +3078,248 @@ app.post("/api/me/notifications/read", requireAuth, async (req, res) => {
     }
   });
   return res.json({ success: true });
+});
+
+function isSafeMemberLibraryUrl(raw) {
+  const str = String(raw || "").trim();
+  if (!str) return "";
+  try {
+    const parsed = new URL(str);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      parsed.protocol === "https:" &&
+      (host === "youtube.com" ||
+        host === "www.youtube.com" ||
+        host === "m.youtube.com" ||
+        host === "youtu.be" ||
+        host === "music.youtube.com")
+    ) {
+      return parsed.href;
+    }
+  } catch {}
+  return "";
+}
+
+function isSafeMemberThumbUrl(raw) {
+  const str = String(raw || "").trim();
+  if (!str || str === "./logo.png") return "./logo.png";
+  try {
+    const parsed = new URL(str);
+    if (parsed.protocol === "https:") return parsed.href.slice(0, 500);
+  } catch {}
+  return "./logo.png";
+}
+
+function sanitizeMemberLibraryState(raw = {}) {
+  const favoritesIn = Array.isArray(raw.favorites) ? raw.favorites : [];
+  const favSeen = new Set();
+  const favorites = [];
+  for (const item of favoritesIn) {
+    if (!item || typeof item !== "object") continue;
+    const key = sanitizeText(String(item.key || ""), 120);
+    const url = isSafeMemberLibraryUrl(item.url);
+    if (!key || !url || favSeen.has(key)) continue;
+    favSeen.add(key);
+    const fv = String(item.firstVideoId || "").trim();
+    favorites.push({
+      key,
+      type: item.type === "playlist" ? "playlist" : "video",
+      id: sanitizeText(String(item.id || ""), 80),
+      title: sanitizeText(String(item.title || "Shalom Tabernacle"), 200),
+      subtitle: sanitizeText(String(item.subtitle || ""), 200),
+      url,
+      thumbnail: isSafeMemberThumbUrl(item.thumbnail),
+      firstVideoId: /^[A-Za-z0-9_-]{11}$/.test(fv) ? fv : "",
+      savedAt: Number.isFinite(Number(item.savedAt)) ? Number(item.savedAt) : Date.now()
+    });
+    if (favorites.length >= 150) break;
+  }
+
+  const historyIn = Array.isArray(raw.history) ? raw.history : [];
+  const histSeen = new Set();
+  const history = [];
+  for (const item of historyIn) {
+    if (!item || typeof item !== "object") continue;
+    const url = isSafeMemberLibraryUrl(item.url);
+    if (!url || histSeen.has(url)) continue;
+    histSeen.add(url);
+    history.push({
+      title: sanitizeText(String(item.title || "Shalom Tabernacle Video"), 200),
+      url,
+      thumbnail: isSafeMemberThumbUrl(item.thumbnail),
+      watchedAt: Number.isFinite(Number(item.watchedAt)) ? Number(item.watchedAt) : Date.now()
+    });
+    if (history.length >= 100) break;
+  }
+
+  const watchedIn = Array.isArray(raw.watchedKeys) ? raw.watchedKeys : [];
+  const watchedSet = new Set();
+  for (const k of watchedIn) {
+    const clean = sanitizeText(String(k || ""), 120);
+    if (clean) watchedSet.add(clean);
+    if (watchedSet.size >= 500) break;
+  }
+
+  const progressIn =
+    raw.playbackProgress && typeof raw.playbackProgress === "object" && !Array.isArray(raw.playbackProgress)
+      ? raw.playbackProgress
+      : {};
+  const progressEntries = Object.entries(progressIn)
+    .map(([k, v]) => {
+      const cleanKey = sanitizeText(String(k || ""), 120);
+      if (!cleanKey || !v || typeof v !== "object") return null;
+      const cur = Number(v.currentTime);
+      const dur = Number(v.duration);
+      const upd = Number(v.updatedAt);
+      if (!Number.isFinite(cur) || cur < 0 || cur > 86400) return null;
+      return [
+        cleanKey,
+        {
+          currentTime: Math.round(cur * 10) / 10,
+          duration: Number.isFinite(dur) && dur >= 0 && dur <= 86400 ? Math.round(dur) : 0,
+          completed: Boolean(v.completed),
+          updatedAt: Number.isFinite(upd) && upd > 0 ? upd : Date.now()
+        }
+      ];
+    })
+    .filter(Boolean)
+    .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0))
+    .slice(0, 100);
+
+  return {
+    favorites,
+    history,
+    watchedKeys: Array.from(watchedSet),
+    playbackProgress: Object.fromEntries(progressEntries),
+    updatedAt: typeof raw.updatedAt === "string" ? sanitizeText(raw.updatedAt, 64) : ""
+  };
+}
+
+function mergeMemberLibraryStates(existingRaw, incomingRaw, flags = {}) {
+  const existing = sanitizeMemberLibraryState(existingRaw);
+  const incoming = sanitizeMemberLibraryState(incomingRaw);
+
+  let favorites;
+  if (flags.replaceFavorites) {
+    favorites = incoming.favorites;
+  } else {
+    const map = new Map();
+    for (const item of existing.favorites) map.set(item.key, item);
+    for (const item of incoming.favorites) {
+      const prev = map.get(item.key);
+      if (!prev || (item.savedAt || 0) >= (prev.savedAt || 0)) {
+        map.set(item.key, item);
+      }
+    }
+    favorites = Array.from(map.values())
+      .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))
+      .slice(0, 150);
+  }
+
+  let history;
+  if (flags.replaceHistory) {
+    history = incoming.history;
+  } else {
+    const map = new Map();
+    for (const item of existing.history) map.set(item.url, item);
+    for (const item of incoming.history) {
+      const prev = map.get(item.url);
+      if (!prev || (item.watchedAt || 0) >= (prev.watchedAt || 0)) {
+        map.set(item.url, item);
+      }
+    }
+    history = Array.from(map.values())
+      .sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0))
+      .slice(0, 100);
+  }
+
+  const watchedKeys = flags.replaceWatched
+    ? incoming.watchedKeys
+    : Array.from(new Set([...existing.watchedKeys, ...incoming.watchedKeys])).slice(0, 500);
+
+  let playbackProgress;
+  if (flags.replaceProgress) {
+    playbackProgress = incoming.playbackProgress;
+  } else {
+    const merged = { ...existing.playbackProgress };
+    for (const [k, v] of Object.entries(incoming.playbackProgress)) {
+      const prev = merged[k];
+      if (!prev || (v.updatedAt || 0) >= (prev.updatedAt || 0)) {
+        merged[k] = v;
+      }
+    }
+    playbackProgress = Object.fromEntries(
+      Object.entries(merged)
+        .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0))
+        .slice(0, 100)
+    );
+  }
+
+  return {
+    favorites,
+    history,
+    watchedKeys,
+    playbackProgress,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+app.get("/api/me/library-state", requireAuth, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const memberKey = normalizeLookupIdentifier(req.auth.user.memberId || req.auth.user.id).toUpperCase();
+  try {
+    if (useGoogleSheetsAuth()) {
+      const state = await googleSheetsStore.getMemberLibraryState(memberKey);
+      return res.json({ success: true, state: sanitizeMemberLibraryState(state) });
+    }
+    const store = await readJsonFile(MEMBER_LIBRARY_STATE_PATH, { byMember: {} });
+    const raw = store?.byMember?.[memberKey] || {};
+    return res.json({ success: true, state: sanitizeMemberLibraryState(raw) });
+  } catch (err) {
+    if (err instanceof SheetsUnavailableError) {
+      return res.status(503).json({
+        success: false,
+        code: "AUTH_SERVICE_UNAVAILABLE",
+        message: "Cloud library sync is temporarily unavailable."
+      });
+    }
+    return res.status(500).json({ success: false, message: "Unable to load saved library preferences." });
+  }
+});
+
+app.put("/api/me/library-state", requireAuth, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const memberKey = normalizeLookupIdentifier(req.auth.user.memberId || req.auth.user.id).toUpperCase();
+  const flags = {
+    replaceFavorites: Boolean(req.body?.replaceFavorites),
+    replaceHistory: Boolean(req.body?.replaceHistory),
+    replaceWatched: Boolean(req.body?.replaceWatched),
+    replaceProgress: Boolean(req.body?.replaceProgress)
+  };
+  try {
+    if (useGoogleSheetsAuth()) {
+      const existing = await googleSheetsStore.getMemberLibraryState(memberKey);
+      const next = mergeMemberLibraryStates(existing, req.body || {}, flags);
+      const saved = await googleSheetsStore.upsertMemberLibraryState(memberKey, next);
+      return res.json({ success: true, state: sanitizeMemberLibraryState(saved) });
+    }
+    const store = await readJsonFile(MEMBER_LIBRARY_STATE_PATH, { byMember: {} });
+    const byMember = store && typeof store.byMember === "object" && !Array.isArray(store.byMember) ? store.byMember : {};
+    const existing = byMember[memberKey] || {};
+    const next = mergeMemberLibraryStates(existing, req.body || {}, flags);
+    byMember[memberKey] = next;
+    await writeJsonFileAtomic(MEMBER_LIBRARY_STATE_PATH, { byMember });
+    return res.json({ success: true, state: next });
+  } catch (err) {
+    if (err instanceof SheetsUnavailableError) {
+      return res.status(503).json({
+        success: false,
+        code: "AUTH_SERVICE_UNAVAILABLE",
+        message: "Cloud library sync is temporarily unavailable."
+      });
+    }
+    return res.status(500).json({ success: false, message: "Unable to save library preferences." });
+  }
 });
 
 /* ==========================================
@@ -2764,23 +3504,30 @@ app.post("/api/admin/services/reset", requirePermission("live.manage"), async (_
 
 app.get("/api/admin/status", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const db = await authStore.readDb();
-  const envManaged = isEnvManaged();
-  const hasSuperAdmin = db.users.some((u) => u.role === ROLES.SUPER_ADMIN);
-  const needsSetup = !envManaged && !hasSuperAdmin;
-  const resolved = await resolveActiveSession(req);
-  const isAdminSession =
-    Boolean(resolved && !resolved.error) &&
-    (resolved.user.role === ROLES.SUPER_ADMIN || resolved.user.role === ROLES.CHURCH_ADMIN);
+  try {
+    const users = await getAuthoritativeUsers();
+    const envManaged = isEnvManaged();
+    const hasSuperAdmin = users.some((u) => u.role === ROLES.SUPER_ADMIN);
+    const needsSetup = !envManaged && !hasSuperAdmin;
+    const resolved = await resolveActiveSession(req);
+    const isAdminSession =
+      Boolean(resolved && !resolved.error) &&
+      (resolved.user.role === ROLES.SUPER_ADMIN || resolved.user.role === ROLES.CHURCH_ADMIN);
 
-  res.json({
-    success: true,
-    configured: !needsSetup,
-    needsSetup,
-    envManaged,
-    authenticated: isAdminSession,
-    user: isAdminSession ? toPublicUser(resolved.user) : null
-  });
+    res.json({
+      success: true,
+      configured: !needsSetup,
+      needsSetup,
+      envManaged,
+      authenticated: isAdminSession,
+      user: isAdminSession ? toPublicUser(resolved.user) : null
+    });
+  } catch (err) {
+    if (err instanceof SheetsUnavailableError) {
+      return res.status(503).json({ success: false, code: "AUTH_SERVICE_UNAVAILABLE", message: err.message });
+    }
+    return res.status(500).json({ success: false, message: "Unable to check admin status." });
+  }
 });
 
 app.post("/api/admin/setup", checkRateLimit, async (req, res) => {
@@ -2796,6 +3543,44 @@ app.post("/api/admin/setup", checkRateLimit, async (req, res) => {
   if (pwErr) {
     return res.status(400).json({ success: false, message: pwErr });
   }
+  if (useGoogleSheetsAuth()) {
+    try {
+      const existing = await googleSheetsStore.listFamilies({ forceRefresh: true });
+      if (existing.some((u) => u.role === ROLES.SUPER_ADMIN && u.hasValidHash)) {
+        return res.status(403).json({ success: false, message: "Admin password has already been claimed. Please sign in." });
+      }
+      const nowIso = new Date().toISOString();
+      const memberId = `ST-${new Date().getUTCFullYear()}-0001`;
+      const finalId = existing.some((u) => u.familyId === memberId)
+        ? `ADMIN-${crypto.randomBytes(2).toString("hex").toUpperCase()}`
+        : memberId;
+      const saved = await googleSheetsStore.upsertFamily({
+        memberId: finalId,
+        fullName: sanitizeText(req.body?.fullName || "Pastor / Super Admin", 120) || "Pastor / Super Admin",
+        mobile: normalizeMobile(req.body?.mobile || ""),
+        email: normalizeEmail(req.body?.email || ""),
+        role: ROLES.SUPER_ADMIN,
+        status: ACCOUNT_STATUSES.APPROVED,
+        isBlocked: false,
+        sessionVersion: 1,
+        passwordHash: hashPasswordWithScrypt(password),
+        passwordUpdatedAt: nowIso,
+        mustSetPassword: false,
+        createdAt: nowIso
+      });
+      const issued = await authStore.mutate((db) => issueSessionRecords(db, { user: saved.user, req, rememberMe: false }));
+      setRefreshCookie(req, res, issued.refreshToken, issued.refreshTtl);
+      return res.status(201).json({
+        success: true,
+        token: issued.accessToken,
+        user: toPublicUser(saved.user),
+        message: `Pastor Admin account created (${saved.user.memberId}).`
+      });
+    } catch {
+      return res.status(503).json({ success: false, message: "Authentication store is temporarily unavailable." });
+    }
+  }
+
   const outcome = await authStore.mutate((db) => {
     if (db.users.some((u) => u.role === ROLES.SUPER_ADMIN)) {
       return { alreadyClaimed: true };
@@ -2846,8 +3631,33 @@ app.post("/api/admin/setup", checkRateLimit, async (req, res) => {
 
 app.post("/api/admin/login", checkRateLimit, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const identifier = sanitizeText(req.body?.identifier || req.body?.memberId || req.body?.mobile || "", 120);
+  const identifier = normalizeLookupIdentifier(
+    sanitizeText(req.body?.identifier || req.body?.memberId || req.body?.mobile || "", 120)
+  );
   const password = typeof req.body?.password === "string" ? req.body.password : "";
+
+  if (useGoogleSheetsAuth()) {
+    try {
+      const check = await googleSheetsStore.verifyCredentialsAndGetFamily({ identifier, password });
+      if (!check.ok || (check.user.role !== ROLES.SUPER_ADMIN && check.user.role !== ROLES.CHURCH_ADMIN)) {
+        return res.status(401).json({ success: false, message: "Invalid admin credentials." });
+      }
+      if (!isUserActiveApproved(check.user) || check.user.mustSetPassword) {
+        return res.status(403).json({ success: false, message: statusDenialMessage(check.user.status) });
+      }
+      const issued = await authStore.mutate((db) =>
+        issueSessionRecords(db, { user: check.user, req, rememberMe: Boolean(req.body?.rememberMe) })
+      );
+      setRefreshCookie(req, res, issued.refreshToken, issued.refreshTtl);
+      return res.json({
+        success: true,
+        token: issued.accessToken,
+        user: toPublicUser(check.user)
+      });
+    } catch {
+      return res.status(503).json({ success: false, message: "Authentication service is temporarily unavailable." });
+    }
+  }
 
   const dbCheck = await authStore.readDb();
   const hasSuperAdmin = dbCheck.users.some((u) => u.role === ROLES.SUPER_ADMIN);
@@ -2904,7 +3714,7 @@ app.post("/api/admin/logout", requireAdminAuth, async (req, res) => {
 
 app.post("/api/admin/change-password", requireAdminAuth, async (req, res) => {
   const userRecord = req.auth.user;
-  if (authStore.isEnvPasswordActiveForUser(userRecord)) {
+  if (!useGoogleSheetsAuth() && authStore.isEnvPasswordActiveForUser(userRecord)) {
     return res.status(403).json({
       success: false,
       message: "Admin password is managed via ADMIN_PASSWORD environment secret."
@@ -2920,17 +3730,36 @@ app.post("/api/admin/change-password", requireAdminAuth, async (req, res) => {
     return res.status(400).json({ success: false, message: pwErr });
   }
 
+  const nextHash = hashPasswordWithScrypt(newPassword);
+  const nowIso = new Date().toISOString();
+  let updatedUser = userRecord;
+  if (useGoogleSheetsAuth()) {
+    try {
+      updatedUser = await googleSheetsStore.updateFamilyRowFields(userRecord.memberId, (u) => ({
+        ...u,
+        passwordHash: nextHash,
+        passwordUpdatedAt: nowIso,
+        sessionVersion: (Number(u.sessionVersion) || 1) + 1
+      }));
+    } catch {
+      return res.status(503).json({ success: false, message: "Authentication store is temporarily unavailable." });
+    }
+  }
+
   const rotated = await authStore.mutate((db) => {
-    const user = db.users.find((u) => u.id === userRecord.id);
+    const user = useGoogleSheetsAuth() ? updatedUser : db.users.find((u) => u.id === userRecord.id);
     if (!user) return null;
-    user.passwordHash = hashPasswordWithScrypt(newPassword);
-    user.passwordUpdatedAt = new Date().toISOString();
-    user.updatedAt = user.passwordUpdatedAt;
+    if (!useGoogleSheetsAuth()) {
+      user.passwordHash = nextHash;
+      user.passwordUpdatedAt = nowIso;
+      user.updatedAt = nowIso;
+    }
     authStore.revokeSessionsForUser(db, user.id, "password_changed", user.memberId, req.auth.session.sessionId);
     const cur = db.user_sessions.find((s) => s.sessionId === req.auth.session.sessionId);
     if (cur) {
       cur.accessJti = crypto.randomUUID();
       cur.refreshTokenHash = hashOpaqueToken(generateOpaqueToken(32));
+      cur.sessionVersion = Number(user.sessionVersion) || 1;
     }
     const token = signAccessToken({
       user,
@@ -2952,25 +3781,32 @@ app.post("/api/admin/change-password", requireAdminAuth, async (req, res) => {
 ========================================== */
 
 app.get("/api/admin/overview", requireAdminAuth, async (req, res) => {
-  const db = await authStore.readDb();
-  const now = Date.now();
-  const activeSessions = db.user_sessions.filter((s) => !s.revokedAt && s.expiresAt > now);
-  const counts = {
-    totalAccounts: db.users.length,
-    approvedMembers: db.users.filter((u) => u.status === ACCOUNT_STATUSES.APPROVED).length,
-    pendingMembers: db.users.filter((u) => u.status === ACCOUNT_STATUSES.PENDING).length,
-    suspendedAccounts: db.users.filter((u) => u.status === ACCOUNT_STATUSES.SUSPENDED).length,
-    rejectedAccounts: db.users.filter((u) => u.status === ACCOUNT_STATUSES.REJECTED).length,
-    revokedAccounts: db.users.filter((u) => u.status === ACCOUNT_STATUSES.REVOKED).length,
-    inactiveAccounts: db.users.filter((u) => u.status === ACCOUNT_STATUSES.INACTIVE).length,
-    activeSessions: activeSessions.length,
-    recentSuccessfulLogins: db.login_history.filter((l) => l.outcome === "success").slice(0, 10),
-    recentFailedLogins: db.login_history.filter((l) => l.outcome === "failed").slice(0, 10),
-    newDeviceEvents: db.security_events.filter((e) => e.type === "new_device_login").slice(0, 10),
-    suspiciousEvents: db.security_events.filter((e) => e.severity === "high" || e.type === "suspicious_login").slice(0, 10),
-    unreadAdminNotifications: db.notifications.filter((n) => n.recipientRole === "admin" && !n.readAt).length
-  };
-  return res.json({ success: true, overview: counts });
+  try {
+    const [db, users] = await Promise.all([authStore.readDb(), getAuthoritativeUsers()]);
+    const now = Date.now();
+    const activeSessions = db.user_sessions.filter((s) => !s.revokedAt && s.expiresAt > now);
+    const counts = {
+      totalAccounts: users.length,
+      approvedMembers: users.filter((u) => u.status === ACCOUNT_STATUSES.APPROVED).length,
+      pendingMembers: users.filter((u) => u.status === ACCOUNT_STATUSES.PENDING).length,
+      suspendedAccounts: users.filter((u) => u.isBlocked || u.status === ACCOUNT_STATUSES.SUSPENDED).length,
+      rejectedAccounts: users.filter((u) => u.status === ACCOUNT_STATUSES.REJECTED).length,
+      revokedAccounts: users.filter((u) => u.status === ACCOUNT_STATUSES.REVOKED).length,
+      inactiveAccounts: users.filter((u) => u.status === ACCOUNT_STATUSES.INACTIVE).length,
+      activeSessions: activeSessions.length,
+      recentSuccessfulLogins: db.login_history.filter((l) => l.outcome === "success").slice(0, 10),
+      recentFailedLogins: db.login_history.filter((l) => l.outcome === "failed").slice(0, 10),
+      newDeviceEvents: db.security_events.filter((e) => e.type === "new_device_login").slice(0, 10),
+      suspiciousEvents: db.security_events.filter((e) => e.severity === "high" || e.type === "suspicious_login").slice(0, 10),
+      unreadAdminNotifications: db.notifications.filter((n) => n.recipientRole === "admin" && !n.readAt).length
+    };
+    return res.json({ success: true, overview: counts });
+  } catch (err) {
+    if (err instanceof SheetsUnavailableError) {
+      return res.status(503).json({ success: false, message: err.message });
+    }
+    return res.status(500).json({ success: false, message: "Unable to load admin overview." });
+  }
 });
 
 app.get("/api/admin/members", requireAdminAuth, async (req, res) => {
@@ -2986,56 +3822,67 @@ app.get("/api/admin/members", requireAdminAuth, async (req, res) => {
     return res.status(403).json({ success: false, message: "Permission denied." });
   }
 
-  const db = await authStore.readDb();
-  const q = sanitizeText(String(req.query.q || ""), 100).toLowerCase();
-  const statusFilter = sanitizeText(String(req.query.status || ""), 32).toUpperCase();
-  const roleFilter = sanitizeText(String(req.query.role || ""), 32).toLowerCase();
-  const page = Math.max(1, Number(req.query.page) || 1);
-  const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 25));
+  try {
+    const forceRefresh = req.query.refresh === "1";
+    const [db, users] = await Promise.all([
+      authStore.readDb(),
+      getAuthoritativeUsers({ forceRefresh })
+    ]);
+    const q = sanitizeText(String(req.query.q || ""), 100).toLowerCase();
+    const statusFilter = sanitizeText(String(req.query.status || ""), 32).toUpperCase();
+    const roleFilter = sanitizeText(String(req.query.role || ""), 32).toLowerCase();
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 25));
 
-  const now = Date.now();
-  const activeCountByUser = new Map();
-  for (const s of db.user_sessions) {
-    if (!s.revokedAt && s.expiresAt > now) {
-      activeCountByUser.set(s.userId, (activeCountByUser.get(s.userId) || 0) + 1);
+    const now = Date.now();
+    const activeCountByUser = new Map();
+    for (const s of db.user_sessions) {
+      if (!s.revokedAt && s.expiresAt > now) {
+        activeCountByUser.set(s.userId, (activeCountByUser.get(s.userId) || 0) + 1);
+      }
     }
-  }
 
-  let list = db.users.map((u) => ({
-    ...toAdminUser(u),
-    passwordStatus: getPasswordStatus(u),
-    activeSessionsCount: activeCountByUser.get(u.id) || 0
-  }));
-  if (q) {
-    list = list.filter(
-      (u) =>
-        u.memberId.toLowerCase().includes(q) ||
-        u.fullName.toLowerCase().includes(q) ||
-        u.mobile.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.passwordStatus.toLowerCase().includes(q)
-    );
-  }
-  if (statusFilter && Object.prototype.hasOwnProperty.call(ACCOUNT_STATUSES, statusFilter)) {
-    list = list.filter((u) => u.status === statusFilter);
-  }
-  if (roleFilter && Object.values(ROLES).includes(roleFilter)) {
-    list = list.filter((u) => u.role === roleFilter);
-  }
+    let list = users.map((u) => ({
+      ...toAdminUser(u),
+      passwordStatus: getPasswordStatus(u),
+      activeSessionsCount: activeCountByUser.get(u.id) || 0
+    }));
+    if (q) {
+      list = list.filter(
+        (u) =>
+          u.memberId.toLowerCase().includes(q) ||
+          u.fullName.toLowerCase().includes(q) ||
+          u.mobile.toLowerCase().includes(q) ||
+          u.email.toLowerCase().includes(q) ||
+          u.passwordStatus.toLowerCase().includes(q)
+      );
+    }
+    if (statusFilter && Object.prototype.hasOwnProperty.call(ACCOUNT_STATUSES, statusFilter)) {
+      list = list.filter((u) => u.status === statusFilter);
+    }
+    if (roleFilter && Object.values(ROLES).includes(roleFilter)) {
+      list = list.filter((u) => u.role === roleFilter);
+    }
 
-  list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  const total = list.length;
-  const start = (page - 1) * pageSize;
-  const items = list.slice(start, start + pageSize);
+    list.sort((a, b) => String(a.memberId).localeCompare(String(b.memberId)));
+    const total = list.length;
+    const start = (page - 1) * pageSize;
+    const items = list.slice(start, start + pageSize);
 
-  return res.json({
-    success: true,
-    members: items,
-    total,
-    page,
-    pageSize,
-    allPermissions: [...ALL_ADMIN_PERMISSIONS]
-  });
+    return res.json({
+      success: true,
+      members: items,
+      total,
+      page,
+      pageSize,
+      allPermissions: [...ALL_ADMIN_PERMISSIONS]
+    });
+  } catch (err) {
+    if (err instanceof SheetsUnavailableError) {
+      return res.status(503).json({ success: false, message: err.message });
+    }
+    return res.status(500).json({ success: false, message: "Unable to load family accounts." });
+  }
 });
 
 function generateStrongReadablePassword() {
@@ -3111,10 +3958,13 @@ app.post(
         return res.status(400).json({ success: false, message: "Maximum 2,000 families per import batch." });
       }
 
-      const db = await authStore.readDb();
-      const preview = buildImportPreviewFromObjects(rawRows, db, sourceLabel);
+      const existingUsers = await getAuthoritativeUsers({ forceRefresh: true });
+      const preview = buildImportPreviewFromObjects(rawRows, { users: existingUsers }, sourceLabel);
       return res.json({ success: true, preview });
-    } catch {
+    } catch (err) {
+      if (err instanceof SheetsUnavailableError) {
+        return res.status(503).json({ success: false, message: err.message });
+      }
       return res.status(400).json({ success: false, message: "Unable to parse spreadsheet. Check file format and headers." });
     }
   }
@@ -3135,6 +3985,50 @@ app.post("/api/admin/members/import-excel/commit", requirePermission("members.cr
   importPreviewMap.delete(previewId);
 
   try {
+    if (useGoogleSheetsAuth()) {
+      const bulkRes = await googleSheetsStore.bulkUpsertFamilies(
+        batch.preparedEntries.map((e) => ({
+          memberId: e.memberId,
+          familyName: e.familyName,
+          mobile: e.mobile,
+          email: e.email,
+          familyInfo: e.familyInfo,
+          role: e.role === ROLES.CHURCH_ADMIN ? ROLES.CHURCH_ADMIN : ROLES.MEMBER,
+          status: ACCOUNT_STATUSES.APPROVED,
+          isBlocked: false,
+          passwordHash: e.passwordHash,
+          bumpSessionVersion: true
+        })),
+        { overwriteExisting }
+      );
+      await Promise.allSettled([
+        authStore.mutate((db) => {
+          authStore.appendAuditLog(db, {
+            actor: req.auth.user,
+            action: "member.excel_import",
+            targetType: "batch",
+            targetId: previewId,
+            summary: `Imported into Google Sheets from ${batch.source}: ${bulkRes.inserted} created, ${bulkRes.updated} updated, ${bulkRes.skipped} skipped (overwrite=${overwriteExisting}).`
+          });
+        }),
+        googleSheetsStore.recordLoginAudit({
+          familyId: req.auth.user.memberId,
+          eventType: "BULK_IMPORT",
+          deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+          result: "SUCCESS",
+          reason: `Created ${bulkRes.inserted}, updated ${bulkRes.updated}, skipped ${bulkRes.skipped}`
+        })
+      ]);
+      return res.json({
+        success: true,
+        createdCount: bulkRes.inserted,
+        updatedCount: bulkRes.updated,
+        skippedCount: bulkRes.skipped,
+        failedCount: bulkRes.failed,
+        message: `Import complete: ${bulkRes.inserted} created, ${bulkRes.updated} updated, ${bulkRes.skipped} skipped.`
+      });
+    }
+
     await authStore.createBackup("pre-excel-import").catch(() => {});
     const summary = await authStore.mutate((db) => {
       const nowIso = new Date().toISOString();
@@ -3215,7 +4109,10 @@ app.post("/api/admin/members/import-excel/commit", requirePermission("members.cr
       ...summary,
       message: `Import complete: ${summary.createdCount} created, ${summary.updatedCount} updated, ${summary.skippedCount} skipped.`
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof SheetsUnavailableError) {
+      return res.status(503).json({ success: false, message: err.message });
+    }
     return res.status(500).json({ success: false, message: "Could not commit imported family accounts." });
   }
 });
@@ -3386,157 +4283,495 @@ app.post("/api/admin/config/device-limit", requirePermission("super_admin"), asy
   }
 });
 
-/* ---- Google Sheets OAuth Proxy (client sends Google token in X-Google-Access-Token) ---- */
+/* ---- Authoritative Backend Google Sheets Admin & 13-Family Restoration Routes ---- */
 
-app.get("/api/google-sheets/spreadsheets", requirePermission("members.create"), async (req, res) => {
-  const googleToken = getGoogleBearerToken(req);
-  if (!googleToken) {
-    return res.status(401).json({ success: false, code: "GOOGLE_AUTH_REQUIRED", message: "Please connect Google Sheets first." });
-  }
-  try {
-    const url = "https://www.googleapis.com/drive/v3/files?q=" +
-      encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false") +
-      "&fields=" + encodeURIComponent("files(id,name,modifiedTime)") +
-      "&orderBy=modifiedTime%20desc&pageSize=30";
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${googleToken}` } });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      return res.status(r.status === 401 ? 401 : 502).json({
-        success: false,
-        message: data?.error?.message || "Unable to list Google Spreadsheets."
-      });
-    }
-    return res.json({ success: true, files: Array.isArray(data.files) ? data.files : [] });
-  } catch {
-    return res.status(502).json({ success: false, message: "Could not reach Google Drive API." });
-  }
+app.get("/api/admin/google-sheets/status", requireAdminAuth, async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const health = await googleSheetsStore.verifyConnectionHealth({
+    checkWorksheets: true,
+    includeAdcProbe: true
+  });
+  return res.json({
+    success: true,
+    authMode: useGoogleSheetsAuth() ? "google_sheets" : "local_json",
+    ...health
+  });
 });
 
-app.get("/api/google-sheets/:spreadsheetId/tabs", requirePermission("members.create"), async (req, res) => {
-  const googleToken = getGoogleBearerToken(req);
-  if (!googleToken) {
-    return res.status(401).json({ success: false, code: "GOOGLE_AUTH_REQUIRED", message: "Please connect Google Sheets first." });
-  }
-  const spreadsheetId = String(req.params.spreadsheetId || "").trim();
-  if (!isValidGoogleResourceId(spreadsheetId)) {
-    return res.status(400).json({ success: false, message: "Invalid Google Spreadsheet ID." });
-  }
-  try {
-    const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=properties.title,sheets.properties(sheetId,title)`;
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${googleToken}` } });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      return res.status(r.status === 401 ? 401 : 502).json({
-        success: false,
-        message: data?.error?.message || "Unable to load spreadsheet tabs."
-      });
-    }
-    const tabs = Array.isArray(data.sheets)
-      ? data.sheets.map((s) => ({ sheetId: s.properties?.sheetId, title: s.properties?.title || "" })).filter((t) => t.title)
-      : [];
-    return res.json({ success: true, title: data.properties?.title || "", tabs });
-  } catch {
-    return res.status(502).json({ success: false, message: "Could not reach Google Sheets API." });
-  }
-});
-
-app.post("/api/google-sheets/:spreadsheetId/read", requirePermission("members.create"), async (req, res) => {
-  const googleToken = getGoogleBearerToken(req);
-  if (!googleToken) {
-    return res.status(401).json({ success: false, code: "GOOGLE_AUTH_REQUIRED", message: "Please connect Google Sheets first." });
-  }
-  const spreadsheetId = String(req.params.spreadsheetId || "").trim();
-  const tabName = sanitizeText(req.body?.tabName || "", 120);
-  if (!isValidGoogleResourceId(spreadsheetId) || !tabName) {
-    return res.status(400).json({ success: false, message: "Valid spreadsheet ID and tab name are required." });
-  }
-  try {
-    const safeRange = `'${tabName.replace(/'/g, "''")}'!A1:Z2001`;
-    const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(safeRange)}`;
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${googleToken}` } });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      return res.status(r.status === 401 ? 401 : 502).json({
-        success: false,
-        message: data?.error?.message || "Unable to read Google Sheet rows."
-      });
-    }
-    const values = Array.isArray(data.values) ? data.values : [];
-    if (values.length < 2) {
-      return res.json({ success: true, headers: values[0] || [], rows: [] });
-    }
-    const headers = values[0].map((h) => String(h || "").trim());
-    const rows = values.slice(1).map((row) => {
-      const obj = {};
-      headers.forEach((h, i) => {
-        if (h) obj[h] = row[i] !== undefined ? String(row[i]) : "";
-      });
-      return obj;
+app.post("/api/admin/google-sheets/sync-local", requirePermission("super_admin"), async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!useGoogleSheetsAuth()) {
+    const health = await googleSheetsStore.verifyConnectionHealth({ checkWorksheets: false, includeAdcProbe: true });
+    return res.status(400).json({
+      success: false,
+      code: "GOOGLE_SHEETS_NOT_CONFIGURED",
+      message: health.error || "Google Sheets authentication is not active yet."
     });
-    return res.json({ success: true, headers, rows });
-  } catch {
-    return res.status(502).json({ success: false, message: "Could not read from Google Sheets API." });
   }
-});
-
-app.post("/api/google-sheets/:spreadsheetId/export-families", requirePermission("super_admin"), async (req, res) => {
-  const googleToken = getGoogleBearerToken(req);
-  if (!googleToken) {
-    return res.status(401).json({ success: false, code: "GOOGLE_AUTH_REQUIRED", message: "Please connect Google Sheets first." });
-  }
-  const spreadsheetId = String(req.params.spreadsheetId || "").trim();
-  const tabName = sanitizeText(req.body?.tabName || "", 120);
-  if (!isValidGoogleResourceId(spreadsheetId) || !tabName) {
-    return res.status(400).json({ success: false, message: "Valid spreadsheet ID and tab name are required." });
-  }
+  const overwriteExisting = Boolean(req.body?.overwriteExisting);
   try {
-    // Strictly export non-sensitive family roster ONLY — never passwords or hashes!
     const db = await authStore.readDb();
-    const sorted = [...db.users].sort((a, b) => String(a.memberId || "").localeCompare(String(b.memberId || "")));
-    const values = [
-      ["Family Member ID", "Family Name", "Mobile Number", "Email", "Family Details", "Role", "Status", "Blocked", "Last Login (UTC)"],
-      ...sorted.map((u) => [
-        u.memberId || "",
-        u.fullName || "",
-        u.mobile || "",
-        u.email || "",
-        u.familyInfo || "",
-        u.role || "",
-        u.status || "",
-        u.isBlocked ? "YES" : "NO",
-        u.lastLoginAt || ""
-      ])
-    ];
-    const safeRange = `'${tabName.replace(/'/g, "''")}'!A1`;
-    const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(safeRange)}?valueInputOption=RAW`;
-    const r = await fetch(url, {
-      method: "PUT",
-      headers: {
-        Authorization: `Bearer ${googleToken}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ values })
+    const hashedUsers = (db.users || []).filter((u) => Boolean(u?.passwordHash));
+    const summary = await googleSheetsStore.syncHashedUsers(hashedUsers, { overwriteExisting });
+    await Promise.allSettled([
+      googleSheetsStore.recordLoginAudit({
+        familyId: req.auth.user.memberId,
+        eventType: "SYNC_LOCAL_ACCOUNTS",
+        deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+        result: summary.failed > 0 ? "PARTIAL" : "SUCCESS",
+        reason: `Synced local accounts: +${summary.inserted} inserted, ${summary.updated} updated, ${summary.skipped} skipped`
+      }),
+      authStore.mutate((localDb) => {
+        authStore.appendAuditLog(localDb, {
+          actor: req.auth.user,
+          action: "google_sheets.sync_local_accounts",
+          targetType: "google_sheets",
+          targetId: "Families",
+          summary: `Synced local accounts to Google Sheets: +${summary.inserted} inserted, ${summary.updated} updated, ${summary.skipped} skipped, ${summary.failed} failed`
+        });
+      })
+    ]);
+    return res.json({
+      success: summary.failed === 0,
+      ...summary,
+      message: `Synced ${summary.inserted} inserted, ${summary.updated} updated, ${summary.skipped} skipped.`
     });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      return res.status(r.status === 401 ? 401 : 502).json({
-        success: false,
-        message: data?.error?.message || "Unable to export family roster to Google Sheet."
+  } catch (err) {
+    return res.status(err?.status || 503).json({
+      success: false,
+      code: err?.code || "SHEETS_UNAVAILABLE",
+      message: err?.message || "Unable to synchronize local accounts to Google Sheets."
+    });
+  }
+});
+
+app.post("/api/admin/google-sheets/initialize", requirePermission("super_admin"), async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    await googleSheetsStore.ensureInitialized({ force: true });
+    await googleSheetsStore.recordLoginAudit({
+      familyId: req.auth.user.memberId,
+      eventType: "SHEETS_INIT",
+      deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+      result: "SUCCESS",
+      reason: "Initialized Families, Login_Audit, App_Settings, and Member_State worksheets"
+    });
+    const health = await googleSheetsStore.verifyConnectionHealth({ checkWorksheets: true });
+    return res.json({
+      success: true,
+      ...health,
+      message: "Verified and initialized Families, Login_Audit, App_Settings, and Member_State worksheets."
+    });
+  } catch (err) {
+    return res.status(err?.status || 503).json({
+      success: false,
+      code: err?.code || "SHEETS_UNAVAILABLE",
+      message: err?.message || "Unable to initialize Google Sheets worksheets."
+    });
+  }
+});
+
+app.post("/api/admin/google-sheets/refresh-cache", requirePermission("members.create"), async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!useGoogleSheetsAuth()) {
+    return res.status(400).json({ success: false, message: "Google Sheets authentication is not configured." });
+  }
+  try {
+    googleSheetsStore.invalidateCache();
+    const families = await googleSheetsStore.listFamilies({ forceRefresh: true });
+    return res.json({
+      success: true,
+      familyCount: families.length,
+      message: `Synchronized ${families.length} family record(s) live from Google Sheets.`
+    });
+  } catch (err) {
+    return res.status(err?.status || 503).json({
+      success: false,
+      code: err?.code || "SHEETS_UNAVAILABLE",
+      message: err?.message || "Unable to refresh Google Sheets cache."
+    });
+  }
+});
+
+app.post("/api/admin/google-sheets/export-roster", requirePermission("super_admin"), async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const families = await getAuthoritativeUsers({ forceRefresh: true });
+    if (useGoogleSheetsAuth()) {
+      await googleSheetsStore.setAppSetting(
+        "last_roster_sync_at",
+        `${new Date().toISOString()} (${families.length} families by ${req.auth.user.memberId})`
+      );
+      await googleSheetsStore.recordLoginAudit({
+        familyId: req.auth.user.memberId,
+        eventType: "ROSTER_AUDIT_SYNC",
+        deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+        result: "SUCCESS",
+        reason: `Verified ${families.length} family records (no secrets exported)`
       });
     }
     return res.json({
       success: true,
-      exportedCount: sorted.length,
-      message: `Exported ${sorted.length} family record(s) to "${tabName}" (passwords excluded).`
+      exportedCount: families.length,
+      message: `Verified ${families.length} family record(s) in Google Sheets (all secrets excluded).`
     });
-  } catch {
-    return res.status(502).json({ success: false, message: "Could not write to Google Sheets API." });
+  } catch (err) {
+    return res.status(err?.status || 503).json({
+      success: false,
+      message: err?.message || "Unable to sync roster status."
+    });
   }
+});
+
+app.get("/api/admin/google-sheets/audit", requirePermission("monitoring.view_logins"), async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!useGoogleSheetsAuth()) {
+    return res.json({ success: true, configured: false, entries: [] });
+  }
+  try {
+    const entries = await googleSheetsStore.listAuditEntries({ limit: Number(req.query.limit) || 200 });
+    return res.json({ success: true, configured: true, entries });
+  } catch (err) {
+    return res.status(err?.status || 503).json({
+      success: false,
+      message: err?.message || "Unable to read Login_Audit worksheet."
+    });
+  }
+});
+
+app.get("/api/admin/families/migration-13/status", requirePermission("members.create"), async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    if (useGoogleSheetsAuth()) {
+      const items = await googleSheetsStore.get13FamiliesStatus();
+      return res.json({
+        success: true,
+        authMode: "google_sheets",
+        intendedCount: INTENDED_13_FAMILIES.length,
+        presentCount: items.filter((i) => i.presentInSheets).length,
+        validHashCount: items.filter((i) => i.presentInSheets && i.hasValidHash).length,
+        items
+      });
+    }
+    const db = await authStore.readDb();
+    const byId = new Map(db.users.map((u) => [normalizeLookupIdentifier(u.memberId).toUpperCase(), u]));
+    const items = INTENDED_13_FAMILIES.map((spec) => {
+      const match = byId.get(spec.memberId);
+      return {
+        memberId: spec.memberId,
+        expectedName: spec.familyName,
+        presentInSheets: Boolean(match),
+        familyName: match?.fullName || spec.familyName,
+        status: match ? (match.isBlocked ? "BLOCKED" : match.status) : "MISSING",
+        role: match?.role || "member",
+        hasValidHash: Boolean(match?.passwordHash),
+        sessionVersion: match?.sessionVersion || 0,
+        lastLoginAt: match?.lastLoginAt || null
+      };
+    });
+    return res.json({
+      success: true,
+      authMode: "local_json",
+      intendedCount: INTENDED_13_FAMILIES.length,
+      presentCount: items.filter((i) => i.presentInSheets).length,
+      validHashCount: items.filter((i) => i.presentInSheets && i.hasValidHash).length,
+      items
+    });
+  } catch (err) {
+    return res.status(err?.status || 503).json({
+      success: false,
+      message: err?.message || "Unable to inspect 13 family accounts status."
+    });
+  }
+});
+
+app.post("/api/admin/families/migration-13", requirePermission("super_admin"), async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!useGoogleSheetsAuth()) {
+    return res.status(400).json({
+      success: false,
+      message: "Configure GOOGLE_SHEETS_SPREADSHEET_ID and Service Account credentials first."
+    });
+  }
+  const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
+  const overwriteExisting = Boolean(req.body?.overwriteExisting);
+  try {
+    const summary = await googleSheetsStore.migrate13Families({ entries, overwriteExisting });
+    await Promise.allSettled([
+      googleSheetsStore.recordLoginAudit({
+        familyId: req.auth.user.memberId,
+        eventType: "MIGRATE_13_FAMILIES",
+        deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+        result: summary.failed > 0 ? "PARTIAL" : "SUCCESS",
+        reason: `Inserted ${summary.inserted}, updated ${summary.updated}, skipped ${summary.skipped}, needsPassword ${summary.needsPassword}, failed ${summary.failed}`
+      }),
+      authStore.mutate((db) => {
+        authStore.appendAuditLog(db, {
+          actor: req.auth.user,
+          action: "families.migrate_13",
+          targetType: "google_sheets",
+          targetId: "FAM-001..FAM-013",
+          summary: `13-family migration: +${summary.inserted} created, ${summary.updated} updated, ${summary.skipped} skipped, ${summary.failed} failed`
+        });
+      })
+    ]);
+    return res.json({
+      success: true,
+      ...summary,
+      message: `Migration processed: ${summary.inserted} created, ${summary.updated} updated, ${summary.skipped} already valid/skipped.`
+    });
+  } catch (err) {
+    return res.status(err?.status || 503).json({
+      success: false,
+      code: err?.code || "SHEETS_UNAVAILABLE",
+      message: err?.message || "Failed to migrate 13 family accounts."
+    });
+  }
+});
+
+app.get("/api/admin/firestore/status", requireAdminAuth, async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const [fsHealth, users] = await Promise.all([
+      firestoreReadiness.verifyConnectionHealth(),
+      getAuthoritativeUsers()
+    ]);
+    const familyMap = new Map(users.map((u) => [String(u.memberId || "").toUpperCase(), u]));
+    let familiesWithValidMobile = 0;
+    let familiesWithHash = 0;
+    for (const spec of INTENDED_13_FAMILIES) {
+      const match = familyMap.get(spec.memberId);
+      if (match?.passwordHash) familiesWithHash += 1;
+      if (match?.mobile && normalizeIndianMobile(match.mobile)) familiesWithValidMobile += 1;
+    }
+    return res.json({
+      success: true,
+      currentAuthMode: useGoogleSheetsAuth() ? "google_sheets" : "local_json",
+      ...fsHealth,
+      migrationReadiness: {
+        totalAccounts: users.length,
+        intendedFamilies: INTENDED_13_FAMILIES.length,
+        familiesWithHash,
+        familiesWithValidMobile,
+        readyForMobileOnlyLogin: familiesWithValidMobile === INTENDED_13_FAMILIES.length && familiesWithHash === INTENDED_13_FAMILIES.length
+      }
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: err?.message || "Unable to inspect Firestore readiness."
+    });
+  }
+});
+
+app.get("/api/admin/families/mobile-readiness", requirePermission("members.edit"), async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const users = await getAuthoritativeUsers({ forceRefresh: true });
+    const byId = new Map(users.map((u) => [String(u.memberId || "").toUpperCase(), u]));
+    const mobileCounts = new Map();
+    for (const u of users) {
+      const norm = normalizeIndianMobile(u.mobile || "");
+      if (norm) mobileCounts.set(norm, (mobileCounts.get(norm) || 0) + 1);
+    }
+
+    const families = INTENDED_13_FAMILIES.map((spec) => {
+      const u = byId.get(spec.memberId);
+      const normMobile = normalizeIndianMobile(u?.mobile || "");
+      const isDuplicate = Boolean(normMobile && (mobileCounts.get(normMobile) || 0) > 1);
+      return {
+        id: u?.id || "",
+        memberId: spec.memberId,
+        fullName: u?.fullName || spec.familyName,
+        mobile: normMobile || (u?.mobile || ""),
+        hasValidMobile: Boolean(normMobile && !isDuplicate),
+        isDuplicate,
+        hasValidHash: Boolean(u?.passwordHash || u?.hasValidHash),
+        status: u?.status || "MISSING",
+        isBlocked: Boolean(u?.isBlocked)
+      };
+    });
+
+    const superAdmins = users
+      .filter((u) => u.role === ROLES.SUPER_ADMIN)
+      .map((u) => ({
+        memberId: u.memberId,
+        fullName: u.fullName,
+        mobile: normalizeIndianMobile(u.mobile || "") || u.mobile || "",
+        hasValidMobile: Boolean(normalizeIndianMobile(u.mobile || "")),
+        hasValidHash: Boolean(u.passwordHash || u.hasValidHash)
+      }));
+
+    const registeredCount = families.filter((f) => f.hasValidMobile).length;
+    const duplicateCount = families.filter((f) => f.isDuplicate).length;
+    const validHashCount = families.filter((f) => f.hasValidHash).length;
+
+    return res.json({
+      success: true,
+      loginMode: "member_id_or_mobile",
+      totalFamilies: families.length,
+      registeredCount,
+      missingCount: families.length - registeredCount,
+      duplicateCount,
+      validHashCount,
+      readyForMobileOnlyLogin: registeredCount === families.length && duplicateCount === 0 && validHashCount === families.length,
+      superAdmins,
+      families
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: err?.message || "Unable to load family mobile readiness."
+    });
+  }
+});
+
+app.put("/api/admin/families/mobiles", requirePermission("members.edit"), async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (useGoogleSheetsAuth()) {
+    return res.status(400).json({
+      success: false,
+      message: "Use the Google Sheets member editor when Google Sheets mode is active."
+    });
+  }
+
+  const updatesRaw = Array.isArray(req.body?.updates)
+    ? req.body.updates
+    : req.body?.memberId
+    ? [{ memberId: req.body.memberId, mobile: req.body.mobile }]
+    : [];
+
+  if (!updatesRaw.length || updatesRaw.length > 50) {
+    return res.status(400).json({
+      success: false,
+      message: "Provide at least one family mobile update (max 50 per batch)."
+    });
+  }
+
+  const normalizedUpdates = [];
+  const seenBatchIds = new Set();
+  const seenBatchMobiles = new Map();
+
+  for (const item of updatesRaw) {
+    const memberId = normalizeLookupIdentifier(item?.memberId || "").toUpperCase();
+    const rawMobile = String(item?.mobile ?? "").trim();
+    if (!memberId) {
+      return res.status(400).json({ success: false, message: "Each update requires a Member ID." });
+    }
+    if (seenBatchIds.has(memberId)) {
+      return res.status(400).json({ success: false, message: `Duplicate Member ID in request: ${memberId}.` });
+    }
+    seenBatchIds.add(memberId);
+
+    if (!rawMobile) {
+      if (item?.allowClear === true) {
+        normalizedUpdates.push({ memberId, mobile: "" });
+        continue;
+      }
+      return res.status(400).json({
+        success: false,
+        message: `${memberId}: Enter a valid 10-digit Indian mobile number starting with 6–9.`
+      });
+    }
+
+    const check = validateIndianMobile(rawMobile);
+    if (!check.ok) {
+      return res.status(400).json({
+        success: false,
+        message: `${memberId}: ${check.error}`
+      });
+    }
+    const existingOwnerInBatch = seenBatchMobiles.get(check.mobile);
+    if (existingOwnerInBatch) {
+      return res.status(409).json({
+        success: false,
+        message: `Mobile number ${check.mobile} is entered twice (for ${existingOwnerInBatch} and ${memberId}). Each family must have a unique mobile number.`
+      });
+    }
+    seenBatchMobiles.set(check.mobile, memberId);
+    normalizedUpdates.push({ memberId, mobile: check.mobile });
+  }
+
+  const outcome = await authStore.mutate((db) => {
+    const updatedIds = [];
+    const nowIso = new Date().toISOString();
+
+    for (const upd of normalizedUpdates) {
+      const target = db.users.find(
+        (u) => normalizeLookupIdentifier(u.memberId || "").toUpperCase() === upd.memberId
+      );
+      if (!target) {
+        return { error: `Account ${upd.memberId} was not found.`, status: 404 };
+      }
+      if (target.role === ROLES.SUPER_ADMIN && req.auth.user.role !== ROLES.SUPER_ADMIN) {
+        return { error: "Only a Super Admin can modify a Super Admin mobile number.", status: 403 };
+      }
+
+      if (upd.mobile) {
+        const conflict = db.users.find((u) => {
+          if (u.id === target.id) return false;
+          if (seenBatchIds.has(normalizeLookupIdentifier(u.memberId || "").toUpperCase())) {
+            // Will check against final batch map below too, skip stale pre-update number if also updated in batch
+            const planned = normalizedUpdates.find(
+              (x) => x.memberId === normalizeLookupIdentifier(u.memberId || "").toUpperCase()
+            );
+            return Boolean(planned?.mobile && indianMobilesEqual(planned.mobile, upd.mobile));
+          }
+          return indianMobilesEqual(u.mobile, upd.mobile);
+        });
+        if (conflict) {
+          return {
+            error: `Mobile number ${upd.mobile} is already registered to ${conflict.memberId} (${conflict.fullName}).`,
+            status: 409
+          };
+        }
+      }
+    }
+
+    for (const upd of normalizedUpdates) {
+      const target = db.users.find(
+        (u) => normalizeLookupIdentifier(u.memberId || "").toUpperCase() === upd.memberId
+      );
+      if (target.mobile !== upd.mobile) {
+        target.mobile = upd.mobile;
+        target.updatedAt = nowIso;
+        updatedIds.push(target.memberId);
+      }
+    }
+
+    if (updatedIds.length > 0) {
+      authStore.appendAuditLog(db, {
+        actor: req.auth.user,
+        action: "families.update_mobiles",
+        targetType: "users",
+        targetId: updatedIds.join(",").slice(0, 120),
+        summary: `Registered/updated Indian mobile numbers for ${updatedIds.length} account(s): ${updatedIds.join(", ")}`
+      });
+    }
+
+    return { updatedIds };
+  });
+
+  if (outcome.error) {
+    return res.status(outcome.status).json({ success: false, message: outcome.error });
+  }
+
+  return res.json({
+    success: true,
+    updatedIds: outcome.updatedIds,
+    updatedCount: outcome.updatedIds.length,
+    message: outcome.updatedIds.length
+      ? `Saved valid unique Indian mobile number(s) for ${outcome.updatedIds.join(", ")}.`
+      : "Mobile numbers are already up to date."
+  });
 });
 
 app.get("/api/admin/members/export-xlsx", requirePermission("super_admin"), async (_req, res) => {
   try {
-    const db = await authStore.readDb();
+    const [db, users] = await Promise.all([
+      authStore.readDb(),
+      getAuthoritativeUsers({ forceRefresh: true })
+    ]);
     const now = Date.now();
     const activeCountByUser = new Map();
     for (const s of db.user_sessions) {
@@ -3565,7 +4800,7 @@ app.get("/api/admin/members/export-xlsx", requirePermission("super_admin"), asyn
     ];
     styleExcelHeader(sheet);
 
-    const sorted = [...db.users].sort((a, b) => String(a.memberId || "").localeCompare(String(b.memberId || "")));
+    const sorted = [...users].sort((a, b) => String(a.memberId || "").localeCompare(String(b.memberId || "")));
     for (const u of sorted) {
       sheet.addRow({
         memberId: u.memberId || "",
@@ -3597,32 +4832,29 @@ app.get("/api/admin/members/export-xlsx", requirePermission("super_admin"), asyn
 app.post("/api/admin/members/generate-credentials-xlsx", requirePermission("super_admin"), async (req, res) => {
   try {
     const nowIso = new Date().toISOString();
-    const generatedRows = await authStore.mutate((db) => {
-      const rows = [];
-      const sorted = [...db.users].sort((a, b) => String(a.memberId || "").localeCompare(String(b.memberId || "")));
-      for (const user of sorted) {
-        if (user.isEnvManaged || authStore.isEnvPasswordActiveForUser(user)) {
-          rows.push({
-            memberId: user.memberId || "",
-            fullName: user.fullName || "",
-            mobile: user.mobile || "",
-            role: user.role || "",
-            status: user.status || "",
-            password: "(Managed by ADMIN_PASSWORD env secret)",
-            passwordStatus: "env_managed",
-            updatedAt: user.passwordUpdatedAt || nowIso,
-            notes: "Super Admin password is controlled via ADMIN_PASSWORD environment variable."
-          });
-          continue;
-        }
-        const nextPassword = generateStrongReadablePassword();
-        user.passwordHash = hashPasswordWithScrypt(nextPassword);
-        user.passwordUpdatedAt = nowIso;
-        user.mustSetPassword = false;
-        user.updatedAt = nowIso;
-        authStore.revokeSessionsForUser(db, user.id, "credentials_excel_rotated", req.auth.user.memberId);
+    let generatedRows = [];
 
-        rows.push({
+    if (useGoogleSheetsAuth()) {
+      const sheetsUsers = await googleSheetsStore.listFamilies({ forceRefresh: true });
+      const sorted = [...sheetsUsers].sort((a, b) => String(a.memberId || "").localeCompare(String(b.memberId || "")));
+      const updates = [];
+      for (const user of sorted) {
+        const nextPassword = generateStrongReadablePassword();
+        const hashed = hashPasswordWithScrypt(nextPassword);
+        updates.push({
+          memberId: user.memberId,
+          familyName: user.fullName,
+          mobile: user.mobile,
+          email: user.email,
+          familyInfo: user.familyInfo,
+          role: user.role,
+          status: user.status,
+          isBlocked: user.isBlocked,
+          blockedReason: user.blockedReason,
+          passwordHash: hashed,
+          bumpSessionVersion: true
+        });
+        generatedRows.push({
           memberId: user.memberId || "",
           fullName: user.fullName || "",
           mobile: user.mobile || "",
@@ -3631,25 +4863,88 @@ app.post("/api/admin/members/generate-credentials-xlsx", requirePermission("supe
           password: nextPassword,
           passwordStatus: "set",
           updatedAt: nowIso,
-          notes: "Sign in with Member ID or registered mobile number. Store this sheet privately."
+          notes: "Sign in with Family ID or registered mobile number. Store this sheet privately."
         });
       }
+      if (updates.length > 0) {
+        await googleSheetsStore.bulkUpsertFamilies(updates, { overwriteExisting: true });
+      }
+      await Promise.allSettled([
+        authStore.mutate((db) => {
+          for (const u of sorted) {
+            authStore.revokeSessionsForUser(db, u.id, "credentials_excel_rotated", req.auth.user.memberId);
+          }
+          authStore.appendAuditLog(db, {
+            actor: req.auth.user,
+            action: "admin.credentials.excel_generated",
+            targetType: "users",
+            targetId: "bulk",
+            summary: `Rotated passwords in Google Sheets for ${updates.length} account(s) and generated Excel credentials sheet`
+          });
+        }),
+        googleSheetsStore.recordLoginAudit({
+          familyId: req.auth.user.memberId,
+          eventType: "BULK_PASSWORD_ROTATE",
+          deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+          result: "SUCCESS",
+          reason: `Rotated ${updates.length} family passwords`
+        })
+      ]);
+    } else {
+      generatedRows = await authStore.mutate((db) => {
+        const rows = [];
+        const sorted = [...db.users].sort((a, b) => String(a.memberId || "").localeCompare(String(b.memberId || "")));
+        for (const user of sorted) {
+          if (user.isEnvManaged || authStore.isEnvPasswordActiveForUser(user)) {
+            rows.push({
+              memberId: user.memberId || "",
+              fullName: user.fullName || "",
+              mobile: user.mobile || "",
+              role: user.role || "",
+              status: user.status || "",
+              password: "(Managed by ADMIN_PASSWORD env secret)",
+              passwordStatus: "env_managed",
+              updatedAt: user.passwordUpdatedAt || nowIso,
+              notes: "Super Admin password is controlled via ADMIN_PASSWORD environment variable."
+            });
+            continue;
+          }
+          const nextPassword = generateStrongReadablePassword();
+          user.passwordHash = hashPasswordWithScrypt(nextPassword);
+          user.passwordUpdatedAt = nowIso;
+          user.mustSetPassword = false;
+          user.updatedAt = nowIso;
+          authStore.revokeSessionsForUser(db, user.id, "credentials_excel_rotated", req.auth.user.memberId);
 
-      const rotatedCount = rows.filter((r) => r.passwordStatus === "set").length;
-      authStore.appendAuditLog(db, {
-        actor: req.auth.user,
-        action: "admin.credentials.excel_generated",
-        targetType: "users",
-        targetId: "bulk",
-        summary: `Rotated passwords for ${rotatedCount} account(s) and generated Excel credentials sheet`
+          rows.push({
+            memberId: user.memberId || "",
+            fullName: user.fullName || "",
+            mobile: user.mobile || "",
+            role: user.role || "",
+            status: user.status || "",
+            password: nextPassword,
+            passwordStatus: "set",
+            updatedAt: nowIso,
+            notes: "Sign in with Member ID or registered mobile number. Store this sheet privately."
+          });
+        }
+
+        const rotatedCount = rows.filter((r) => r.passwordStatus === "set").length;
+        authStore.appendAuditLog(db, {
+          actor: req.auth.user,
+          action: "admin.credentials.excel_generated",
+          targetType: "users",
+          targetId: "bulk",
+          summary: `Rotated passwords for ${rotatedCount} account(s) and generated Excel credentials sheet`
+        });
+        logAuthEvent("admin.credentials.excel_generated", {
+          actorMemberId: req.auth.user.memberId,
+          rotatedCount,
+          ip: getClientIp(req)
+        });
+        return rows;
       });
-      logAuthEvent("admin.credentials.excel_generated", {
-        actorMemberId: req.auth.user.memberId,
-        rotatedCount,
-        ip: getClientIp(req)
-      });
-      return rows;
-    });
+    }
 
     const wb = new ExcelJS.Workbook();
     wb.creator = "Shalom Tabernacle";
@@ -3680,6 +4975,9 @@ app.post("/api/admin/members/generate-credentials-xlsx", requirePermission("supe
     res.setHeader("Content-Disposition", 'attachment; filename="shalom-tabernacle-credentials.xlsx"');
     return res.send(Buffer.from(buf));
   } catch (err) {
+    if (err instanceof SheetsUnavailableError) {
+      return res.status(503).json({ success: false, message: err.message });
+    }
     console.error("GEN_CREDS_XLSX_ERR:", err?.message || err);
     return res.status(500).json({ success: false, message: "Unable to generate credentials Excel sheet." });
   }
@@ -3702,7 +5000,8 @@ app.get("/api/admin/members/download-credentials-xlsx", requirePermission("super
 
 app.post("/api/admin/members", requirePermission("members.create"), async (req, res) => {
   const fullName = sanitizeText(req.body?.fullName, 120);
-  const mobile = normalizeMobile(req.body?.mobile || "");
+  const mobileCheck = validateIndianMobile(req.body?.mobile || "");
+  const mobile = mobileCheck.mobile;
   const emailRaw = String(req.body?.email || "").trim();
   const email = emailRaw ? normalizeEmail(emailRaw) : "";
   const familyInfo = sanitizeText(req.body?.familyInfo || "", 300);
@@ -3712,8 +5011,8 @@ app.post("/api/admin/members", requirePermission("members.create"), async (req, 
   if (!fullName) {
     return res.status(400).json({ success: false, message: "Full name is required." });
   }
-  if (!mobile) {
-    return res.status(400).json({ success: false, message: "A valid registered mobile number (7–15 digits) is required." });
+  if (!mobileCheck.ok) {
+    return res.status(400).json({ success: false, message: mobileCheck.error });
   }
   if (emailRaw && !email) {
     return res.status(400).json({ success: false, message: "Please provide a valid email address." });
@@ -3765,6 +5064,129 @@ app.post("/api/admin/members", requirePermission("members.create"), async (req, 
     const pwErr = validatePasswordStrength(directPassword);
     if (pwErr) {
       return res.status(400).json({ success: false, message: pwErr });
+    }
+  }
+
+  if (useGoogleSheetsAuth()) {
+    try {
+      const existingList = await googleSheetsStore.listFamilies({ forceRefresh: true });
+      const mobileDigits = mobile.replace(/\D/g, "");
+      const duplicate = existingList.find((u) => {
+        const stored = String(u.mobile || "").replace(/\D/g, "");
+        if (!stored) return false;
+        if (stored === mobileDigits) return true;
+        return (
+          Math.min(stored.length, mobileDigits.length) >= 10 &&
+          (stored.endsWith(mobileDigits) || mobileDigits.endsWith(stored))
+        );
+      });
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          message: `A member with that mobile number already exists (${duplicate.memberId}).`
+        });
+      }
+
+      if (customMemberId) {
+        const dupId = existingList.find(
+          (u) => String(u.memberId || "").toUpperCase().replace(/[\s-]+/g, "") === customMemberId.replace(/-/g, "")
+        );
+        if (dupId) {
+          return res.status(409).json({
+            success: false,
+            message: `Member ID ${dupId.memberId} is already in use.`
+          });
+        }
+      }
+
+      let allocatedId = customMemberId;
+      if (!allocatedId) {
+        let maxFamSeq = 0;
+        for (const u of existingList) {
+          const m = String(u.memberId || "").toUpperCase().match(/^FAM-(\d+)$/);
+          if (m) maxFamSeq = Math.max(maxFamSeq, Number(m[1]) || 0);
+        }
+        const yr = String(new Date().getUTCFullYear());
+        let maxStSeq = 0;
+        for (const u of existingList) {
+          const m = String(u.memberId || "").toUpperCase().match(new RegExp(`^ST-${yr}-(\\d+)$`));
+          if (m) maxStSeq = Math.max(maxStSeq, Number(m[1]) || 0);
+        }
+        allocatedId = maxFamSeq > 0 ? `FAM-${String(maxFamSeq + 1).padStart(3, "0")}` : `ST-${yr}-${String(maxStSeq + 1).padStart(4, "0")}`;
+      }
+
+      const nowIso = new Date().toISOString();
+      const hasDirectPassword = Boolean(directPassword);
+      const setupCode = hasDirectPassword ? "" : generateReadableCode();
+      const upsertRes = await googleSheetsStore.upsertFamily(
+        {
+          memberId: allocatedId,
+          fullName,
+          mobile,
+          email,
+          familyInfo,
+          role,
+          status: finalStatus,
+          isBlocked: false,
+          sessionVersion: 1,
+          mustSetPassword: !hasDirectPassword,
+          passwordHash: hasDirectPassword ? hashPasswordWithScrypt(directPassword) : null,
+          passwordUpdatedAt: hasDirectPassword ? nowIso : null,
+          createdAt: nowIso
+        },
+        { overwrite: false }
+      );
+      const createdUser = upsertRes.user;
+
+      const setupExpiresAtIso = hasDirectPassword ? null : new Date(Date.now() + SETUP_TOKEN_TTL_MS).toISOString();
+      await Promise.allSettled([
+        authStore.mutate((db) => {
+          if (!hasDirectPassword && setupCode) {
+            db.setup_tokens.unshift({
+              id: `stp_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
+              userId: createdUser.id,
+              tokenHash: hashOpaqueToken(setupCode),
+              expiresAt: Date.now() + SETUP_TOKEN_TTL_MS,
+              usedAt: null,
+              createdBy: req.auth.user.memberId,
+              createdAt: nowIso
+            });
+          }
+          authStore.appendAuditLog(db, {
+            actor: req.auth.user,
+            action: "member.create",
+            targetType: "user",
+            targetId: createdUser.id,
+            summary: `Created ${role} ${allocatedId} (${fullName}) in Google Sheets with status ${finalStatus}`
+          });
+        }),
+        googleSheetsStore.recordLoginAudit({
+          familyId: allocatedId,
+          eventType: "FAMILY_CREATED",
+          deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+          result: "SUCCESS",
+          reason: `Created by ${req.auth.user.memberId}`
+        })
+      ]);
+
+      return res.status(201).json({
+        success: true,
+        member: { ...toAdminUser(createdUser), passwordStatus: getPasswordStatus(createdUser) },
+        passwordAssigned: hasDirectPassword,
+        setupCode: setupCode || undefined,
+        setupExpiresAt: setupExpiresAtIso || undefined,
+        message: hasDirectPassword
+          ? `Member ${allocatedId} created in Google Sheets with assigned password.`
+          : `Member ${allocatedId} created in Google Sheets. Share the one-time setup code privately.`
+      });
+    } catch (err) {
+      if (err instanceof SheetsConflictError) {
+        return res.status(409).json({ success: false, message: err.message });
+      }
+      if (err instanceof SheetsUnavailableError) {
+        return res.status(503).json({ success: false, message: err.message });
+      }
+      return res.status(500).json({ success: false, message: "Could not create member in Google Sheets." });
     }
   }
 
@@ -3904,48 +5326,127 @@ app.post("/api/admin/members", requirePermission("members.create"), async (req, 
 
 app.get("/api/admin/members/:id", requireAdminAuth, async (req, res) => {
   const id = sanitizeText(req.params.id, 80);
-  const db = await authStore.readDb();
-  const user = db.users.find((u) => u.id === id || u.memberId === id);
-  if (!user) return res.status(404).json({ success: false, message: "Member not found." });
-  const verificationHistory = db.member_verification.filter((v) => v.userId === user.id).slice(0, 50);
-  const devices = db.registered_devices
-    .filter((d) => d.userId === user.id)
-    .map((d) => ({
-      id: d.id,
-      deviceLabel: d.deviceLabel,
-      deviceType: d.deviceType,
-      os: d.os,
-      firstSeenAt: d.firstSeenAt,
-      lastSeenAt: d.lastSeenAt
-    }));
-  const activeSessions = db.user_sessions
-    .filter((s) => s.userId === user.id && !s.revokedAt && s.expiresAt > Date.now())
-    .map((s) => ({
-      sessionId: s.sessionId,
-      deviceLabel: s.deviceLabel,
-      deviceType: s.deviceType,
-      os: s.os,
-      appVersion: s.appVersion,
-      ip: s.ip,
-      approxLocation: s.approxLocation,
-      createdAt: s.createdAt,
-      lastActivityAt: s.lastActivityAt
-    }));
-  return res.json({
-    success: true,
-    member: {
-      ...toAdminUser(user),
-      passwordStatus: getPasswordStatus(user),
-      activeSessionsCount: activeSessions.length
-    },
-    verificationHistory,
-    devices,
-    activeSessions
-  });
+  try {
+    const [db, user] = await Promise.all([
+      authStore.readDb(),
+      findAuthoritativeUserByIdOrMemberId(id)
+    ]);
+    if (!user) return res.status(404).json({ success: false, message: "Member not found." });
+    const verificationHistory = db.member_verification.filter((v) => v.userId === user.id).slice(0, 50);
+    const devices = db.registered_devices
+      .filter((d) => d.userId === user.id)
+      .map((d) => ({
+        id: d.id,
+        deviceLabel: d.deviceLabel,
+        deviceType: d.deviceType,
+        os: d.os,
+        firstSeenAt: d.firstSeenAt,
+        lastSeenAt: d.lastSeenAt
+      }));
+    const activeSessions = db.user_sessions
+      .filter((s) => s.userId === user.id && !s.revokedAt && s.expiresAt > Date.now())
+      .map((s) => ({
+        sessionId: s.sessionId,
+        deviceLabel: s.deviceLabel,
+        deviceType: s.deviceType,
+        os: s.os,
+        appVersion: s.appVersion,
+        ip: s.ip,
+        approxLocation: s.approxLocation,
+        createdAt: s.createdAt,
+        lastActivityAt: s.lastActivityAt
+      }));
+    return res.json({
+      success: true,
+      member: {
+        ...toAdminUser(user),
+        passwordStatus: getPasswordStatus(user),
+        activeSessionsCount: activeSessions.length
+      },
+      verificationHistory,
+      devices,
+      activeSessions
+    });
+  } catch (err) {
+    if (err instanceof SheetsUnavailableError) {
+      return res.status(503).json({ success: false, message: err.message });
+    }
+    return res.status(500).json({ success: false, message: "Unable to load member details." });
+  }
 });
 
 app.put("/api/admin/members/:id", requirePermission("members.edit"), async (req, res) => {
   const id = sanitizeText(req.params.id, 80);
+  if (useGoogleSheetsAuth()) {
+    try {
+      const list = await googleSheetsStore.listFamilies({ forceRefresh: true });
+      const upper = normalizeLookupIdentifier(id).toUpperCase();
+      const target = list.find((u) => u.id === id || normalizeLookupIdentifier(u.memberId).toUpperCase() === upper);
+      if (!target) return res.status(404).json({ success: false, message: "Member not found." });
+      if (target.role === ROLES.SUPER_ADMIN && req.auth.user.role !== ROLES.SUPER_ADMIN) {
+        return res.status(403).json({ success: false, message: "Church Admin cannot modify Super Admin accounts." });
+      }
+
+      const patch = {};
+      if (req.body?.fullName !== undefined) {
+        const name = sanitizeText(req.body.fullName, 120);
+        if (!name) return res.status(400).json({ success: false, message: "Full name cannot be empty." });
+        patch.fullName = name;
+        patch.familyName = name;
+      }
+      if (req.body?.mobile !== undefined) {
+        const mobile = normalizeMobile(req.body.mobile);
+        if (!mobile) return res.status(400).json({ success: false, message: "Valid mobile number is required." });
+        const mobileDigits = mobile.replace(/\D/g, "");
+        const dup = list.find((u) => {
+          if (u.memberId === target.memberId) return false;
+          const stored = String(u.mobile || "").replace(/\D/g, "");
+          if (!stored) return false;
+          if (stored === mobileDigits) return true;
+          return (
+            Math.min(stored.length, mobileDigits.length) >= 10 &&
+            (stored.endsWith(mobileDigits) || mobileDigits.endsWith(stored))
+          );
+        });
+        if (dup) {
+          return res.status(409).json({ success: false, message: `Mobile number already belongs to ${dup.memberId}.` });
+        }
+        patch.mobile = mobile;
+      }
+      if (req.body?.email !== undefined) {
+        const raw = String(req.body.email || "").trim();
+        const email = raw ? normalizeEmail(raw) : "";
+        if (raw && !email) return res.status(400).json({ success: false, message: "Invalid email address." });
+        patch.email = email;
+      }
+      if (req.body?.familyInfo !== undefined) {
+        patch.familyInfo = sanitizeText(req.body.familyInfo, 300);
+      }
+
+      const updated = await googleSheetsStore.updateFamilyRowFields(target.memberId, (u) => ({
+        ...u,
+        ...patch
+      }));
+      await authStore
+        .mutate((db) => {
+          authStore.appendAuditLog(db, {
+            actor: req.auth.user,
+            action: "member.edit",
+            targetType: "user",
+            targetId: updated.id,
+            summary: `Updated details for ${updated.memberId} in Google Sheets`
+          });
+        })
+        .catch(() => {});
+      return res.json({ success: true, member: toAdminUser(updated), message: "Member details updated." });
+    } catch (err) {
+      if (err instanceof SheetsUnavailableError) {
+        return res.status(503).json({ success: false, message: err.message });
+      }
+      return res.status(500).json({ success: false, message: "Could not update member details." });
+    }
+  }
+
   const outcome = await authStore.mutate((db) => {
     const user = db.users.find((u) => u.id === id || u.memberId === id);
     if (!user) return { error: "Member not found.", status: 404 };
@@ -3959,16 +5460,12 @@ app.put("/api/admin/members/:id", requirePermission("members.edit"), async (req,
       user.fullName = name;
     }
     if (req.body?.mobile !== undefined) {
-      const mobile = normalizeMobile(req.body.mobile);
-      if (!mobile) return { error: "Valid mobile number is required.", status: 400 };
-      const mobileDigits = mobile.replace(/\D/g, "");
+      const mobileCheck = validateIndianMobile(req.body.mobile);
+      if (!mobileCheck.ok) return { error: mobileCheck.error, status: 400 };
+      const mobile = mobileCheck.mobile;
       const dup = db.users.find((u) => {
         if (u.id === user.id) return false;
-        const stored = String(u.mobile || "").replace(/\D/g, "");
-        if (!stored) return false;
-        if (stored === mobileDigits) return true;
-        return Math.min(stored.length, mobileDigits.length) >= 10 &&
-          (stored.endsWith(mobileDigits) || mobileDigits.endsWith(stored));
+        return indianMobilesEqual(u.mobile, mobile);
       });
       if (dup) return { error: `Mobile number already belongs to ${dup.memberId}.`, status: 409 };
       user.mobile = mobile;
@@ -4021,6 +5518,83 @@ app.post("/api/admin/members/:id/status", requireAdminAuth, async (req, res) => 
   const requiredPerm = needsSuspendPerm ? "members.suspend" : "members.approve";
   if (!userHasPermission(req.auth.user, requiredPerm)) {
     return res.status(403).json({ success: false, message: "You do not have permission for this status action." });
+  }
+
+  if (useGoogleSheetsAuth()) {
+    try {
+      const target = await googleSheetsStore.getFamilyById(id, { forceRefresh: true });
+      if (!target) return res.status(404).json({ success: false, message: "Member not found." });
+      if (target.role === ROLES.SUPER_ADMIN) {
+        return res.status(403).json({ success: false, message: "Super Admin account status cannot be locked through this action." });
+      }
+      if (target.id === req.auth.user.id || target.memberId === req.auth.user.memberId) {
+        return res.status(400).json({ success: false, message: "You cannot change your own account status." });
+      }
+
+      const locking =
+        newStatus === ACCOUNT_STATUSES.REJECTED ||
+        newStatus === ACCOUNT_STATUSES.SUSPENDED ||
+        newStatus === ACCOUNT_STATUSES.REVOKED ||
+        newStatus === ACCOUNT_STATUSES.INACTIVE;
+
+      const updated = await googleSheetsStore.updateFamilyRowFields(target.memberId, (u) => {
+        const next = { ...u, status: newStatus };
+        if (newStatus === ACCOUNT_STATUSES.APPROVED) {
+          next.isBlocked = false;
+          next.blockedReason = "";
+        } else if (newStatus === ACCOUNT_STATUSES.SUSPENDED || newStatus === ACCOUNT_STATUSES.REVOKED) {
+          next.isBlocked = true;
+          next.blockedReason = reason || `Account ${newStatus.toLowerCase()} by administration`;
+        } else {
+          next.isBlocked = false;
+          if (reason) next.blockedReason = reason;
+        }
+        if (locking) {
+          next.sessionVersion = (Number(u.sessionVersion) || 1) + 1;
+        }
+        return next;
+      });
+
+      let revokedCount = 0;
+      await Promise.allSettled([
+        authStore.mutate((db) => {
+          if (locking) {
+            revokedCount = authStore.revokeSessionsForUser(
+              db,
+              updated.id,
+              `account_${newStatus.toLowerCase()}`,
+              req.auth.user.memberId
+            );
+          }
+          authStore.appendAuditLog(db, {
+            actor: req.auth.user,
+            action: `member.status.${newStatus.toLowerCase()}`,
+            targetType: "user",
+            targetId: updated.id,
+            summary: `${updated.memberId}: ${target.status} -> ${newStatus} in Google Sheets${revokedCount ? ` (${revokedCount} sessions ended)` : ""}`
+          });
+        }),
+        googleSheetsStore.recordLoginAudit({
+          familyId: updated.memberId,
+          eventType: `STATUS_${newStatus}`,
+          deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+          result: locking ? "REVOKED" : "APPROVED",
+          reason: reason || `Status updated by ${req.auth.user.memberId}`
+        })
+      ]);
+
+      return res.json({
+        success: true,
+        member: toAdminUser(updated),
+        revokedSessions: revokedCount,
+        message: `Account updated to ${updated.status}.${revokedCount ? ` ${revokedCount} active session(s) ended immediately.` : ""}`
+      });
+    } catch (err) {
+      if (err instanceof SheetsUnavailableError) {
+        return res.status(503).json({ success: false, message: err.message });
+      }
+      return res.status(500).json({ success: false, message: "Could not update member status." });
+    }
   }
 
   const outcome = await authStore.mutate((db) => {
@@ -4131,6 +5705,67 @@ app.post("/api/admin/members/:id/block", requirePermission("members.suspend"), a
   const id = sanitizeText(req.params.id, 80);
   const reason = sanitizeText(req.body?.reason || "Blocked by church administration", 240);
 
+  if (useGoogleSheetsAuth()) {
+    try {
+      const target = await googleSheetsStore.getFamilyById(id, { forceRefresh: true });
+      if (!target) return res.status(404).json({ success: false, message: "Member not found." });
+      if (target.role === ROLES.SUPER_ADMIN) {
+        return res.status(403).json({ success: false, message: "Super Admin account cannot be blocked." });
+      }
+      if (target.id === req.auth.user.id || target.memberId === req.auth.user.memberId) {
+        return res.status(400).json({ success: false, message: "You cannot block your own account." });
+      }
+
+      const updated = await googleSheetsStore.updateFamilyRowFields(target.memberId, (u) => ({
+        ...u,
+        isBlocked: true,
+        blockedReason: reason,
+        status: ACCOUNT_STATUSES.SUSPENDED,
+        sessionVersion: (Number(u.sessionVersion) || 1) + 1
+      }));
+
+      let revokedCount = 0;
+      await Promise.allSettled([
+        authStore.mutate((db) => {
+          revokedCount = authStore.revokeSessionsForUser(db, updated.id, "account_blocked", req.auth.user.memberId);
+          authStore.appendSecurityEvent(db, {
+            type: "account_blocked",
+            severity: "high",
+            userId: updated.id,
+            memberId: updated.memberId,
+            message: `${updated.memberId} blocked by ${req.auth.user.memberId}: ${reason} (${revokedCount} session(s) revoked).`
+          });
+          authStore.appendAuditLog(db, {
+            actor: req.auth.user,
+            action: "member.blocked",
+            targetType: "user",
+            targetId: updated.id,
+            summary: `Blocked ${updated.memberId} in Google Sheets, bumped Session_Version to ${updated.sessionVersion}, revoked ${revokedCount} session(s).`
+          });
+        }),
+        googleSheetsStore.recordLoginAudit({
+          familyId: updated.memberId,
+          eventType: "ACCOUNT_BLOCKED",
+          deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+          result: "BLOCKED",
+          reason
+        })
+      ]);
+
+      return res.json({
+        success: true,
+        member: toAdminUser(updated),
+        revokedSessions: revokedCount,
+        message: `${updated.memberId} blocked and ${revokedCount} active session(s) revoked immediately.`
+      });
+    } catch (err) {
+      if (err instanceof SheetsUnavailableError) {
+        return res.status(503).json({ success: false, message: err.message });
+      }
+      return res.status(500).json({ success: false, message: "Could not block member." });
+    }
+  }
+
   const outcome = await authStore.mutate((db) => {
     const user = db.users.find((u) => u.id === id || u.memberId === id);
     if (!user) return { error: "Member not found.", status: 404 };
@@ -4190,6 +5825,47 @@ app.post("/api/admin/members/:id/block", requirePermission("members.suspend"), a
 app.post("/api/admin/members/:id/unblock", requirePermission("members.approve"), async (req, res) => {
   const id = sanitizeText(req.params.id, 80);
 
+  if (useGoogleSheetsAuth()) {
+    try {
+      const target = await googleSheetsStore.getFamilyById(id, { forceRefresh: true });
+      if (!target) return res.status(404).json({ success: false, message: "Member not found." });
+      const updated = await googleSheetsStore.updateFamilyRowFields(target.memberId, (u) => ({
+        ...u,
+        isBlocked: false,
+        blockedReason: "",
+        status: ACCOUNT_STATUSES.APPROVED
+      }));
+      await Promise.allSettled([
+        authStore.mutate((db) => {
+          authStore.appendAuditLog(db, {
+            actor: req.auth.user,
+            action: "member.unblocked",
+            targetType: "user",
+            targetId: updated.id,
+            summary: `Unblocked ${updated.memberId} in Google Sheets and restored APPROVED access.`
+          });
+        }),
+        googleSheetsStore.recordLoginAudit({
+          familyId: updated.memberId,
+          eventType: "ACCOUNT_UNBLOCKED",
+          deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+          result: "APPROVED",
+          reason: `Unblocked by ${req.auth.user.memberId}`
+        })
+      ]);
+      return res.json({
+        success: true,
+        member: toAdminUser(updated),
+        message: `${updated.memberId} unblocked and restored to APPROVED.`
+      });
+    } catch (err) {
+      if (err instanceof SheetsUnavailableError) {
+        return res.status(503).json({ success: false, message: err.message });
+      }
+      return res.status(500).json({ success: false, message: "Could not unblock member." });
+    }
+  }
+
   const outcome = await authStore.mutate((db) => {
     const user = db.users.find((u) => u.id === id || u.memberId === id);
     if (!user) return { error: "Member not found.", status: 404 };
@@ -4231,6 +5907,63 @@ app.post("/api/admin/members/:id/set-password", requirePermission("members.reset
   const pwErr = validatePasswordStrength(newPassword);
   if (pwErr) {
     return res.status(400).json({ success: false, message: pwErr });
+  }
+
+  if (useGoogleSheetsAuth()) {
+    try {
+      const target = await googleSheetsStore.getFamilyById(id, { forceRefresh: true });
+      if (!target) return res.status(404).json({ success: false, message: "Member not found." });
+      if (target.role === ROLES.SUPER_ADMIN && req.auth.user.role !== ROLES.SUPER_ADMIN) {
+        return res.status(403).json({ success: false, message: "Church Admin cannot change Super Admin passwords." });
+      }
+      const nowIso = new Date().toISOString();
+      const updated = await googleSheetsStore.updateFamilyRowFields(target.memberId, (u) => ({
+        ...u,
+        passwordHash: hashPasswordWithScrypt(newPassword),
+        passwordUpdatedAt: nowIso,
+        mustSetPassword: false,
+        sessionVersion: (Number(u.sessionVersion) || 1) + 1
+      }));
+
+      let revokedCount = 0;
+      await Promise.allSettled([
+        authStore.mutate((db) => {
+          for (const t of db.setup_tokens) {
+            if (t.userId === updated.id && !t.usedAt) t.usedAt = nowIso;
+          }
+          for (const t of db.password_reset_tokens) {
+            if (t.userId === updated.id && !t.usedAt) t.usedAt = nowIso;
+          }
+          revokedCount = authStore.revokeSessionsForUser(db, updated.id, "admin_password_set", req.auth.user.memberId);
+          authStore.appendAuditLog(db, {
+            actor: req.auth.user,
+            action: "member.set_password",
+            targetType: "user",
+            targetId: updated.id,
+            summary: `Directly set password in Google Sheets for ${updated.memberId}; ${revokedCount} session(s) ended`
+          });
+        }),
+        googleSheetsStore.recordLoginAudit({
+          familyId: updated.memberId,
+          eventType: "ADMIN_SET_PASSWORD",
+          deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+          result: "SUCCESS",
+          reason: `Password set by ${req.auth.user.memberId}`
+        })
+      ]);
+
+      return res.json({
+        success: true,
+        member: { ...toAdminUser(updated), passwordStatus: getPasswordStatus(updated) },
+        revokedSessions: revokedCount,
+        message: `Password updated for ${updated.memberId}. They can sign in immediately with their Family ID or mobile number.`
+      });
+    } catch (err) {
+      if (err instanceof SheetsUnavailableError) {
+        return res.status(503).json({ success: false, message: err.message });
+      }
+      return res.status(500).json({ success: false, message: "Could not update password." });
+    }
   }
 
   const outcome = await authStore.mutate((db) => {
@@ -4302,6 +6035,54 @@ app.post("/api/admin/members/:id/permissions", requirePermission("super_admin"),
     return res.status(400).json({ success: false, message: "Role must be church_admin or member." });
   }
 
+  if (useGoogleSheetsAuth()) {
+    try {
+      const target = await googleSheetsStore.getFamilyById(id, { forceRefresh: true });
+      if (!target) return res.status(404).json({ success: false, message: "Member not found." });
+      if (target.role === ROLES.SUPER_ADMIN) {
+        return res.status(403).json({ success: false, message: "Super Admin privileges cannot be downgraded here." });
+      }
+      const prevRole = target.role;
+      const updated = await googleSheetsStore.updateFamilyRowFields(target.memberId, (u) => ({
+        ...u,
+        role: nextRole,
+        permissions: nextRole === ROLES.CHURCH_ADMIN ? nextPermissions : [],
+        sessionVersion: (Number(u.sessionVersion) || 1) + 1
+      }));
+      await Promise.allSettled([
+        authStore.mutate((db) => {
+          authStore.appendSecurityEvent(db, {
+            type: "admin_role_change",
+            severity: "warning",
+            userId: updated.id,
+            memberId: updated.memberId,
+            message: `${updated.memberId} role changed from ${prevRole} to ${nextRole} by ${req.auth.user.memberId}.`
+          });
+          authStore.appendAuditLog(db, {
+            actor: req.auth.user,
+            action: "member.permissions",
+            targetType: "user",
+            targetId: updated.id,
+            summary: `${updated.memberId}: ${prevRole} -> ${nextRole} in Google Sheets`
+          });
+        }),
+        googleSheetsStore.recordLoginAudit({
+          familyId: updated.memberId,
+          eventType: "ROLE_UPDATED",
+          deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+          result: "SUCCESS",
+          reason: `${prevRole} -> ${nextRole}`
+        })
+      ]);
+      return res.json({ success: true, member: toAdminUser(updated), message: "Role and permissions updated." });
+    } catch (err) {
+      if (err instanceof SheetsUnavailableError) {
+        return res.status(503).json({ success: false, message: err.message });
+      }
+      return res.status(500).json({ success: false, message: "Could not update role." });
+    }
+  }
+
   const outcome = await authStore.mutate((db) => {
     const user = db.users.find((u) => u.id === id || u.memberId === id);
     if (!user) return { error: "Member not found.", status: 404 };
@@ -4336,6 +6117,67 @@ app.post("/api/admin/members/:id/permissions", requirePermission("super_admin"),
 
 app.post("/api/admin/members/:id/issue-setup", requirePermission("members.create"), async (req, res) => {
   const id = sanitizeText(req.params.id, 80);
+  if (useGoogleSheetsAuth()) {
+    try {
+      const target = await googleSheetsStore.getFamilyById(id, { forceRefresh: true });
+      if (!target) return res.status(404).json({ success: false, message: "Member not found." });
+      if (target.role === ROLES.SUPER_ADMIN && req.auth.user.role !== ROLES.SUPER_ADMIN) {
+        return res.status(403).json({ success: false, message: "Forbidden." });
+      }
+      const setupCode = generateReadableCode();
+      const expiresAt = Date.now() + SETUP_TOKEN_TTL_MS;
+      const nowIso = new Date().toISOString();
+      await googleSheetsStore.updateFamilyRowFields(target.memberId, (u) => ({
+        ...u,
+        mustSetPassword: true,
+        sessionVersion: (Number(u.sessionVersion) || 1) + 1
+      }));
+      await Promise.allSettled([
+        authStore.mutate((db) => {
+          for (const t of db.setup_tokens) {
+            if (t.userId === target.id && !t.usedAt) t.usedAt = nowIso;
+          }
+          db.setup_tokens.unshift({
+            id: `stp_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
+            userId: target.id,
+            tokenHash: hashOpaqueToken(setupCode),
+            expiresAt,
+            usedAt: null,
+            createdBy: req.auth.user.memberId,
+            createdAt: nowIso
+          });
+          authStore.revokeSessionsForUser(db, target.id, "setup_reissued", req.auth.user.memberId);
+          authStore.appendAuditLog(db, {
+            actor: req.auth.user,
+            action: "member.issue_setup",
+            targetType: "user",
+            targetId: target.id,
+            summary: `Issued new first-time setup code for ${target.memberId}`
+          });
+        }),
+        googleSheetsStore.recordLoginAudit({
+          familyId: target.memberId,
+          eventType: "SETUP_CODE_ISSUED",
+          deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+          result: "SUCCESS",
+          reason: `Issued by ${req.auth.user.memberId}`
+        })
+      ]);
+      return res.json({
+        success: true,
+        memberId: target.memberId,
+        setupCode,
+        expiresAt: new Date(expiresAt).toISOString(),
+        message: "Single-use setup code issued (shown only once)."
+      });
+    } catch (err) {
+      if (err instanceof SheetsUnavailableError) {
+        return res.status(503).json({ success: false, message: err.message });
+      }
+      return res.status(500).json({ success: false, message: "Could not issue setup code." });
+    }
+  }
+
   const outcome = await authStore.mutate((db) => {
     const user = db.users.find((u) => u.id === id || u.memberId === id);
     if (!user) return { error: "Member not found.", status: 404 };
@@ -4387,6 +6229,68 @@ app.post("/api/admin/members/:id/issue-setup", requirePermission("members.create
 
 app.post("/api/admin/members/:id/reset-password", requirePermission("members.reset_password"), async (req, res) => {
   const id = sanitizeText(req.params.id, 80);
+  if (useGoogleSheetsAuth()) {
+    try {
+      const target = await googleSheetsStore.getFamilyById(id, { forceRefresh: true });
+      if (!target) return res.status(404).json({ success: false, message: "Member not found." });
+      if (target.role === ROLES.SUPER_ADMIN && req.auth.user.role !== ROLES.SUPER_ADMIN) {
+        return res.status(403).json({ success: false, message: "Church Admin cannot reset Super Admin passwords." });
+      }
+      const nowIso = new Date().toISOString();
+      const resetCode = generateReadableCode();
+      const expiresAt = Date.now() + RESET_TOKEN_TTL_MS;
+      await googleSheetsStore.updateFamilyRowFields(target.memberId, (u) => ({
+        ...u,
+        sessionVersion: (Number(u.sessionVersion) || 1) + 1
+      }));
+      let revokedCount = 0;
+      await Promise.allSettled([
+        authStore.mutate((db) => {
+          for (const t of db.password_reset_tokens) {
+            if (t.userId === target.id && !t.usedAt) t.usedAt = nowIso;
+          }
+          db.password_reset_tokens.unshift({
+            id: `rst_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`,
+            userId: target.id,
+            tokenHash: hashOpaqueToken(resetCode),
+            expiresAt,
+            usedAt: null,
+            createdBy: req.auth.user.memberId,
+            createdAt: nowIso
+          });
+          revokedCount = authStore.revokeSessionsForUser(db, target.id, "admin_password_reset", req.auth.user.memberId);
+          authStore.appendAuditLog(db, {
+            actor: req.auth.user,
+            action: "member.reset_password",
+            targetType: "user",
+            targetId: target.id,
+            summary: `Issued single-use reset code for ${target.memberId}`
+          });
+        }),
+        googleSheetsStore.recordLoginAudit({
+          familyId: target.memberId,
+          eventType: "RESET_CODE_ISSUED",
+          deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+          result: "SUCCESS",
+          reason: `Reset code issued by ${req.auth.user.memberId}`
+        })
+      ]);
+      return res.json({
+        success: true,
+        memberId: target.memberId,
+        resetCode,
+        expiresAt: new Date(expiresAt).toISOString(),
+        revokedSessions: revokedCount,
+        message: "Single-use password reset code generated (expires in 1 hour, shown only once)."
+      });
+    } catch (err) {
+      if (err instanceof SheetsUnavailableError) {
+        return res.status(503).json({ success: false, message: err.message });
+      }
+      return res.status(500).json({ success: false, message: "Could not issue reset code." });
+    }
+  }
+
   const outcome = await authStore.mutate((db) => {
     const user = db.users.find((u) => u.id === id || u.memberId === id);
     if (!user) return { error: "Member not found.", status: 404 };
@@ -4467,28 +6371,29 @@ app.post("/api/admin/members/:id/reset-password", requirePermission("members.res
 });
 
 app.get("/api/admin/logins", requirePermission("monitoring.view_logins"), async (req, res) => {
-  const db = await authStore.readDb();
-  const q = sanitizeText(String(req.query.q || ""), 100).toLowerCase();
-  const outcomeFilter = sanitizeText(String(req.query.outcome || ""), 16).toLowerCase();
-  const roleFilter = sanitizeText(String(req.query.role || ""), 32).toLowerCase();
-  const deviceFilter = sanitizeText(String(req.query.deviceType || ""), 32).toLowerCase();
-  const dateFrom = sanitizeText(String(req.query.dateFrom || ""), 20);
-  const dateTo = sanitizeText(String(req.query.dateTo || ""), 20);
-  const page = Math.max(1, Number(req.query.page) || 1);
-  const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 25));
+  try {
+    const [db, users] = await Promise.all([authStore.readDb(), getAuthoritativeUsers()]);
+    const q = sanitizeText(String(req.query.q || ""), 100).toLowerCase();
+    const outcomeFilter = sanitizeText(String(req.query.outcome || ""), 16).toLowerCase();
+    const roleFilter = sanitizeText(String(req.query.role || ""), 32).toLowerCase();
+    const deviceFilter = sanitizeText(String(req.query.deviceType || ""), 32).toLowerCase();
+    const dateFrom = sanitizeText(String(req.query.dateFrom || ""), 20);
+    const dateTo = sanitizeText(String(req.query.dateTo || ""), 20);
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 25));
 
-  const userMap = new Map(db.users.map((u) => [u.id, u]));
-  let rows = db.login_history.map((r) => {
-    const u = r.userId ? userMap.get(r.userId) : null;
-    return {
-      ...r,
-      mobile: r.mobile || u?.mobile || "",
-      passwordStatus: r.passwordStatus || (u ? getPasswordStatus(u) : "none"),
-      passwordUpdatedAt: r.passwordUpdatedAt || u?.passwordUpdatedAt || null,
-      authMethod: r.authMethod || "password",
-      deviceLabel: r.deviceLabel || `${r.deviceType || "device"}${r.os ? ` (${r.os})` : ""}`
-    };
-  });
+    const userMap = new Map(users.map((u) => [u.id, u]));
+    let rows = db.login_history.map((r) => {
+      const u = r.userId ? userMap.get(r.userId) : null;
+      return {
+        ...r,
+        mobile: r.mobile || u?.mobile || "",
+        passwordStatus: r.passwordStatus || (u ? getPasswordStatus(u) : "none"),
+        passwordUpdatedAt: r.passwordUpdatedAt || u?.passwordUpdatedAt || null,
+        authMethod: r.authMethod || "password",
+        deviceLabel: r.deviceLabel || `${r.deviceType || "device"}${r.os ? ` (${r.os})` : ""}`
+      };
+    });
   if (q) {
     rows = rows.filter(
       (r) =>
@@ -4517,15 +6422,21 @@ app.get("/api/admin/logins", requirePermission("monitoring.view_logins"), async 
     rows = rows.filter((r) => String(r.createdAt || "").slice(0, 10) <= dateTo);
   }
 
-  const total = rows.length;
-  const start = (page - 1) * pageSize;
-  return res.json({
-    success: true,
-    logins: rows.slice(start, start + pageSize),
-    total,
-    page,
-    pageSize
-  });
+    const total = rows.length;
+    const start = (page - 1) * pageSize;
+    return res.json({
+      success: true,
+      logins: rows.slice(start, start + pageSize),
+      total,
+      page,
+      pageSize
+    });
+  } catch (err) {
+    if (err instanceof SheetsUnavailableError) {
+      return res.status(503).json({ success: false, message: err.message });
+    }
+    return res.status(500).json({ success: false, message: "Unable to load login history." });
+  }
 });
 
 app.get("/api/admin/security-events", requirePermission("monitoring.view_logins"), async (_req, res) => {
@@ -4568,36 +6479,43 @@ app.post("/api/admin/notifications/read", requireAdminAuth, async (_req, res) =>
 });
 
 app.get("/api/admin/sessions", requirePermission("sessions.manage"), async (_req, res) => {
-  const db = await authStore.readDb();
-  const now = Date.now();
-  const userMap = new Map(db.users.map((u) => [u.id, u]));
-  const sessions = db.user_sessions
-    .filter((s) => !s.revokedAt && s.expiresAt > now)
-    .map((s) => {
-      const u = userMap.get(s.userId);
-      return {
-        sessionId: s.sessionId,
-        userId: s.userId,
-        memberId: s.memberId,
-        memberName: u?.fullName || "Unknown",
-        mobile: u?.mobile || "",
-        role: u?.role || s.role,
-        accountStatus: u?.status || "UNKNOWN",
-        hasPassword: Boolean(u?.passwordHash || u?.isEnvManaged),
-        passwordStatus: getPasswordStatus(u),
-        passwordUpdatedAt: u?.passwordUpdatedAt || null,
-        deviceLabel: s.deviceLabel,
-        deviceType: s.deviceType,
-        os: s.os,
-        appVersion: s.appVersion,
-        ip: s.ip,
-        approxLocation: s.approxLocation,
-        createdAt: s.createdAt,
-        lastActivityAt: s.lastActivityAt,
-        current: s.sessionId === _req.auth.session.sessionId
-      };
-    });
-  return res.json({ success: true, sessions });
+  try {
+    const [db, users] = await Promise.all([authStore.readDb(), getAuthoritativeUsers()]);
+    const now = Date.now();
+    const userMap = new Map(users.map((u) => [u.id, u]));
+    const sessions = db.user_sessions
+      .filter((s) => !s.revokedAt && s.expiresAt > now)
+      .map((s) => {
+        const u = userMap.get(s.userId);
+        return {
+          sessionId: s.sessionId,
+          userId: s.userId,
+          memberId: s.memberId,
+          memberName: u?.fullName || "Unknown",
+          mobile: u?.mobile || "",
+          role: u?.role || s.role,
+          accountStatus: u?.status || "UNKNOWN",
+          hasPassword: Boolean(u?.passwordHash || u?.isEnvManaged),
+          passwordStatus: getPasswordStatus(u),
+          passwordUpdatedAt: u?.passwordUpdatedAt || null,
+          deviceLabel: s.deviceLabel,
+          deviceType: s.deviceType,
+          os: s.os,
+          appVersion: s.appVersion,
+          ip: s.ip,
+          approxLocation: s.approxLocation,
+          createdAt: s.createdAt,
+          lastActivityAt: s.lastActivityAt,
+          current: s.sessionId === _req.auth.session.sessionId
+        };
+      });
+    return res.json({ success: true, sessions });
+  } catch (err) {
+    if (err instanceof SheetsUnavailableError) {
+      return res.status(503).json({ success: false, message: err.message });
+    }
+    return res.status(500).json({ success: false, message: "Unable to load active sessions." });
+  }
 });
 
 app.post("/api/admin/sessions/:sessionId/terminate", requirePermission("sessions.manage"), async (req, res) => {
@@ -4637,6 +6555,50 @@ app.post("/api/admin/sessions/:sessionId/terminate", requirePermission("sessions
 
 app.post("/api/admin/members/:id/terminate-sessions", requirePermission("sessions.manage"), async (req, res) => {
   const id = sanitizeText(req.params.id, 80);
+  if (useGoogleSheetsAuth()) {
+    try {
+      const target = await googleSheetsStore.getFamilyById(id, { forceRefresh: true });
+      if (!target) return res.status(404).json({ success: false, message: "Member not found." });
+      if (target.role === ROLES.SUPER_ADMIN && req.auth.user.role !== ROLES.SUPER_ADMIN) {
+        return res.status(403).json({ success: false, message: "Church Admin cannot terminate Super Admin sessions." });
+      }
+      const updated = await googleSheetsStore.updateFamilyRowFields(target.memberId, (u) => ({
+        ...u,
+        sessionVersion: (Number(u.sessionVersion) || 1) + 1
+      }));
+      let count = 0;
+      await Promise.allSettled([
+        authStore.mutate((db) => {
+          count = authStore.revokeSessionsForUser(db, updated.id, "admin_terminated_all", req.auth.user.memberId);
+          authStore.appendAuditLog(db, {
+            actor: req.auth.user,
+            action: "session.terminate_all",
+            targetType: "user",
+            targetId: updated.id,
+            summary: `Terminated ${count} session(s) for ${updated.memberId} and bumped Session_Version in Google Sheets`
+          });
+        }),
+        googleSheetsStore.recordLoginAudit({
+          familyId: updated.memberId,
+          eventType: "SESSIONS_TERMINATED",
+          deviceType: parseUserAgentSummary(req.headers["user-agent"]).deviceType,
+          result: "REVOKED",
+          reason: `Terminated by ${req.auth.user.memberId}`
+        })
+      ]);
+      return res.json({
+        success: true,
+        revokedSessions: count,
+        message: `Ended active sessions for ${updated.memberId}.`
+      });
+    } catch (err) {
+      if (err instanceof SheetsUnavailableError) {
+        return res.status(503).json({ success: false, message: err.message });
+      }
+      return res.status(500).json({ success: false, message: "Could not terminate sessions." });
+    }
+  }
+
   const outcome = await authStore.mutate((db) => {
     const user = db.users.find((u) => u.id === id || u.memberId === id);
     if (!user) return { error: "Member not found.", status: 404 };
@@ -5468,6 +7430,8 @@ const PRIVATE_PATHS = new Set([
   "/server.js",
   "/server-config.js",
   "/auth-store.js",
+  "/google-sheets-auth-store.js",
+  "/firestore-readiness.js",
   "/apk-verifier.js",
   "/app-update-store.js",
   "/package.json",
@@ -5476,6 +7440,7 @@ const PRIVATE_PATHS = new Set([
   "/metadata.json",
   "/readme.md",
   "/json_deployment_guide.md",
+  "/google_sheets_pwa_setup.md",
   "/caddyfile.example"
 ]);
 
@@ -5483,6 +7448,7 @@ app.use((req, res, next) => {
   const lowerPath = req.path.toLowerCase();
   if (
     lowerPath.startsWith("/.data") ||
+    lowerPath.startsWith("/.secrets") ||
     lowerPath.startsWith("/data") ||
     lowerPath.startsWith("/protected-videos") ||
     lowerPath.startsWith("/protected-apks") ||
@@ -5492,6 +7458,8 @@ app.use((req, res, next) => {
     lowerPath.startsWith("/src") ||
     lowerPath.startsWith("/.git") ||
     lowerPath.startsWith("/.env") ||
+    /service[-_]?account.*\.json$/i.test(lowerPath) ||
+    /google[-_]?credentials.*\.json$/i.test(lowerPath) ||
     PRIVATE_PATHS.has(lowerPath)
   ) {
     return res.status(404).send("Not found");
@@ -5504,21 +7472,91 @@ app.get("/admin", (_req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
 });
 
+app.use("/api", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  return res.status(404).json({
+    success: false,
+    code: "API_NOT_FOUND",
+    message: "Requested API endpoint does not exist."
+  });
+});
+
 app.use(express.static(__dirname, { extensions: ["html"], dotfiles: "ignore" }));
 
 app.use((_req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
 });
 
-authStore
-  .init()
-  .then(() => {
-    app.listen(PORT, HOST, () => {
+async function startServer() {
+  await authStore.init();
+  const db = await authStore.readDb().catch(() => ({ users: [] }));
+  const totalAccounts = Array.isArray(db.users) ? db.users.length : 0;
+  const memberAccounts = Array.isArray(db.users)
+    ? db.users.filter((u) => u.role === ROLES.MEMBER).length
+    : 0;
+  const hashedAccounts = Array.isArray(db.users)
+    ? db.users.filter((u) => Boolean(u.passwordHash)).length
+    : 0;
+
+  let sheetsHealth = { configured: false, reachable: false, familyCount: 0 };
+  if (useGoogleSheetsAuth()) {
+    try {
+      await googleSheetsStore.ensureInitialized();
+      sheetsHealth = await googleSheetsStore.verifyConnectionHealth({ checkWorksheets: true });
+    } catch (err) {
+      sheetsHealth = {
+        configured: true,
+        reachable: false,
+        error: err?.message || "Sheets unavailable on boot"
+      };
+    }
+  }
+
+  console.log(
+    `[STORAGE_INFO] ${JSON.stringify({
+      dataDir: DATA_DIR,
+      authMode: useGoogleSheetsAuth() ? "google_sheets" : "local_json",
+      sheetsConfigured: sheetsHealth.configured,
+      sheetsReachable: Boolean(sheetsHealth.reachable),
+      sheetsFamilyCount: sheetsHealth.familyCount || 0,
+      localEngine: authStore.engine,
+      localAccounts: totalAccounts,
+      localMemberAccounts: memberAccounts,
+      localHashedAccounts: hashedAccounts,
+      envAdminPasswordSet: isEnvManaged(),
+      secretConfigured: Boolean(SESSION_SECRET && SESSION_SECRET.length >= 32)
+    })}`
+  );
+
+  if (useGoogleSheetsAuth() && !sheetsHealth.reachable) {
+    console.error(`[SHEETS_WARN] Google Sheets auth is configured but unreachable: ${sheetsHealth.error || "Unknown error"}`);
+  }
+
+  return await new Promise((resolve) => {
+    const server = app.listen(PORT, HOST, () => {
       console.log(`Shalom Tabernacle server listening on http://${HOST}:${PORT}`);
       getMergedLibrary({ includeHidden: false }).catch(() => {});
+      resolve(server);
     });
-  })
-  .catch((err) => {
-    console.error("Failed to initialize auth store:", err);
+  });
+}
+
+return {
+  app,
+  authStore,
+  googleSheetsStore,
+  serverConfig,
+  useGoogleSheetsAuth,
+  startServer
+};
+}
+
+const isDirectRun = Boolean(process.argv[1] && path.resolve(process.argv[1]) === __filename);
+if (isDirectRun) {
+  const { startServer } = createShalomApp();
+  startServer().catch((err) => {
+    console.error("Failed to start Shalom Tabernacle server:", err);
     process.exit(1);
   });
+}
+

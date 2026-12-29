@@ -3,6 +3,7 @@
   "appId": "1:918826266614:web:d038dba61d332236c9e1d7",
   "apiKey": "AIzaSyAl2vtQiOjx9unMKRIRToNi3aOrThDAr7E",
   "authDomain": "steadfast-dolphin-6smzh.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-videolibrary-95368b17-9d61-43c6-83eb-abbc1c0eec30",
   "storageBucket": "steadfast-dolphin-6smzh.firebasestorage.app",
   "messagingSenderId": "918826266614",
   "measurementId": "",

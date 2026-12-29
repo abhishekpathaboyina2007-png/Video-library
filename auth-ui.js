@@ -9,21 +9,8 @@
   "use strict";
 
   const DEVICE_TOKEN_KEY = "shalomDeviceId";
-  const NATIVE_RT_KEY = "shalom_native_rt";
   const CSRF_HEADER_NAME = "X-Requested-With";
   const CSRF_HEADER_VALUE = "ShalomTabernacle";
-
-  function isNativeAndroid() {
-    try {
-      return Boolean(
-        window.Capacitor &&
-          typeof window.Capacitor.isNativePlatform === "function" &&
-          window.Capacitor.isNativePlatform()
-      );
-    } catch {
-      return false;
-    }
-  }
 
   function getApiUrl(relPath) {
     const clean = String(relPath || "").replace(/^\.\//, "");
@@ -34,34 +21,18 @@
     return `./${clean}`;
   }
 
-  async function secureStoreGet(key) {
-    if (!isNativeAndroid()) return null;
-    const plugin = window.Capacitor?.Plugins?.SecureStorage;
-    if (!plugin || typeof plugin.get !== "function") return null;
+  function isCrossOriginApi() {
+    const base = typeof window.SHALOM_API_BASE === "string" ? window.SHALOM_API_BASE.trim() : "";
+    if (!base || !/^https?:\/\//i.test(base)) return false;
     try {
-      const res = await plugin.get({ key });
-      return typeof res?.value === "string" && res.value.length ? res.value : null;
+      return new URL(base).origin !== window.location.origin;
     } catch {
-      return null;
+      return false;
     }
   }
 
-  async function secureStoreSet(key, value) {
-    if (!isNativeAndroid() || !value) return;
-    const plugin = window.Capacitor?.Plugins?.SecureStorage;
-    if (!plugin || typeof plugin.set !== "function") return;
-    try {
-      await plugin.set({ key, value: String(value) });
-    } catch {}
-  }
-
-  async function secureStoreRemove(key) {
-    if (!isNativeAndroid()) return;
-    const plugin = window.Capacitor?.Plugins?.SecureStorage;
-    if (!plugin || typeof plugin.remove !== "function") return;
-    try {
-      await plugin.remove({ key });
-    } catch {}
+  function getFetchCredentials() {
+    return isCrossOriginApi() ? "include" : "same-origin";
   }
 
   const PERMISSION_LABELS = {
@@ -258,49 +229,23 @@
     if (state.refreshPromise) return state.refreshPromise;
     state.refreshPromise = (async () => {
       try {
-        const native = isNativeAndroid();
-        const storedRt = native ? await secureStoreGet(NATIVE_RT_KEY) : null;
-        const appVer = native && window.shalomAppUpdater ? window.shalomAppUpdater.getInstalledVersionInfo() : null;
-        const headers = {
-          [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
-          ...(native
-            ? {
-                "X-Client-Platform": "android",
-                "Content-Type": "application/json",
-                ...(appVer?.versionName ? { "X-App-Version": String(appVer.versionName) } : {}),
-                ...(appVer?.versionCode ? { "X-App-Version-Code": String(appVer.versionCode) } : {})
-              }
-            : {})
-        };
         const res = await fetch(getApiUrl("api/auth/refresh"), {
           method: "POST",
-          credentials: native ? "omit" : "same-origin",
+          credentials: getFetchCredentials(),
           cache: "no-store",
-          headers,
-          body: native
-            ? JSON.stringify({
-                clientPlatform: "android",
-                refreshToken: storedRt || "",
-                appVersion: appVer?.versionName || "",
-                appVersionCode: appVer?.versionCode || undefined
-              })
-            : undefined
+          headers: {
+            [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE
+          }
         });
         let data = {};
         try {
           data = await res.json();
         } catch {}
         if (res.ok && data.success && (data.accessToken || data.token)) {
-          if (native && data.refreshToken) {
-            await secureStoreSet(NATIVE_RT_KEY, data.refreshToken);
-          }
           state.accessToken = data.accessToken || data.token;
           state.currentUser = data.user || state.currentUser;
           emitAuthChange();
           return { ok: true, user: state.currentUser };
-        }
-        if (native && (res.status === 401 || res.status === 403)) {
-          await secureStoreRemove(NATIVE_RT_KEY);
         }
         return {
           ok: false,
@@ -320,21 +265,12 @@
 
   async function authFetch(url, options = {}, retried = false) {
     const resolvedUrl = /^https?:\/\//i.test(String(url)) ? url : getApiUrl(url);
-    const native = isNativeAndroid();
-    const appVer = native && window.shalomAppUpdater ? window.shalomAppUpdater.getInstalledVersionInfo() : null;
     const opts = {
       ...options,
-      credentials: native ? "omit" : "same-origin",
+      credentials: getFetchCredentials(),
       cache: "no-store",
       headers: {
         [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
-        ...(native
-          ? {
-              "X-Client-Platform": "android",
-              ...(appVer?.versionName ? { "X-App-Version": String(appVer.versionName) } : {}),
-              ...(appVer?.versionCode ? { "X-App-Version-Code": String(appVer.versionCode) } : {})
-            }
-          : {}),
         ...(options.body && !(options.body instanceof FormData) && !(options.headers && options.headers["Content-Type"])
           ? { "Content-Type": "application/json" }
           : {}),
@@ -346,17 +282,6 @@
     }
 
     const res = await fetch(resolvedUrl, opts);
-
-    if (res.status === 426 && !String(url).includes("/api/app-update/")) {
-      const clone = res.clone();
-      try {
-        const errData = await clone.json();
-        if (errData?.code === "APP_UPDATE_REQUIRED" && window.shalomAppUpdater?.handleBackendUpdateRequired) {
-          window.shalomAppUpdater.handleBackendUpdateRequired(errData);
-        }
-      } catch {}
-      return res;
-    }
 
     if (res.status === 401 && !retried && !String(url).includes("/api/auth/")) {
       const refreshed = await refreshAccessToken();
@@ -385,10 +310,25 @@
   async function apiJson(url, options = {}) {
     try {
       const res = await authFetch(url, options);
+      const contentType = String(res.headers.get("content-type") || "").toLowerCase();
       let data = {};
-      try {
-        data = await res.json();
-      } catch {}
+      if (contentType.includes("application/json")) {
+        try {
+          data = await res.json();
+        } catch {
+          data = { message: "Server returned malformed JSON." };
+        }
+      } else {
+        return {
+          ok: false,
+          status: res.status,
+          data: {
+            code: "NON_JSON_RESPONSE",
+            message:
+              "Server returned an unexpected web page instead of the login API. Confirm the app URL points to your running Shalom Tabernacle backend (not a proxy sign-in page)."
+          }
+        };
+      }
       return { ok: res.ok, status: res.status, data };
     } catch {
       return { ok: false, status: 0, data: { message: "Network error. Please check your connection." } };
@@ -401,6 +341,17 @@
         cb(state.currentUser, state.accessToken);
       } catch {}
     });
+  }
+
+  async function syncMemberLibraryState() {
+    if (!state.currentUser || !state.accessToken) return;
+    if (!window.shalomLibrarySync || typeof window.shalomLibrarySync.applyServerState !== "function") return;
+    try {
+      const { ok, data } = await apiJson("./api/me/library-state");
+      if (ok && data?.success && data.state) {
+        window.shalomLibrarySync.applyServerState(data.state, state.currentUser?.memberId || "");
+      }
+    } catch {}
   }
 
   function applyAuthenticatedSession(token, user, deviceToken) {
@@ -418,14 +369,17 @@
       } catch {}
     });
     loadMyUnreadBadge();
+    syncMemberLibraryState();
   }
 
-  function clearSessionState() {
+  function clearSessionState(options = {}) {
     state.accessToken = null;
     state.currentUser = null;
     state.unreadNotifications = 0;
     state.hasFiredAuthReady = false;
-    secureStoreRemove(NATIVE_RT_KEY);
+    if (options.clearLocalLibrary && window.shalomLibrarySync && typeof window.shalomLibrarySync.resetLocalForSignOut === "function") {
+      window.shalomLibrarySync.resetLocalForSignOut();
+    }
     syncRoleUI();
     emitAuthChange();
     state.onLogoutCallbacks.forEach((cb) => {
@@ -444,7 +398,7 @@
       showGateScreen("setup");
     } else {
       showGateScreen("login");
-      if (wasLoggedIn && message) {
+      if ((wasLoggedIn || code === "AUTH_SERVICE_UNAVAILABLE") && message) {
         setBoxMessage("authLoginError", message);
       }
     }
@@ -550,10 +504,12 @@
     setHidden("adminRefreshBtn", !hasPermission("videos.manage"));
     setHidden("adminSheetSyncToggleBtn", !hasPermission("videos.manage"));
     setHidden("adminLiveToggleBtn", !hasPermission("live.manage"));
+    setHidden("adminNavLibraryBtn", !hasPermission("videos.manage"));
+    setHidden("adminNavServicesBtn", !hasPermission("live.manage"));
     setHidden("adminNavMembersBtn", !canManageMembers);
     setHidden("adminNavMonitoringBtn", !hasPermission("monitoring.view_logins"));
     setHidden("adminNavSessionsBtn", !hasPermission("sessions.manage"));
-    setHidden("adminNavUpdatesBtn", !hasPermission("super_admin"));
+    setHidden("adminNavUpdatesBtn", true);
     setHidden("adminNavAuditBtn", !hasPermission("super_admin"));
 
     // Show/hide Create Member, Excel Import, Google Sheets, Backups, and Sermon Upload cards
@@ -562,8 +518,17 @@
     const roleFieldWrap = document.getElementById("adminNewMemberRoleWrap");
     if (roleFieldWrap) roleFieldWrap.hidden = !hasPermission("super_admin");
     setHidden("adminExcelImportWrap", !hasPermission("members.create"));
-    setHidden("adminGoogleSheetsWrap", !hasPermission("members.create"));
-    setHidden("adminGoogleExportRosterBtn", !hasPermission("super_admin"));
+    setHidden("adminFamilyMobilesCard", !hasPermission("members.edit"));
+    setHidden(
+      "adminFirestoreReadinessCard",
+      !(hasPermission("super_admin") || state.currentUser?.role === "church_admin")
+    );
+    setHidden("adminGoogleSheetsWrap", !(hasPermission("members.create") || hasPermission("super_admin")));
+    setHidden("adminGoogleSheetsInitBtn", !hasPermission("super_admin"));
+    setHidden("adminGoogleSheetsSyncLocalBtn", !hasPermission("super_admin"));
+    setHidden("adminGoogleSheetsSyncCacheBtn", !hasPermission("members.create"));
+    setHidden("adminGoogleSheetsExportAuditBtn", !hasPermission("super_admin"));
+    setHidden("adminGoogleSheetsLoadAuditBtn", !hasPermission("monitoring.view_logins"));
     setHidden("adminBackupsCard", !hasPermission("super_admin"));
     setHidden("adminSermonUploadCard", !hasPermission("videos.manage"));
   }
@@ -646,28 +611,30 @@
     document.getElementById("authLoginForm")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       setBoxMessage("authLoginError", "");
-      const identifier = document.getElementById("authLoginIdentifier")?.value.trim() || "";
+      const rawId = document.getElementById("authLoginIdentifier")?.value || "";
+      const identifier = rawId
+        .replace(/[\u200B-\u200D\uFEFF]/g, "")
+        .replace(/\u00A0/g, " ")
+        .replace(/[\u2010-\u2015\u2212]/g, "-")
+        .trim();
       const pwInput = document.getElementById("authLoginPassword");
       const password = pwInput?.value || "";
       const rememberMe = Boolean(document.getElementById("authRememberMe")?.checked);
 
       if (!identifier || !password) {
-        setBoxMessage("authLoginError", "Please enter your Member ID (or mobile number) and password.");
+        setBoxMessage("authLoginError", "Please enter your Family ID (or mobile number) and password.");
         return;
       }
 
       const btn = document.getElementById("authLoginSubmitBtn");
       if (btn) btn.disabled = true;
-      const loginAppVer = isNativeAndroid() && window.shalomAppUpdater ? window.shalomAppUpdater.getInstalledVersionInfo() : null;
-      const { ok, data } = await apiJson("./api/auth/login", {
+      const { ok, status, data } = await apiJson("./api/auth/login", {
         method: "POST",
         body: JSON.stringify({
           identifier,
           password,
-          rememberMe: isNativeAndroid() ? true : rememberMe,
-          clientPlatform: isNativeAndroid() ? "android" : "web",
-          appVersion: loginAppVer?.versionName || "",
-          appVersionCode: loginAppVer?.versionCode || undefined,
+          rememberMe,
+          clientPlatform: "web",
           deviceToken: getDeviceToken()
         })
       });
@@ -675,14 +642,16 @@
 
       if (ok && data.success && (data.accessToken || data.token)) {
         if (pwInput) pwInput.value = "";
-        if (isNativeAndroid() && data.refreshToken) {
-          await secureStoreSet(NATIVE_RT_KEY, data.refreshToken);
-        }
         const greeting = data.isNewDevice
           ? `Signed in on a new device (${data.user?.fullName || data.user?.memberId})`
           : `Welcome, ${data.user?.fullName || data.user?.memberId}`;
         notifyToast(greeting);
         applyAuthenticatedSession(data.accessToken || data.token, data.user, data.deviceToken);
+      } else if (status === 503 || data.code === "AUTH_SERVICE_UNAVAILABLE" || data.serviceUnavailable) {
+        setBoxMessage(
+          "authLoginError",
+          data.message || "Authentication service is temporarily unavailable. Please try again shortly."
+        );
       } else if (data.needsSetup) {
         state.needsSetup = true;
         showGateScreen("setup");
@@ -694,7 +663,7 @@
       } else if (data.accountStatus && STATUS_DENIAL_TITLES[data.accountStatus]) {
         showDeniedScreen(data.accountStatus, data.message);
       } else {
-        setBoxMessage("authLoginError", data.message || "Invalid credentials.");
+        setBoxMessage("authLoginError", data.message || "Invalid Family ID or password.");
       }
     });
 
@@ -999,6 +968,7 @@
     state.activeAdminSection = section;
     const sections = {
       library: document.getElementById("adminLibrarySection"),
+      services: document.getElementById("adminServicesSection"),
       members: document.getElementById("adminMembersSection"),
       monitoring: document.getElementById("adminMonitoringSection"),
       sessions: document.getElementById("adminSessionsSection"),
@@ -1007,6 +977,7 @@
     };
     const buttons = {
       library: document.getElementById("adminNavLibraryBtn"),
+      services: document.getElementById("adminNavServicesBtn"),
       members: document.getElementById("adminNavMembersBtn"),
       monitoring: document.getElementById("adminNavMonitoringBtn"),
       sessions: document.getElementById("adminNavSessionsBtn"),
@@ -1022,8 +993,16 @@
 
     if (section === "library") {
       if (hasPermission("videos.manage")) loadAdminSermons();
+    } else if (section === "services") {
+      if (hasPermission("live.manage") && typeof window.shalomAdminLoadServices === "function") {
+        window.shalomAdminLoadServices();
+      }
     } else if (section === "members") {
       loadAdminMembers();
+      loadFamilyMobileReadiness();
+      loadFirestoreReadiness();
+      loadGoogleSheetsStatus();
+      loadMigration13Status();
       if (hasPermission("super_admin")) loadAdminBackups();
     } else if (section === "monitoring") {
       loadAdminOverview();
@@ -1033,8 +1012,6 @@
     } else if (section === "sessions") {
       loadAdminDevices();
       loadAdminSessions();
-    } else if (section === "updates") {
-      loadAdminAppUpdates();
     } else if (section === "audit") loadAdminAuditLogs();
   }
 
@@ -1890,76 +1867,318 @@
     if (commitBtn) commitBtn.disabled = !canCommit;
   }
 
-  /* ---------- Google Sheets Controls ---------- */
+  /* ---------- Backend Google Sheets Auth & 13-Family Migration UI ---------- */
 
-  function syncGoogleSheetsUI(snapshot) {
-    const signedOutEl = document.getElementById("adminGoogleSheetsSignedOut");
-    const connectedEl = document.getElementById("adminGoogleSheetsConnected");
-    const emailEl = document.getElementById("adminGoogleUserEmail");
-    const connected = Boolean(snapshot?.connected);
-    if (signedOutEl) signedOutEl.hidden = connected;
-    if (connectedEl) connectedEl.hidden = !connected;
-    if (emailEl && connected) {
-      emailEl.textContent = snapshot.email || snapshot.displayName || "Connected Google Account";
-    }
-  }
+  async function loadGoogleSheetsStatus() {
+    const badge = document.getElementById("adminGoogleSheetsBadge");
+    const title = document.getElementById("adminGoogleSheetsTitle");
+    const meta = document.getElementById("adminGoogleSheetsMeta");
+    if (!badge || !title || !meta) return;
 
-  async function refreshGoogleSpreadsheets() {
-    if (!window.shalomGoogleSheets?.isConnected?.()) return;
-    const select = document.getElementById("adminGoogleSheetSelect");
-    const tabSelect = document.getElementById("adminGoogleTabSelect");
-    if (!select) return;
-    setBoxMessage("adminGoogleSheetsMsg", "");
-    clearNode(select);
-    select.appendChild(el("option", { value: "", text: "Loading spreadsheets..." }));
-    if (tabSelect) {
-      clearNode(tabSelect);
-      tabSelect.appendChild(el("option", { value: "", text: "Select a tab..." }));
-    }
-    try {
-      const data = await window.shalomGoogleSheets.listSpreadsheets();
-      const files = Array.isArray(data.files) ? data.files : [];
-      clearNode(select);
-      if (!files.length) {
-        select.appendChild(el("option", { value: "", text: "No Google Sheets found in Drive" }));
-        return;
-      }
-      select.appendChild(el("option", { value: "", text: "Select a spreadsheet..." }));
-      files.forEach((f) => {
-        select.appendChild(el("option", { value: f.id, text: f.name || f.id }));
-      });
-    } catch (err) {
-      clearNode(select);
-      select.appendChild(el("option", { value: "", text: "Select a spreadsheet..." }));
-      setBoxMessage("adminGoogleSheetsMsg", err?.message || "Could not load spreadsheets.");
-    }
-  }
-
-  async function refreshGoogleSheetTabs(spreadsheetId) {
-    const tabSelect = document.getElementById("adminGoogleTabSelect");
-    if (!tabSelect) return;
-    clearNode(tabSelect);
-    if (!spreadsheetId) {
-      tabSelect.appendChild(el("option", { value: "", text: "Select a tab..." }));
+    const { ok, data } = await apiJson("./api/admin/google-sheets/status");
+    if (!ok || !data.success) {
+      badge.textContent = "UNAVAILABLE";
+      badge.className = "st-badge st-badge-bad";
+      title.textContent = "Could not inspect backend Google Sheets status";
+      meta.textContent = data?.message || "Unable to reach /api/admin/google-sheets/status.";
       return;
     }
-    tabSelect.appendChild(el("option", { value: "", text: "Loading tabs..." }));
-    try {
-      const data = await window.shalomGoogleSheets.getTabs(spreadsheetId);
-      const tabs = Array.isArray(data.tabs) ? data.tabs : [];
-      clearNode(tabSelect);
-      if (!tabs.length) {
-        tabSelect.appendChild(el("option", { value: "", text: "No tabs found" }));
-        return;
-      }
-      tabs.forEach((t) => {
-        tabSelect.appendChild(el("option", { value: t.title, text: t.title }));
-      });
-    } catch (err) {
-      clearNode(tabSelect);
-      tabSelect.appendChild(el("option", { value: "", text: "Select a tab..." }));
-      setBoxMessage("adminGoogleSheetsMsg", err?.message || "Could not load sheet tabs.");
+
+    if (!data.configured) {
+      badge.textContent = "LOCAL JSON ACTIVE";
+      badge.className = "st-badge st-badge-warn";
+      title.textContent = "Google Sheets not active yet (running safely on local JSON accounts)";
+      const adcNote = data.adcProbe?.error
+        ? `Cloud Run ADC check: ${data.adcProbe.error}`
+        : data.error || "Authorize Google Sheets API / Service Account access to activate Google Sheets.";
+      meta.textContent = `Sheet: ${data.spreadsheetIdMasked || "—"} · ${adcNote}`;
+      return;
     }
+
+    if (!data.reachable) {
+      badge.textContent = "FAIL-CLOSED (503)";
+      badge.className = "st-badge st-badge-bad";
+      title.textContent = "Google Sheets configured but currently unreachable";
+      meta.textContent = `${data.error || "Connection failed"} · Sheet: ${data.spreadsheetIdMasked || "—"} · SA: ${data.serviceAccountEmailMasked || "—"}`;
+      return;
+    }
+
+    const tabsObj = data.tabs || {};
+    const tabSummary = ["Families", "Login_Audit", "App_Settings", "Member_State"]
+      .map((name) => `${name}: ${tabsObj[name] ? "✓" : "missing"}`)
+      .join(" · ");
+    badge.textContent = data.allRequiredTabsPresent ? "CONNECTED" : "NEEDS INIT";
+    badge.className = data.allRequiredTabsPresent ? "st-badge st-badge-ok" : "st-badge st-badge-warn";
+    title.textContent = data.spreadsheetTitle
+      ? `Connected: ${data.spreadsheetTitle} (${data.familyCount ?? 0} accounts)`
+      : `Connected to Google Sheets (${data.familyCount ?? 0} accounts)`;
+    meta.textContent = `Sheet: ${data.spreadsheetIdMasked || "—"} · Auth: ${data.serviceAccountEmailMasked || "—"} · Tabs: ${tabSummary}`;
+  }
+
+  async function loadMigration13Status() {
+    const summary = document.getElementById("adminMigration13Summary");
+    const list = document.getElementById("adminMigration13List");
+    if (!summary || !list || !hasPermission("members.create")) return;
+
+    const { ok, data } = await apiJson("./api/admin/families/migration-13/status");
+    clearNode(list);
+    if (!ok || !data.success) {
+      summary.textContent = data?.message || "Unable to load 13-family restoration status.";
+      return;
+    }
+
+    const items = Array.isArray(data.items) ? data.items : [];
+    const present = Number(data.presentCount) || 0;
+    const validHashes = Number(data.validHashCount) || 0;
+    const total = Number(data.intendedCount) || items.length || 13;
+    summary.textContent = `Mode: ${data.authMode === "google_sheets" ? "Google Sheets" : "Local JSON"} · Present: ${present}/${total} · Valid password hashes: ${validHashes}/${total}`;
+
+    items.forEach((item) => {
+      const presentOk = Boolean(item.presentInSheets && item.hasValidHash);
+      const badgeCls = presentOk
+        ? item.status === "BLOCKED"
+          ? "st-badge st-badge-bad"
+          : "st-badge st-badge-ok"
+        : item.presentInSheets
+        ? "st-badge st-badge-warn"
+        : "st-badge st-badge-bad";
+      const badgeText = !item.presentInSheets
+        ? "MISSING"
+        : !item.hasValidHash
+        ? "NEEDS PASSWORD"
+        : item.status || "ACTIVE";
+
+      list.appendChild(
+        el("div", { class: "auth-item-row" }, [
+          el("div", { class: "auth-item-meta" }, [
+            el("div", { class: "auth-item-title" }, [
+              `${item.memberId} · ${item.familyName || item.expectedName} `,
+              el("span", { class: badgeCls, text: badgeText })
+            ]),
+            el("div", {
+              class: "auth-item-sub",
+              text: item.presentInSheets
+                ? `Role: ${item.role || "FAMILY"} · Session v${item.sessionVersion || 1} · Last Login: ${formatDateTime(item.lastLoginAt)}`
+                : `Expected: ${item.expectedName} — migrate via scripts/migrate-13-families.mjs or Excel import`
+            })
+          ])
+        ])
+      );
+    });
+  }
+
+  async function loadFirestoreReadiness() {
+    const badge = document.getElementById("adminFirestoreBadge");
+    const title = document.getElementById("adminFirestoreTitle");
+    const meta = document.getElementById("adminFirestoreMeta");
+    if (!badge || !title || !meta) return;
+
+    const { ok, data } = await apiJson("./api/admin/firestore/status");
+    if (!ok || !data.success) {
+      badge.textContent = "UNAVAILABLE";
+      badge.className = "st-badge st-badge-bad";
+      title.textContent = "Unable to inspect Cloud Firestore readiness";
+      meta.textContent = data?.message || "Could not reach /api/admin/firestore/status.";
+      return;
+    }
+
+    const mr = data.migrationReadiness || {};
+    const collections = Array.isArray(data.collectionsPlanned) ? data.collectionsPlanned.join(", ") : "";
+    const statusCodeLabel = data.httpStatus ? `HTTP ${data.httpStatus}` : "STANDBY";
+
+    if (Boolean(data.adcReachable ?? data.reachable)) {
+      badge.textContent = data.activeInProduction ? "ACTIVE" : `CONNECTED (${statusCodeLabel}) · STANDBY`;
+      badge.className = data.activeInProduction ? "st-badge st-badge-ok" : "st-badge st-badge-warn";
+      title.textContent = `Firestore ADC reachable (${data.projectId || "—"} / ${data.firestoreDatabaseId || "—"}) · Active auth: ${data.currentAuthMode || "local_json"}`;
+    } else {
+      badge.textContent = `STANDBY (${statusCodeLabel})`;
+      badge.className = "st-badge st-badge-warn";
+      title.textContent = `Firestore standby on ${data.projectId || "—"} (${data.firestoreDatabaseId || "—"}) · Active auth: ${data.currentAuthMode || "local_json"}`;
+    }
+
+    meta.textContent =
+      `Runtime SA: ${data.runtimeServiceAccount || "Cloud Run ADC"} · ` +
+      `Hashes: ${mr.familiesWithHash ?? 0}/${mr.intendedFamilies ?? 13} · ` +
+      `Mobiles: ${mr.familiesWithValidMobile ?? 0}/${mr.intendedFamilies ?? 13} · ` +
+      `Collections: ${collections || "—"}` +
+      (data.error ? ` · Probe: ${data.error}` : "");
+  }
+
+  async function saveFamilyMobileUpdates(updates, triggerBtn) {
+    setBoxMessage("adminFamilyMobilesMsg", "");
+    if (!Array.isArray(updates) || !updates.length) {
+      setBoxMessage("adminFamilyMobilesMsg", "Enter at least one 10-digit Indian mobile number to save.", "error");
+      return;
+    }
+
+    if (triggerBtn) triggerBtn.disabled = true;
+    const { ok, data } = await apiJson("./api/admin/families/mobiles", {
+      method: "PUT",
+      body: JSON.stringify({ updates })
+    });
+    if (triggerBtn) triggerBtn.disabled = false;
+
+    if (!ok || !data.success) {
+      setBoxMessage("adminFamilyMobilesMsg", data?.message || "Could not save mobile number(s).", "error");
+      return;
+    }
+
+    setBoxMessage(
+      "adminFamilyMobilesMsg",
+      data.message || `Saved ${updates.length} mobile number(s).`,
+      "ok"
+    );
+    await Promise.all([
+      loadFamilyMobileReadiness(),
+      loadFirestoreReadiness(),
+      loadAdminMembers()
+    ]);
+  }
+
+  async function loadFamilyMobileReadiness() {
+    const badge = document.getElementById("adminFamilyMobilesBadge");
+    const summary = document.getElementById("adminFamilyMobilesSummary");
+    const superNote = document.getElementById("adminFamilyMobilesSuperAdminNote");
+    const list = document.getElementById("adminFamilyMobilesList");
+    if (!list || !summary || !hasPermission("members.edit")) return;
+
+    const { ok, data } = await apiJson("./api/admin/families/mobile-readiness");
+    clearNode(list);
+    if (!ok || !data.success) {
+      if (badge) {
+        badge.textContent = "ERROR";
+        badge.className = "st-badge st-badge-bad";
+      }
+      summary.textContent = data?.message || "Unable to load 13-family mobile readiness.";
+      return;
+    }
+
+    const total = Number(data.totalFamilies) || 13;
+    const registered = Number(data.registeredCount) || 0;
+    const validHashes = Number(data.validHashCount) || 0;
+    const readyForMobileOnly = Boolean(data.readyForMobileOnlyLogin);
+
+    if (badge) {
+      badge.textContent = `${registered}/${total} REGISTERED`;
+      badge.className = readyForMobileOnly ? "st-badge st-badge-ok" : "st-badge st-badge-warn";
+    }
+
+    summary.textContent =
+      `Valid Indian mobiles: ${registered}/${total} · Existing scrypt hashes preserved: ${validHashes}/${total} · ` +
+      (readyForMobileOnly
+        ? "All 13 families have unique Indian mobiles (ready for admin confirmation)."
+        : "Login remains Member ID + Password until all 13 families have unique valid Indian mobile numbers.");
+
+    if (superNote) {
+      const admins = Array.isArray(data.superAdmins) ? data.superAdmins : [];
+      superNote.textContent = admins.length
+        ? `Reserved Super Admin mobile(s): ${admins.map((a) => `${a.memberId} (${a.fullName}): ${a.mobile || "Not set"}`).join(" · ")} — cannot be reused by any family.`
+        : "";
+    }
+
+    const families = Array.isArray(data.families) ? data.families : [];
+    families.forEach((fam) => {
+      const rowMsgId = `famMobHint_${fam.memberId}`;
+      const input = el("input", {
+        type: "tel",
+        class: "admin-input",
+        value: fam.mobile || "",
+        placeholder: "+91 98765 43210",
+        maxlength: "20",
+        "data-family-mobile-input": fam.memberId,
+        "aria-label": `${fam.memberId} (${fam.fullName}) mobile number`,
+        style: "max-width:210px;min-width:165px;"
+      });
+      const saveBtn = el("button", {
+        type: "button",
+        class: "outline-button",
+        text: "Save",
+        onclick: async () => {
+          const val = String(input.value || "").trim();
+          if (!val) {
+            setBoxMessage("adminFamilyMobilesMsg", `${fam.memberId}: Enter a valid 10-digit Indian mobile number starting with 6–9.`, "error");
+            input.focus();
+            return;
+          }
+          await saveFamilyMobileUpdates([{ memberId: fam.memberId, mobile: val }], saveBtn);
+        }
+      });
+
+      const mobileBadge = fam.isDuplicate
+        ? el("span", { class: "st-badge st-badge-bad", text: "DUPLICATE" })
+        : fam.hasValidMobile
+        ? el("span", { class: "st-badge st-badge-ok", text: "MOBILE SET" })
+        : el("span", { class: "st-badge st-badge-warn", text: "MOBILE NEEDED" });
+
+      const hashBadge = fam.hasValidHash
+        ? el("span", { class: "st-badge st-badge-muted", text: "HASH PRESERVED" })
+        : el("span", { class: "st-badge st-badge-bad", text: "NO PASSWORD" });
+
+      list.appendChild(
+        el("div", { class: "auth-item-row", style: "display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;" }, [
+          el("div", { class: "auth-item-meta" }, [
+            el("div", { class: "auth-item-title" }, [
+              `${fam.memberId} · ${fam.fullName} `,
+              mobileBadge,
+              " ",
+              hashBadge
+            ]),
+            el("div", {
+              id: rowMsgId,
+              class: "auth-item-sub",
+              text: fam.hasValidMobile
+                ? `Registered: +91 ${fam.mobile} · Status: ${fam.status || "APPROVED"}`
+                : `No valid Indian mobile registered yet · Status: ${fam.status || "APPROVED"}`
+            })
+          ]),
+          el("div", { style: "display:flex;align-items:center;gap:8px;flex-wrap:wrap;" }, [
+            input,
+            saveBtn
+          ])
+        ])
+      );
+    });
+  }
+
+  async function loadGoogleSheetsAudit() {
+    const wrap = document.getElementById("adminGoogleSheetsAuditWrap");
+    const list = document.getElementById("adminGoogleSheetsAuditList");
+    if (!wrap || !list) return;
+    wrap.hidden = false;
+    clearNode(list);
+    list.appendChild(el("p", { class: "auth-muted", text: "Loading Login_Audit worksheet..." }));
+    const { ok, data } = await apiJson("./api/admin/google-sheets/audit?limit=40");
+    clearNode(list);
+    if (!ok || !data.success) {
+      list.appendChild(el("p", { class: "auth-muted", text: data?.message || "Unable to read Login_Audit worksheet." }));
+      return;
+    }
+    if (!data.configured) {
+      list.appendChild(el("p", { class: "auth-muted", text: "Google Sheets is not configured on the backend." }));
+      return;
+    }
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    if (!entries.length) {
+      list.appendChild(el("p", { class: "auth-muted", text: "No Login_Audit entries recorded yet." }));
+      return;
+    }
+    entries.forEach((entry) => {
+      list.appendChild(
+        el("div", { class: "auth-item-row" }, [
+          el("div", { class: "auth-item-meta" }, [
+            el("div", { class: "auth-item-title" }, [
+              el("span", { class: statusBadgeClass(entry.result), text: entry.result || "INFO" }),
+              " ",
+              `${entry.familyId || "—"} · ${entry.eventType || "EVENT"}`
+            ]),
+            el("div", {
+              class: "auth-item-sub",
+              text: `${entry.deviceType || "Browser"} · ${entry.reason || "—"} · ${formatDateTime(entry.timestamp)}`
+            })
+          ])
+        ])
+      );
+    });
   }
 
   /* ---------- JSON Backups & Restore ---------- */
@@ -2177,190 +2396,9 @@
     return `${(n / (1024 * 1024)).toFixed(1)} MB`;
   }
 
-  async function loadAdminAppUpdates() {
-    const activeBox = document.getElementById("adminActiveApkCard");
-    const list = document.getElementById("adminApkReleasesList");
-    const minInput = document.getElementById("adminApkMinSupportedInput");
-    const certEl = document.getElementById("adminApkPinnedCertValue");
-    if (!list) return;
-
-    const { ok, data } = await apiJson("./api/admin/app-updates");
-    clearNode(list);
-    if (activeBox) clearNode(activeBox);
-
-    if (!ok || !data.success) {
-      list.appendChild(el("p", { class: "auth-muted", text: data.message || "Unable to load APK releases." }));
-      return;
-    }
-
-    if (minInput) minInput.value = String(data.minimumSupportedVersionCode || 1);
-    if (certEl) {
-      certEl.textContent = data.pinnedCertSha256Formatted
-        ? data.pinnedCertSha256Formatted
-        : "Not pinned yet (will auto-pin on first verified signed APK upload)";
-    }
-
-    const releases = Array.isArray(data.releases) ? data.releases : [];
-    const active = releases.find((r) => r.isActive) || null;
-
-    if (activeBox) {
-      if (!active) {
-        activeBox.appendChild(
-          el("p", { class: "auth-muted", style: "margin:0;", text: "No APK release is currently published. Upload a signed release APK below to enable automatic update notifications." })
-        );
-      } else {
-        activeBox.appendChild(
-          el("div", { class: "auth-member-card", style: "margin:0;" }, [
-            el("div", { class: "auth-member-info" }, [
-              el("div", { class: "auth-member-title" }, [
-                `v${active.versionName} (Build ${active.versionCode}) `,
-                el("span", { class: "st-badge st-badge-ok", text: "LIVE" }),
-                " ",
-                el("span", {
-                  class: active.isMandatory ? "st-badge st-badge-bad" : "st-badge st-badge-gold",
-                  text: active.isMandatory ? "MANDATORY" : "OPTIONAL"
-                }),
-                " ",
-                el("span", { class: "st-badge st-badge-muted", text: `Min Build ${data.minimumSupportedVersionCode}` })
-              ]),
-              el("div", {
-                class: "auth-item-sub",
-                text: `${formatApkSize(active.fileSize)} · Published ${formatDateTime(active.publishedAt)} · Scheme: ${active.signingScheme || "—"}`
-              }),
-              el("div", {
-                class: "auth-item-sub",
-                text: `SHA-256: ${active.sha256 ? `${active.sha256.slice(0, 20)}…${active.sha256.slice(-10)}` : "—"}`
-              }),
-              active.releaseNotes
-                ? el("div", { class: "auth-item-sub", style: "margin-top:4px;white-space:pre-line;", text: active.releaseNotes })
-                : null
-            ])
-          ])
-        );
-      }
-    }
-
-    if (!releases.length) {
-      list.appendChild(el("p", { class: "auth-muted", text: "No APK releases uploaded yet." }));
-      return;
-    }
-
-    releases.forEach((r) => {
-      const actions = [];
-      if (!r.isActive) {
-        if (r.status === "published") {
-          actions.push(
-            el("button", {
-              type: "button",
-              class: "admin-btn-sm admin-btn-ok",
-              text: "Roll Back Here",
-              onclick: async () => {
-                if (!window.confirm(`Roll back the active APK release to v${r.versionName} (build ${r.versionCode})?`)) return;
-                const res = await apiJson(`./api/admin/app-updates/${encodeURIComponent(r.id)}/rollback`, { method: "POST" });
-                setBoxMessage("adminApkMsg", res.data.message || (res.ok ? "Rolled back." : "Rollback failed."), res.ok ? "ok" : "error");
-                if (res.ok) {
-                  loadAdminAppUpdates();
-                  window.shalomAppUpdater?.checkForUpdates({ force: true });
-                }
-              }
-            })
-          );
-        } else {
-          actions.push(
-            el("button", {
-              type: "button",
-              class: "admin-btn-sm admin-btn-ok",
-              text: "Publish",
-              onclick: async () => {
-                const res = await apiJson(`./api/admin/app-updates/${encodeURIComponent(r.id)}/publish`, { method: "POST" });
-                setBoxMessage("adminApkMsg", res.data.message || (res.ok ? "Published." : "Publish failed."), res.ok ? "ok" : "error");
-                if (res.ok) {
-                  loadAdminAppUpdates();
-                  window.shalomAppUpdater?.checkForUpdates({ force: true });
-                }
-              }
-            })
-          );
-        }
-      }
-
-      actions.push(
-        el("button", {
-          type: "button",
-          class: "admin-btn-sm",
-          text: r.isMandatory ? "Make Optional" : "Make Mandatory",
-          onclick: async () => {
-            const res = await apiJson(`./api/admin/app-updates/${encodeURIComponent(r.id)}`, {
-              method: "PUT",
-              body: JSON.stringify({
-                isMandatory: !r.isMandatory,
-                ...(!r.isMandatory ? { minSupportedVersionCode: r.versionCode } : {})
-              })
-            });
-            setBoxMessage("adminApkMsg", res.data.message || (res.ok ? "Updated." : "Failed."), res.ok ? "ok" : "error");
-            if (res.ok) {
-              loadAdminAppUpdates();
-              window.shalomAppUpdater?.checkForUpdates({ force: true });
-            }
-          }
-        })
-      );
-
-      if (!r.isActive) {
-        actions.push(
-          el("button", {
-            type: "button",
-            class: "admin-btn-sm admin-btn-danger",
-            text: "Delete",
-            onclick: async () => {
-              if (!window.confirm(`Delete APK release v${r.versionName} (build ${r.versionCode}) from server storage?`)) return;
-              const res = await apiJson(`./api/admin/app-updates/${encodeURIComponent(r.id)}`, { method: "DELETE" });
-              setBoxMessage("adminApkMsg", res.data.message || (res.ok ? "Deleted." : "Failed."), res.ok ? "ok" : "error");
-              if (res.ok) loadAdminAppUpdates();
-            }
-          })
-        );
-      }
-
-      list.appendChild(
-        el("div", { class: "auth-member-card" }, [
-          el("div", { class: "auth-member-info" }, [
-            el("div", { class: "auth-member-title" }, [
-              `v${r.versionName} (Build ${r.versionCode}) `,
-              r.isActive
-                ? el("span", { class: "st-badge st-badge-ok", text: "ACTIVE" })
-                : el("span", { class: "st-badge st-badge-muted", text: r.status.toUpperCase() }),
-              " ",
-              el("span", {
-                class: r.isMandatory ? "st-badge st-badge-bad" : "st-badge st-badge-gold",
-                text: r.isMandatory ? "MANDATORY" : "OPTIONAL"
-              }),
-              " ",
-              el("span", {
-                class: r.signatureVerified ? "st-badge st-badge-ok" : "st-badge st-badge-warn",
-                text: r.signatureVerified ? `${(r.signingScheme || "v2").toUpperCase()} VERIFIED` : `${(r.signingScheme || "v1").toUpperCase()} CERT`
-              })
-            ]),
-            el("div", {
-              class: "auth-item-sub",
-              text: `${formatApkSize(r.fileSize)} · Min Build ${r.minSupportedVersionCode} · ${formatDateTime(r.publishedAt || r.createdAt)} · By ${r.uploadedBy || "Admin"}`
-            }),
-            el("div", {
-              class: "auth-item-sub",
-              text: `SHA-256: ${r.sha256 ? `${r.sha256.slice(0, 18)}…${r.sha256.slice(-8)}` : "—"} · Cert: ${r.certSha256 ? `${r.certSha256.slice(0, 16)}…` : "—"}`
-            }),
-            r.releaseNotes
-              ? el("div", { class: "auth-item-sub", style: "white-space:pre-line;", text: r.releaseNotes })
-              : null
-          ]),
-          el("div", { class: "auth-member-actions" }, actions)
-        ])
-      );
-    });
-  }
-
   function bindAdminEvents() {
     document.getElementById("adminNavLibraryBtn")?.addEventListener("click", () => switchAdminSection("library"));
+    document.getElementById("adminNavServicesBtn")?.addEventListener("click", () => switchAdminSection("services"));
     document.getElementById("adminNavMembersBtn")?.addEventListener("click", () => switchAdminSection("members"));
     document.getElementById("adminNavMonitoringBtn")?.addEventListener("click", () => switchAdminSection("monitoring"));
     document.getElementById("adminNavSessionsBtn")?.addEventListener("click", () => switchAdminSection("sessions"));
@@ -2386,9 +2424,10 @@
 
     async function downloadAuthedXlsx(url, method, fallbackName) {
       try {
-        const res = await fetch(url, {
+        const res = await fetch(getApiUrl(url), {
           method,
-          credentials: "same-origin",
+          credentials: getFetchCredentials(),
+          cache: "no-store",
           headers: {
             "X-Requested-With": "ShalomTabernacle",
             ...(state.accessToken ? { Authorization: `Bearer ${state.accessToken}` } : {})
@@ -2592,104 +2631,83 @@
       }
     });
 
-    // Google Sheets Integration (client-side Firebase Auth popup, in-memory token only)
-    const gsConnectCheck = () => {
-      if (window.shalomGoogleSheets && typeof window.shalomGoogleSheets.onChange === "function") {
-        window.shalomGoogleSheets.onChange(syncGoogleSheetsUI);
-        return true;
-      }
-      return false;
-    };
-    if (!gsConnectCheck()) {
-      window.addEventListener("load", () => gsConnectCheck(), { once: true });
-    }
-
-    document.getElementById("adminGoogleSignInBtn")?.addEventListener("click", async () => {
+    // Backend Service Account Google Sheets Controls
+    document.getElementById("adminGoogleSheetsRefreshStatusBtn")?.addEventListener("click", async () => {
       setBoxMessage("adminGoogleSheetsMsg", "");
-      if (!window.shalomGoogleSheets) {
-        setBoxMessage("adminGoogleSheetsMsg", "Google Sheets module is still loading. Please try again.");
-        return;
-      }
-      const btn = document.getElementById("adminGoogleSignInBtn");
+      await loadGoogleSheetsStatus();
+      await loadMigration13Status();
+    });
+
+    document.getElementById("adminGoogleSheetsInitBtn")?.addEventListener("click", async () => {
+      setBoxMessage("adminGoogleSheetsMsg", "");
+      const btn = document.getElementById("adminGoogleSheetsInitBtn");
       if (btn) btn.disabled = true;
-      try {
-        await window.shalomGoogleSheets.signIn();
-        await refreshGoogleSpreadsheets();
-        notifyToast("Google Sheets connected");
-      } catch (err) {
-        setBoxMessage("adminGoogleSheetsMsg", err?.message || "Google Sign-In was cancelled or blocked. Allow pop-ups and try again.");
-      } finally {
-        if (btn) btn.disabled = false;
+      const { ok, data } = await apiJson("./api/admin/google-sheets/initialize", { method: "POST" });
+      if (btn) btn.disabled = false;
+      setBoxMessage("adminGoogleSheetsMsg", data.message || (ok ? "Worksheets initialized." : "Initialization failed."), ok ? "ok" : "error");
+      if (ok) {
+        loadGoogleSheetsStatus();
+        loadMigration13Status();
       }
     });
 
-    document.getElementById("adminGoogleDisconnectBtn")?.addEventListener("click", async () => {
-      if (window.shalomGoogleSheets) await window.shalomGoogleSheets.signOut();
-      setBoxMessage("adminGoogleSheetsMsg", "Disconnected from Google Sheets.", "ok");
-    });
-
-    document.getElementById("adminGoogleRefreshListsBtn")?.addEventListener("click", refreshGoogleSpreadsheets);
-
-    document.getElementById("adminGoogleSheetSelect")?.addEventListener("change", (event) => {
-      refreshGoogleSheetTabs(event.target.value);
-    });
-
-    document.getElementById("adminGooglePreviewImportBtn")?.addEventListener("click", async () => {
+    document.getElementById("adminGoogleSheetsSyncLocalBtn")?.addEventListener("click", async () => {
       setBoxMessage("adminGoogleSheetsMsg", "");
-      const sheetSel = document.getElementById("adminGoogleSheetSelect");
-      const tabSel = document.getElementById("adminGoogleTabSelect");
-      const spreadsheetId = sheetSel?.value || "";
-      const tabName = tabSel?.value || "";
-      if (!spreadsheetId || !tabName) {
-        setBoxMessage("adminGoogleSheetsMsg", "Please select both a spreadsheet and a sheet tab.");
-        return;
-      }
-      const sheetTitle = sheetSel?.options[sheetSel.selectedIndex]?.text || spreadsheetId;
-      try {
-        const readRes = await window.shalomGoogleSheets.readTab(spreadsheetId, tabName);
-        const rows = Array.isArray(readRes.rows) ? readRes.rows : [];
-        if (!rows.length) {
-          setBoxMessage("adminGoogleSheetsMsg", "No data rows found in the selected tab.");
-          return;
-        }
-        const { ok, data } = await apiJson("./api/admin/members/import-excel/preview", {
-          method: "POST",
-          body: JSON.stringify({ rows, source: `Google Sheet: ${sheetTitle} / ${tabName}` })
-        });
-        if (ok && data.success && data.preview) {
-          renderImportPreview(data.preview);
-          setBoxMessage("adminGoogleSheetsMsg", `Loaded ${rows.length} row(s) into the preview table above. Review and confirm import.`, "ok");
-          document.getElementById("adminExcelImportWrap")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        } else {
-          setBoxMessage("adminGoogleSheetsMsg", data.message || "Could not validate Google Sheet rows.");
-        }
-      } catch (err) {
-        setBoxMessage("adminGoogleSheetsMsg", err?.message || "Could not read Google Sheet.");
+      const btn = document.getElementById("adminGoogleSheetsSyncLocalBtn");
+      if (btn) btn.disabled = true;
+      const { ok, data } = await apiJson("./api/admin/google-sheets/sync-local", {
+        method: "POST",
+        body: JSON.stringify({ overwriteExisting: false })
+      });
+      if (btn) btn.disabled = false;
+      setBoxMessage("adminGoogleSheetsMsg", data.message || (ok ? "Accounts synced to Google Sheets." : "Sync failed."), ok ? "ok" : "error");
+      if (ok) {
+        loadGoogleSheetsStatus();
+        loadMigration13Status();
+        loadAdminMembers();
       }
     });
 
-    document.getElementById("adminGoogleExportRosterBtn")?.addEventListener("click", async () => {
+    document.getElementById("adminGoogleSheetsSyncCacheBtn")?.addEventListener("click", async () => {
       setBoxMessage("adminGoogleSheetsMsg", "");
-      const sheetSel = document.getElementById("adminGoogleSheetSelect");
-      const tabSel = document.getElementById("adminGoogleTabSelect");
-      const spreadsheetId = sheetSel?.value || "";
-      const tabName = tabSel?.value || "";
-      if (!spreadsheetId || !tabName) {
-        setBoxMessage("adminGoogleSheetsMsg", "Please select both a spreadsheet and a sheet tab first.");
-        return;
+      const btn = document.getElementById("adminGoogleSheetsSyncCacheBtn");
+      if (btn) btn.disabled = true;
+      const { ok, data } = await apiJson("./api/admin/google-sheets/refresh-cache", { method: "POST" });
+      if (btn) btn.disabled = false;
+      setBoxMessage("adminGoogleSheetsMsg", data.message || (ok ? "Cache refreshed." : "Sync failed."), ok ? "ok" : "error");
+      if (ok) {
+        loadGoogleSheetsStatus();
+        loadAdminMembers();
+        loadMigration13Status();
       }
-      const sheetTitle = sheetSel?.options[sheetSel.selectedIndex]?.text || spreadsheetId;
-      const confirmed = window.confirm(
-        `Export the family roster (Member ID, Family Name, Mobile, Email, Family Details, Role, Status, Blocked, Last Login) to:\n\nSpreadsheet: "${sheetTitle}"\nTab: "${tabName}"\n\nExisting cells starting at A1 will be overwritten. Passwords and password hashes are NEVER exported. Continue?`
-      );
-      if (!confirmed) return;
-      try {
-        const res = await window.shalomGoogleSheets.exportFamiliesToSheet(spreadsheetId, tabName);
-        setBoxMessage("adminGoogleSheetsMsg", res.message || "Exported family roster.", "ok");
-        notifyToast(res.message || "Exported to Google Sheet");
-      } catch (err) {
-        setBoxMessage("adminGoogleSheetsMsg", err?.message || "Could not export to Google Sheet.");
+    });
+
+    document.getElementById("adminGoogleSheetsExportAuditBtn")?.addEventListener("click", async () => {
+      setBoxMessage("adminGoogleSheetsMsg", "");
+      const btn = document.getElementById("adminGoogleSheetsExportAuditBtn");
+      if (btn) btn.disabled = true;
+      const { ok, data } = await apiJson("./api/admin/google-sheets/export-roster", { method: "POST" });
+      if (btn) btn.disabled = false;
+      setBoxMessage("adminGoogleSheetsMsg", data.message || (ok ? "Roster sync stamped." : "Sync stamp failed."), ok ? "ok" : "error");
+      if (ok) loadGoogleSheetsStatus();
+    });
+
+    document.getElementById("adminGoogleSheetsLoadAuditBtn")?.addEventListener("click", loadGoogleSheetsAudit);
+    document.getElementById("adminMigration13RefreshBtn")?.addEventListener("click", loadMigration13Status);
+    document.getElementById("adminFirestoreRefreshBtn")?.addEventListener("click", loadFirestoreReadiness);
+    document.getElementById("adminFamilyMobilesRefreshBtn")?.addEventListener("click", loadFamilyMobileReadiness);
+    document.getElementById("adminFamilyMobilesSaveAllBtn")?.addEventListener("click", async () => {
+      const inputs = Array.from(document.querySelectorAll("[data-family-mobile-input]"));
+      const updates = [];
+      for (const input of inputs) {
+        const memberId = input.getAttribute("data-family-mobile-input");
+        const mobile = String(input.value || "").trim();
+        if (memberId && mobile) {
+          updates.push({ memberId, mobile });
+        }
       }
+      const btn = document.getElementById("adminFamilyMobilesSaveAllBtn");
+      await saveFamilyMobileUpdates(updates, btn);
     });
 
     // JSON Backups & Restore (Super Admin)
@@ -2746,87 +2764,22 @@
       }
     });
 
-    // Android APK Release Management (Super Admin only)
-    document.getElementById("adminRefreshApkBtn")?.addEventListener("click", loadAdminAppUpdates);
-    document.getElementById("adminApkSavePolicyBtn")?.addEventListener("click", async () => {
-      setBoxMessage("adminApkMsg", "");
-      const minCode = Number(document.getElementById("adminApkMinSupportedInput")?.value);
-      const { ok, data } = await apiJson("./api/admin/app-updates/policy", {
-        method: "PUT",
-        body: JSON.stringify({ minimumSupportedVersionCode: minCode })
-      });
-      setBoxMessage("adminApkMsg", data.message || (ok ? "Policy updated." : "Could not save policy."), ok ? "ok" : "error");
-      if (ok) {
-        loadAdminAppUpdates();
-        window.shalomAppUpdater?.checkForUpdates({ force: true });
-      }
-    });
-
-    document.getElementById("adminApkUploadForm")?.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      setBoxMessage("adminApkUploadMsg", "");
-      const fileInput = document.getElementById("adminApkFileInput");
-      const file = fileInput?.files?.[0];
-      if (!file) {
-        setBoxMessage("adminApkUploadMsg", "Please choose a signed .apk file.");
-        return;
-      }
-      const fd = new FormData();
-      fd.append("file", file);
-      const vName = document.getElementById("adminApkVersionName")?.value.trim() || "";
-      const vCode = document.getElementById("adminApkVersionCode")?.value.trim() || "";
-      const minSup = document.getElementById("adminApkMinVersionCode")?.value.trim() || "";
-      if (vName) fd.append("versionName", vName);
-      if (vCode) fd.append("versionCode", vCode);
-      if (minSup) fd.append("minSupportedVersionCode", minSup);
-      fd.append("releaseNotes", document.getElementById("adminApkReleaseNotes")?.value.trim() || "");
-      fd.append("isMandatory", document.getElementById("adminApkMandatoryChk")?.checked ? "true" : "false");
-      fd.append("publishNow", document.getElementById("adminApkPublishNowChk")?.checked ? "true" : "false");
-
-      const btn = document.getElementById("adminApkUploadBtn");
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = "Verifying & Uploading...";
-      }
-      const { ok, data } = await apiJson("./api/admin/app-updates/upload", {
-        method: "POST",
-        body: fd
-      });
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = "Upload & Verify Signed APK";
-      }
-      if (ok && data.success) {
-        event.target.reset();
-        setBoxMessage("adminApkUploadMsg", data.message || "APK verified and saved.", "ok");
-        notifyToast(data.message || "APK uploaded");
-        loadAdminAppUpdates();
-        window.shalomAppUpdater?.checkForUpdates({ force: true });
-      } else {
-        setBoxMessage("adminApkUploadMsg", data.message || "APK verification failed.");
-      }
-    });
   }
 
   /* ---------- Lifecycle ---------- */
 
   async function logout() {
     try {
-      const native = isNativeAndroid();
-      const storedRt = native ? await secureStoreGet(NATIVE_RT_KEY) : null;
       await fetch(getApiUrl("api/auth/logout"), {
         method: "POST",
-        credentials: native ? "omit" : "same-origin",
+        credentials: getFetchCredentials(),
         headers: {
           [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
-          ...(native ? { "X-Client-Platform": "android", "Content-Type": "application/json" } : {}),
           ...(state.accessToken ? { Authorization: `Bearer ${state.accessToken}` } : {})
-        },
-        body: native ? JSON.stringify({ clientPlatform: "android", refreshToken: storedRt || "" }) : undefined
+        }
       });
     } catch {}
-    await secureStoreRemove(NATIVE_RT_KEY);
-    clearSessionState();
+    clearSessionState({ clearLocalLibrary: true });
     showGateScreen(state.needsSetup ? "setup" : "login");
     notifyToast("Signed out");
   }
@@ -2838,8 +2791,7 @@
         notifyToast(data.message || "Signed out from all devices");
       }
     } catch {}
-    await secureStoreRemove(NATIVE_RT_KEY);
-    clearSessionState();
+    clearSessionState({ clearLocalLibrary: true });
     showGateScreen(state.needsSetup ? "setup" : "login");
   }
 
@@ -2861,9 +2813,19 @@
     bindAdminEvents();
     showGateScreen("loading");
 
-    // 1. Check backend status
+    // 1. Check backend status (fails closed with HTTP 503 if Sheets is unreachable)
     const statusRes = await apiJson("./api/auth/status");
-    if (statusRes.ok && statusRes.data?.success) {
+    if (!statusRes.ok) {
+      showGateScreen("login");
+      setBoxMessage(
+        "authLoginError",
+        statusRes.data?.message ||
+          "Authentication service is temporarily unavailable. Please try again shortly."
+      );
+      return;
+    }
+
+    if (statusRes.data?.success) {
       state.needsSetup = Boolean(statusRes.data.needsSetup);
       state.envManaged = Boolean(statusRes.data.envManaged);
       state.otpProviderConfigured = Boolean(statusRes.data.otpProviderConfigured);
@@ -2878,6 +2840,15 @@
     const refreshed = await refreshAccessToken();
     if (refreshed.ok && refreshed.user) {
       applyAuthenticatedSession(state.accessToken, refreshed.user);
+      return;
+    }
+
+    if (refreshed.status === 503 || refreshed.code === "AUTH_SERVICE_UNAVAILABLE") {
+      showGateScreen("login");
+      setBoxMessage(
+        "authLoginError",
+        refreshed.message || "Authentication service is temporarily unavailable. Please try again shortly."
+      );
       return;
     }
 

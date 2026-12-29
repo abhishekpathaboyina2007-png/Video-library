@@ -93,6 +93,27 @@ function validateLoadedConfig(parsed, configPath) {
   };
 }
 
+export function parseAllowedOrigins(rawEnvOrigins = "", appUrl = "") {
+  const out = new Set();
+  const candidates = String(rawEnvOrigins || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (appUrl && typeof appUrl === "string" && appUrl.trim()) {
+    candidates.push(appUrl.trim());
+  }
+  for (const raw of candidates) {
+    if (raw === "*") continue;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        out.add(parsed.origin);
+      }
+    } catch {}
+  }
+  return Array.from(out);
+}
+
 export function createServerConfig(dataDir) {
   const configPath = path.join(dataDir, "app-config.json");
   let current = null;

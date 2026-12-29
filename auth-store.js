@@ -67,9 +67,52 @@ export const SPLIT_FILES = Object.freeze({
   auditLogs: "audit-logs.json"
 });
 
+export function normalizeIndianMobile(raw) {
+  if (typeof raw !== "string" && typeof raw !== "number") return "";
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  let digits = trimmed.replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) {
+    digits = digits.slice(2);
+  } else if (digits.length === 11 && digits.startsWith("0")) {
+    digits = digits.slice(1);
+  }
+  if (/^[6-9]\d{9}$/.test(digits)) {
+    return digits;
+  }
+  return "";
+}
+
+export function validateIndianMobile(raw) {
+  const clean = normalizeIndianMobile(raw);
+  if (!clean) {
+    return {
+      ok: false,
+      mobile: "",
+      error: "Enter a valid 10-digit Indian mobile number starting with 6–9 (optional +91 or 0 prefix)."
+    };
+  }
+  return { ok: true, mobile: clean, error: "" };
+}
+
+export function indianMobilesEqual(a, b) {
+  const ia = normalizeIndianMobile(a);
+  const ib = normalizeIndianMobile(b);
+  if (ia && ib) return ia === ib;
+  const da = String(a || "").replace(/\D/g, "");
+  const db = String(b || "").replace(/\D/g, "");
+  if (!da || !db) return false;
+  if (da === db) return true;
+  const minLen = Math.min(da.length, db.length);
+  return minLen >= 10 && (da.endsWith(db) || db.endsWith(da));
+}
+
 export function normalizeMobile(raw) {
-  if (typeof raw !== "string") return "";
-  const digits = raw.replace(/[^\d+]/g, "").trim();
+  if (typeof raw !== "string" && typeof raw !== "number") return "";
+  const indian = normalizeIndianMobile(raw);
+  if (indian) return indian;
+  const str = String(raw || "");
+  const digits = str.replace(/[^\d+]/g, "").trim();
   const onlyDigits = digits.replace(/\D/g, "");
   if (onlyDigits.length < 7 || onlyDigits.length > 15) return "";
   return digits.startsWith("+") ? `+${onlyDigits}` : onlyDigits;
@@ -136,13 +179,37 @@ export function validatePasswordStrength(password) {
   if (password.length < 8 || password.length > 256) {
     return "Password must be between 8 and 256 characters.";
   }
-  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
-    return "Password must include at least one letter and one number.";
+  if (!/[A-Za-z]/.test(password) || (!/\d/.test(password) && !/[^A-Za-z0-9\s]/.test(password))) {
+    return "Password must include letters plus at least one number or symbol (such as @).";
   }
   if (/^(.)\1+$/.test(password)) {
     return "Password is too simple. Please choose a stronger password.";
   }
   return "";
+}
+
+export const INTENDED_13_FAMILIES = Object.freeze([
+  Object.freeze({ memberId: "FAM-001", familyName: "WILLIAM" }),
+  Object.freeze({ memberId: "FAM-002", familyName: "SAMUEL" }),
+  Object.freeze({ memberId: "FAM-003", familyName: "ANADH" }),
+  Object.freeze({ memberId: "FAM-004", familyName: "AMOS" }),
+  Object.freeze({ memberId: "FAM-005", familyName: "ANDREWS" }),
+  Object.freeze({ memberId: "FAM-006", familyName: "YOHAN" }),
+  Object.freeze({ memberId: "FAM-007", familyName: "JASHUVA" }),
+  Object.freeze({ memberId: "FAM-008", familyName: "MOSES" }),
+  Object.freeze({ memberId: "FAM-009", familyName: "ISRAEL" }),
+  Object.freeze({ memberId: "FAM-010", familyName: "RAJENDERA" }),
+  Object.freeze({ memberId: "FAM-011", familyName: "RAJKUMAR" }),
+  Object.freeze({ memberId: "FAM-012", familyName: "ESTHER" }),
+  Object.freeze({ memberId: "FAM-013", familyName: "SAROJINI" })
+]);
+
+export function normalizeLookupIdentifier(raw) {
+  return String(raw || "")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/\u00A0/g, " ")
+    .replace(/[\u2010-\u2015\u2212]/g, "-")
+    .trim();
 }
 
 export function hashPasswordWithScrypt(password) {
@@ -151,13 +218,50 @@ export function hashPasswordWithScrypt(password) {
   return { scryptSalt: salt, scryptHash: hash };
 }
 
+export function formatScryptHashString(record) {
+  if (!record) return "";
+  if (typeof record === "string") {
+    const parsed = parseScryptHash(record);
+    return parsed ? `scrypt$${parsed.scryptSalt}$${parsed.scryptHash}` : "";
+  }
+  if (typeof record.scryptSalt === "string" && typeof record.scryptHash === "string") {
+    return `scrypt$${record.scryptSalt.trim()}$${record.scryptHash.trim()}`;
+  }
+  return "";
+}
+
+export function parseScryptHash(input) {
+  if (!input) return null;
+  if (typeof input === "object" && typeof input.scryptSalt === "string" && typeof input.scryptHash === "string") {
+    const salt = input.scryptSalt.trim();
+    const hash = input.scryptHash.trim();
+    if (/^[0-9a-fA-F]{16,}$/.test(salt) && /^[0-9a-fA-F]{64,}$/.test(hash)) {
+      return { scryptSalt: salt, scryptHash: hash };
+    }
+    return null;
+  }
+  if (typeof input === "string") {
+    const trimmed = input.trim();
+    const dollarMatch = /^scrypt\$([0-9a-fA-F]{16,})\$([0-9a-fA-F]{64,})$/.exec(trimmed);
+    if (dollarMatch) {
+      return { scryptSalt: dollarMatch[1], scryptHash: dollarMatch[2] };
+    }
+    const colonMatch = /^([0-9a-fA-F]{16,}):([0-9a-fA-F]{64,})$/.exec(trimmed);
+    if (colonMatch) {
+      return { scryptSalt: colonMatch[1], scryptHash: colonMatch[2] };
+    }
+  }
+  return null;
+}
+
 export function verifyScryptHash(candidate, record) {
-  if (!record || typeof record.scryptSalt !== "string" || typeof record.scryptHash !== "string") {
+  const parsed = parseScryptHash(record);
+  if (!parsed || typeof candidate !== "string") {
     return false;
   }
   try {
-    const derived = crypto.scryptSync(candidate, record.scryptSalt, 64);
-    const stored = Buffer.from(record.scryptHash, "hex");
+    const derived = crypto.scryptSync(candidate, parsed.scryptSalt, 64);
+    const stored = Buffer.from(parsed.scryptHash, "hex");
     if (derived.length !== stored.length) return false;
     return crypto.timingSafeEqual(derived, stored);
   } catch {
@@ -907,6 +1011,82 @@ export function createAuthStore({
         db = emptyDb();
         dirty = true;
       }
+    } else if (fs.existsSync(legacyDbPath)) {
+      // Safe recovery: if families.json only contains a passwordless env shell
+      // and a populated legacy church-auth.json was restored into DATA_DIR,
+      // merge missing accounts without overwriting any existing records.
+      const hasAnyHashedUser = db.users.some((u) => Boolean(u.passwordHash));
+      if (!hasAnyHashedUser) {
+        const legacyRaw = await readStrictJson(legacyDbPath, "church-auth.json").catch(() => null);
+        const legacyDb = legacyRaw ? normalizeDb(legacyRaw) : null;
+        if (legacyDb && legacyDb.users.length > 0) {
+          const existingIds = new Set(db.users.map((u) => String(u.memberId || "").toUpperCase()));
+          let mergedCount = 0;
+          for (const lu of legacyDb.users) {
+            const key = String(lu.memberId || "").toUpperCase();
+            if (!key || existingIds.has(key)) continue;
+            db.users.push(lu);
+            existingIds.add(key);
+            mergedCount += 1;
+          }
+          if (mergedCount > 0) {
+            db.migration = {
+              ...(db.migration || {}),
+              legacyMergedFrom: "church-auth.json",
+              legacyMergedCount: mergedCount,
+              legacyMergedAt: new Date().toISOString()
+            };
+            dirty = true;
+          }
+        }
+      }
+    }
+
+    // Safe recovery for Cloud Run/preview DATA_DIR=data when only a passwordless env shell
+    // exists in data/families.json while .data/families.json holds the 14 preserved accounts.
+    // Never modifies or overwrites .data/families.json (read-only source).
+    const defaultDotDataFamilies = path.resolve(process.cwd(), ".data", "families.json");
+    if (
+      path.resolve(dataDir) === path.resolve(process.cwd(), "data") &&
+      !db.users.some((u) => Boolean(u.passwordHash)) &&
+      fs.existsSync(defaultDotDataFamilies)
+    ) {
+      const seedRaw = await readStrictJson(defaultDotDataFamilies, ".data/families.json").catch(() => null);
+      const seedDb = seedRaw ? normalizeDb(seedRaw) : null;
+      if (seedDb && seedDb.users.some((u) => Boolean(u.passwordHash))) {
+        const hasImportedSuperAdmin = seedDb.users.some(
+          (u) => u.role === ROLES.SUPER_ADMIN && Boolean(u.passwordHash)
+        );
+        if (hasImportedSuperAdmin) {
+          db.users = db.users.filter((u) => !(u.isEnvManaged && !u.passwordHash));
+        }
+        const existingIds = new Set(db.users.map((u) => String(u.memberId || "").toUpperCase()));
+        let importedCount = 0;
+        for (const su of seedDb.users) {
+          const key = String(su.memberId || "").toUpperCase();
+          if (!key || existingIds.has(key)) continue;
+          db.users.push(su);
+          existingIds.add(key);
+          importedCount += 1;
+        }
+        if (seedDb.counters?.memberSeqByYear && typeof seedDb.counters.memberSeqByYear === "object") {
+          db.counters = {
+            ...(db.counters || {}),
+            memberSeqByYear: {
+              ...(seedDb.counters.memberSeqByYear || {}),
+              ...((db.counters && db.counters.memberSeqByYear) || {})
+            }
+          };
+        }
+        if (importedCount > 0) {
+          db.migration = {
+            ...(db.migration || {}),
+            recoveredFromDotDataAt: new Date().toISOString(),
+            recoveredAccountsCount: importedCount
+          };
+          dirty = true;
+        }
+      }
     }
 
     // Preserve existing legacy Pastor/Admin account if present and no super_admin exists yet
@@ -1060,17 +1240,25 @@ export function createAuthStore({
     return false;
   }
 
+  function normalizeLookupIdentifier(raw) {
+    return String(raw || "")
+      .replace(/[\u200B-\u200D\uFEFF]/g, "")
+      .replace(/\u00A0/g, " ")
+      .replace(/[\u2010-\u2015\u2212]/g, "-")
+      .trim();
+  }
+
   function findUserByIdentifier(db, identifier) {
-    const raw = String(identifier || "").trim();
+    const raw = normalizeLookupIdentifier(identifier);
     if (!raw) return null;
     const upper = raw.toUpperCase();
-    const byId = db.users.find((u) => String(u.memberId || "").toUpperCase() === upper);
+    const byId = db.users.find((u) => normalizeLookupIdentifier(u.memberId).toUpperCase() === upper);
     if (byId) return byId;
 
-    const compactInput = upper.replace(/[\s-]+/g, "");
-    if (/^[A-Z]{2,}[0-9]+$/.test(compactInput)) {
+    const compactInput = upper.replace(/[\s_-]+/g, "");
+    if (/^[A-Z0-9]{3,}$/.test(compactInput) && /[A-Z]/.test(compactInput) && /[0-9]/.test(compactInput)) {
       const byCompactId = db.users.find(
-        (u) => String(u.memberId || "").toUpperCase().replace(/[\s-]+/g, "") === compactInput
+        (u) => normalizeLookupIdentifier(u.memberId).toUpperCase().replace(/[\s_-]+/g, "") === compactInput
       );
       if (byCompactId) return byCompactId;
     }

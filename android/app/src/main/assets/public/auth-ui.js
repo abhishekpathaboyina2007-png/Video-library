@@ -385,10 +385,25 @@
   async function apiJson(url, options = {}) {
     try {
       const res = await authFetch(url, options);
+      const contentType = String(res.headers.get("content-type") || "").toLowerCase();
       let data = {};
-      try {
-        data = await res.json();
-      } catch {}
+      if (contentType.includes("application/json")) {
+        try {
+          data = await res.json();
+        } catch {
+          data = { message: "Server returned malformed JSON." };
+        }
+      } else {
+        return {
+          ok: false,
+          status: res.status,
+          data: {
+            code: "NON_JSON_RESPONSE",
+            message:
+              "Server returned an unexpected web page instead of the login API. Confirm the app URL points to your running Shalom Tabernacle backend (not a proxy sign-in page)."
+          }
+        };
+      }
       return { ok: res.ok, status: res.status, data };
     } catch {
       return { ok: false, status: 0, data: { message: "Network error. Please check your connection." } };
@@ -646,10 +661,26 @@
     document.getElementById("authLoginForm")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       setBoxMessage("authLoginError", "");
-      const identifier = document.getElementById("authLoginIdentifier")?.value.trim() || "";
+      const rawId = document.getElementById("authLoginIdentifier")?.value || "";
+      const identifier = rawId
+        .replace(/[\u200B-\u200D\uFEFF]/g, "")
+        .replace(/\u00A0/g, " ")
+        .replace(/[\u2010-\u2015\u2212]/g, "-")
+        .trim();
       const pwInput = document.getElementById("authLoginPassword");
       const password = pwInput?.value || "";
       const rememberMe = Boolean(document.getElementById("authRememberMe")?.checked);
+
+      if (isNativeAndroid()) {
+        const apiBase = typeof window.SHALOM_API_BASE === "string" ? window.SHALOM_API_BASE.trim() : "";
+        if (!/^https:\/\/.+/i.test(apiBase)) {
+          setBoxMessage(
+            "authLoginError",
+            "This Android APK is missing its production HTTPS server URL. Set window.SHALOM_API_BASE in app-config.js, run npm run apk:sync, and rebuild."
+          );
+          return;
+        }
+      }
 
       if (!identifier || !password) {
         setBoxMessage("authLoginError", "Please enter your Member ID (or mobile number) and password.");

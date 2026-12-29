@@ -152,7 +152,13 @@ async function main() {
 
     for (const rec of records) {
       const familyName = sanitizeText(rec.familyName, 120);
-      const memberId = sanitizeText(rec.memberId, 40).toUpperCase();
+      const memberId = sanitizeText(
+        String(rec.memberId ?? "")
+          .replace(/[\u200B-\u200D\uFEFF]/g, "")
+          .replace(/\u00A0/g, " ")
+          .replace(/[\u2010-\u2015\u2212]/g, "-"),
+        40
+      ).toUpperCase();
       const rawPassword = rec.password;
 
       if (!familyName || !memberId || !rawPassword) {

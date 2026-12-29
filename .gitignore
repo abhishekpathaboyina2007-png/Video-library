@@ -30,5 +30,7 @@ android/app/release/
 *.keystore
 *.jks
 ota-dist/
-
-
+.secrets/
+**/*service-account*.json
+**/*service_account*.json
+**/google-credentials*.json
