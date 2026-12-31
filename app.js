@@ -1430,7 +1430,7 @@ function compactLibraryForCache(data) {
     Visible: p.Visible ?? true
   });
 
-  const normalizeSection = s => {
+  const normalizeSection = (s, idx = 0) => {
     let videoIds = [];
     if (Array.isArray(s.Video_IDs)) {
       videoIds = s.Video_IDs.map(v => String(v || "").trim()).filter(Boolean);
@@ -1441,23 +1441,35 @@ function compactLibraryForCache(data) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) videoIds = parsed.map(v => String(v || "").trim()).filter(Boolean);
         } catch {
-          videoIds = raw.split(",").map(v => v.trim()).filter(Boolean);
+          videoIds = raw.split(/[\s,;\n]+/).map(v => v.trim()).filter(Boolean);
         }
       } else {
-        videoIds = raw.split(",").map(v => v.trim()).filter(Boolean);
+        videoIds = raw.split(/[\n,;]+/).map(v => v.trim()).filter(Boolean);
       }
     }
+    const rawVis = s.Visible;
+    const visStr = String(rawVis ?? "").trim().toLowerCase();
+    const isVisibleSec =
+      rawVis === undefined ||
+      rawVis === null ||
+      visStr === "" ||
+      (rawVis !== false && !["false", "no", "0", "hidden"].includes(visStr));
+    const titleVal = String(s.Title || s.title || "").trim();
+    const rawId = String(s.ID || s.id || "").trim();
+    const fallbackSlug = titleVal.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 24);
     return {
-      ID: s.ID || s.id || "",
-      Title: String(s.Title || s.title || "").trim(),
+      ID: rawId || `sheet_sec_${fallbackSlug || idx}_${idx}`,
+      Title: titleVal,
       Subtitle: String(s.Subtitle || s.subtitle || "").trim(),
       Description: String(s.Description || s.description || "").slice(0, 300),
       Video_IDs: videoIds,
       Category_Filter: String(s.Category_Filter || s.categoryFilter || s.Category || "").trim(),
       Layout: String(s.Layout || s.layout || "row").trim().toLowerCase() === "grid" ? "grid" : "row",
-      Order: Number.isFinite(Number(s.Order ?? s.order)) ? Number(s.Order ?? s.order) : 0,
+      Order: Number.isFinite(Number(s.Order ?? s.order)) && String(s.Order ?? s.order).trim() !== ""
+        ? Number(s.Order ?? s.order)
+        : idx + 1,
       Date_Added: s.Date_Added || s.Date || "",
-      Visible: s.Visible === undefined ? true : Boolean(s.Visible && String(s.Visible).toLowerCase() !== "false")
+      Visible: isVisibleSec
     };
   };
 
@@ -1473,7 +1485,7 @@ function compactLibraryForCache(data) {
     updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : "",
     videos: Array.isArray(data.videos) ? data.videos.map(trimVideo) : [],
     playlists: Array.isArray(data.playlists) ? data.playlists.map(trimPlaylist) : [],
-    sections: rawSections.map(normalizeSection).filter(s => s.Title)
+    sections: rawSections.map((s, idx) => normalizeSection(s, idx)).filter(s => s.Title)
   };
 }
 
@@ -3128,7 +3140,8 @@ function resolveSectionVideos(section, allVideos = []) {
   pickedIds.forEach((rawRef) => {
     const ref = String(rawRef || "").trim();
     if (!ref) return;
-    pushEntry(byId.get(ref) || byYtId.get(ref));
+    const ytRef = extractYouTubeID(ref);
+    pushEntry(byId.get(ref) || byYtId.get(ref) || (ytRef ? byYtId.get(ytRef) : null));
   });
 
   const catFilter = String(section.Category_Filter || "").trim().toLowerCase();
