@@ -12,6 +12,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycby_Lxcf0X0bDVZF6hqKcl42
 let libraryData = null;
 let currentCategory = "All";
 let currentPlaylistCategory = "All";
+let activeSectionFilterId = "";
 
 const CACHE_KEY = "shalomLibraryCache";
 const MIN_REVALIDATE_MS = 60 * 1000;
@@ -1429,12 +1430,50 @@ function compactLibraryForCache(data) {
     Visible: p.Visible ?? true
   });
 
+  const normalizeSection = s => {
+    let videoIds = [];
+    if (Array.isArray(s.Video_IDs)) {
+      videoIds = s.Video_IDs.map(v => String(v || "").trim()).filter(Boolean);
+    } else if (typeof s.Video_IDs === "string" && s.Video_IDs.trim()) {
+      const raw = s.Video_IDs.trim();
+      if (raw.startsWith("[")) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) videoIds = parsed.map(v => String(v || "").trim()).filter(Boolean);
+        } catch {
+          videoIds = raw.split(",").map(v => v.trim()).filter(Boolean);
+        }
+      } else {
+        videoIds = raw.split(",").map(v => v.trim()).filter(Boolean);
+      }
+    }
+    return {
+      ID: s.ID || s.id || "",
+      Title: String(s.Title || s.title || "").trim(),
+      Subtitle: String(s.Subtitle || s.subtitle || "").trim(),
+      Description: String(s.Description || s.description || "").slice(0, 300),
+      Video_IDs: videoIds,
+      Category_Filter: String(s.Category_Filter || s.categoryFilter || s.Category || "").trim(),
+      Layout: String(s.Layout || s.layout || "row").trim().toLowerCase() === "grid" ? "grid" : "row",
+      Order: Number.isFinite(Number(s.Order ?? s.order)) ? Number(s.Order ?? s.order) : 0,
+      Date_Added: s.Date_Added || s.Date || "",
+      Visible: s.Visible === undefined ? true : Boolean(s.Visible && String(s.Visible).toLowerCase() !== "false")
+    };
+  };
+
+  const rawSections = Array.isArray(data.sections)
+    ? data.sections
+    : Array.isArray(data.customSections)
+    ? data.customSections
+    : [];
+
   return {
     success: true,
     libraryVersion: Number.isInteger(Number(data.libraryVersion)) ? Number(data.libraryVersion) : null,
     updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : "",
     videos: Array.isArray(data.videos) ? data.videos.map(trimVideo) : [],
-    playlists: Array.isArray(data.playlists) ? data.playlists.map(trimPlaylist) : []
+    playlists: Array.isArray(data.playlists) ? data.playlists.map(trimPlaylist) : [],
+    sections: rawSections.map(normalizeSection).filter(s => s.Title)
   };
 }
 
@@ -1454,9 +1493,13 @@ function getLibraryFingerprint(data) {
   if (!data) return "";
   const vids = Array.isArray(data.videos) ? data.videos : [];
   const pls = Array.isArray(data.playlists) ? data.playlists : [];
+  const secs = Array.isArray(data.sections) ? data.sections : [];
   const vHead = vids[0]?.YouTube_ID || vids[0]?.ID || "";
   const pHead = pls[0]?.Playlist_ID || pls[0]?.ID || "";
-  return `${data.libraryVersion || ""}:${vids.length}:${pls.length}:${vHead}:${pHead}`;
+  const secHash = secs
+    .map(s => `${s.ID}:${s.Title}:${s.Layout}:${s.Order}:${s.Category_Filter}:${(s.Video_IDs || []).length}:${s.Visible}`)
+    .join("|");
+  return `${data.libraryVersion || ""}:${vids.length}:${pls.length}:${secs.length}:${vHead}:${pHead}:${secHash}`;
 }
 
 function loadCachedLibrary() {
@@ -1467,7 +1510,8 @@ function loadCachedLibrary() {
     const parsed = JSON.parse(cached);
     const videos = Array.isArray(parsed?.data?.videos) ? parsed.data.videos : [];
     const playlists = Array.isArray(parsed?.data?.playlists) ? parsed.data.playlists : [];
-    if (!parsed.data || !parsed.time || (!videos.length && !playlists.length)) {
+    const sections = Array.isArray(parsed?.data?.sections) ? parsed.data.sections : [];
+    if (!parsed.data || !parsed.time || (!videos.length && !playlists.length && !sections.length)) {
       return { loaded: false, ageMs: Infinity };
     }
 
@@ -1608,7 +1652,8 @@ function loadLibrary(forceRefresh = false) {
       }
       const data = await res.json();
       const hasItems = (Array.isArray(data?.videos) && data.videos.length > 0) ||
-        (Array.isArray(data?.playlists) && data.playlists.length > 0);
+        (Array.isArray(data?.playlists) && data.playlists.length > 0) ||
+        (Array.isArray(data?.sections) && data.sections.length > 0);
       if (data && data.success && hasItems) {
         window.videoLibraryCallback(data);
       } else {
@@ -1637,7 +1682,7 @@ window.videoLibraryCallback = function(data) {
   }
 
   const nextData = compactLibraryForCache(data);
-  if (!nextData.videos.length && !nextData.playlists.length) {
+  if (!nextData.videos.length && !nextData.playlists.length && !nextData.sections.length) {
     if (!libraryData) {
       showError(t("libraryError"));
     }
@@ -1678,6 +1723,7 @@ window.videoLibraryCallback = function(data) {
 function renderLibrary(data) {
   const videos = data.videos || [];
   const playlists = data.playlists || [];
+  const sections = data.sections || [];
 
   videosLimit = VIDEOS_PAGE_SIZE;
   playlistsLimit = PLAYLISTS_PAGE_SIZE;
@@ -1694,6 +1740,7 @@ function renderLibrary(data) {
   updateHeroShowcase(videos);
   renderHomeVideos(videos);
   renderHomePlaylists(playlists);
+  renderHomeCustomSections(sections, videos);
   clearLibrarySkeletonAriaBusy();
 
   renderFavorites();
@@ -3036,6 +3083,127 @@ function renderHomePlaylists(playlists) {
   markAlreadyLoadedThumbs();
 }
 
+function resolveSectionVideos(section, allVideos = []) {
+  if (!section) return [];
+  const visibleVideos = (allVideos || []).filter(v => isVisible(v) && validVideo(v));
+  const byId = new Map();
+  const byYtId = new Map();
+
+  visibleVideos.forEach((v, idx) => {
+    const id = String(v.ID || v.id || "").trim();
+    const ytId = extractYouTubeID(v);
+    if (id && !byId.has(id)) byId.set(id, { item: v, idx });
+    if (ytId && !byYtId.has(ytId)) byYtId.set(ytId, { item: v, idx });
+  });
+
+  const result = [];
+  const seenKey = new Set();
+
+  const pushEntry = (entry) => {
+    if (!entry) return;
+    const ytId = extractYouTubeID(entry.item);
+    const dedupe = ytId || String(entry.item.ID || entry.item.id || entry.idx);
+    if (seenKey.has(dedupe)) return;
+    seenKey.add(dedupe);
+    result.push(entry);
+  };
+
+  const pickedIds = Array.isArray(section.Video_IDs) ? section.Video_IDs : [];
+  pickedIds.forEach((rawRef) => {
+    const ref = String(rawRef || "").trim();
+    if (!ref) return;
+    pushEntry(byId.get(ref) || byYtId.get(ref));
+  });
+
+  const catFilter = String(section.Category_Filter || "").trim().toLowerCase();
+  if (catFilter) {
+    visibleVideos.forEach((v, idx) => {
+      if (String(v.Category || "").trim().toLowerCase() === catFilter) {
+        pushEntry({ item: v, idx });
+      }
+    });
+  }
+
+  return result;
+}
+
+function openCustomSectionInVideos(sectionId) {
+  activeSectionFilterId = String(sectionId || "");
+  currentCategory = "All";
+  videosLimit = VIDEOS_PAGE_SIZE;
+  document.querySelectorAll("#filters .filter").forEach(btn => {
+    btn.classList.toggle("active", (btn.dataset.category || "") === "All");
+  });
+  const searchEl = document.getElementById("search");
+  if (searchEl) searchEl.value = "";
+  renderVideos(libraryData?.videos || []);
+  if (typeof showView === "function") showView("videos");
+}
+
+function renderHomeCustomSections(sections, videos) {
+  const container = document.getElementById("homeCustomSections");
+  if (!container) return;
+
+  const list = Array.isArray(sections) ? sections : [];
+  const visibleSections = list
+    .filter(sec => sec && sec.Title && sec.Visible !== false && String(sec.Visible).toLowerCase() !== "false")
+    .slice()
+    .sort((a, b) => (Number(a.Order) || 0) - (Number(b.Order) || 0));
+
+  if (!visibleSections.length) {
+    container.innerHTML = "";
+    return;
+  }
+
+  const isTe = getPreferredLanguage() === "te";
+  const defaultEyebrow = isTe ? "ప్రత్యేక సేకరణ" : "CURATED SECTION";
+  const viewAllLabel = t("viewAllBtn");
+  const swipeHint = t("swipeVideosHint");
+
+  const blocks = visibleSections
+    .map((sec) => {
+      const resolved = resolveSectionVideos(sec, videos);
+      if (!resolved.length) return "";
+      const isGrid = String(sec.Layout || "row").toLowerCase() === "grid";
+      const cardsHtml = resolved
+        .map(({ item, idx }) => createVideoCard(item, idx))
+        .join("");
+
+      return `
+        <div class="home-content home-custom-section" data-custom-section-id="${escapeHTML(sec.ID || "")}">
+          <div class="home-section-heading">
+            <div>
+              <div class="eyebrow">${escapeHTML(sec.Subtitle || defaultEyebrow)}</div>
+              <h2>${escapeHTML(sec.Title)}</h2>
+            </div>
+            <button class="view-all" type="button" data-open-custom-section="${escapeHTML(sec.ID || "")}">
+              ${escapeHTML(viewAllLabel)}
+            </button>
+          </div>
+          ${sec.Description ? `<p class="custom-section-desc">${escapeHTML(sec.Description)}</p>` : ""}
+          <div class="${isGrid ? "home-custom-grid" : "horizontal-row"}">
+            ${cardsHtml}
+          </div>
+          ${isGrid ? "" : `<p class="row-hint">${escapeHTML(swipeHint)}</p>`}
+        </div>
+      `;
+    })
+    .filter(Boolean);
+
+  container.innerHTML = blocks.join("");
+
+  if (!container.dataset.boundSectionNav) {
+    container.dataset.boundSectionNav = "1";
+    container.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-open-custom-section]");
+      if (!btn) return;
+      openCustomSectionInVideos(btn.dataset.openCustomSection || "");
+    });
+  }
+
+  markAlreadyLoadedThumbs();
+}
+
 
 /* ==========================================
    CATEGORY FILTERS (VIDEOS & PLAYLISTS)
@@ -3121,6 +3289,7 @@ function renderPlaylistCategories() {
 }
 
 function setLibraryCategory(category, button) {
+  activeSectionFilterId = "";
   currentCategory = category;
   videosLimit = VIDEOS_PAGE_SIZE;
 
@@ -3128,7 +3297,7 @@ function setLibraryCategory(category, button) {
     item.classList.remove("active");
   });
 
-  button.classList.add("active");
+  if (button) button.classList.add("active");
   renderVideos(libraryData?.videos || []);
 }
 
@@ -3208,25 +3377,42 @@ function renderVideos(videos) {
   const empty = document.getElementById("noVideos");
   const loadMoreWrap = document.getElementById("loadMoreVideosWrap");
   const loadMoreBtn = document.getElementById("loadMoreVideosBtn");
+  const secBanner = document.getElementById("activeSectionFilterBanner");
+  const secBannerText = document.getElementById("activeSectionFilterText");
   if (!grid) return;
 
   const query = (document.getElementById("search")?.value || "").trim().toLowerCase();
   const sortBy = document.getElementById("videoSort")?.value || "default";
 
-  const filtered = videos
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => {
-      const category = String(item.Category || "").trim();
-      const matchesCategory =
-        currentCategory === "All" || category === currentCategory;
+  let baseList = null;
+  const activeSec = activeSectionFilterId
+    ? (libraryData?.sections || []).find(s => String(s.ID || "") === activeSectionFilterId)
+    : null;
 
-      return (
-        isVisible(item) &&
-        validVideo(item) &&
-        matchesSearchQuery(item, query) &&
-        matchesCategory
-      );
-    });
+  if (activeSec) {
+    baseList = resolveSectionVideos(activeSec, videos).map(({ item, idx }) => ({ item, index: idx }));
+    if (secBanner && secBannerText) {
+      secBannerText.innerHTML = `Section: <strong>${escapeHTML(activeSec.Title)}</strong> · ${baseList.length} video${baseList.length === 1 ? "" : "s"}`;
+      secBanner.hidden = false;
+    }
+  } else {
+    activeSectionFilterId = "";
+    if (secBanner) secBanner.hidden = true;
+    baseList = videos.map((item, index) => ({ item, index }));
+  }
+
+  const filtered = baseList.filter(({ item }) => {
+    const category = String(item.Category || "").trim();
+    const matchesCategory =
+      currentCategory === "All" || category === currentCategory;
+
+    return (
+      isVisible(item) &&
+      validVideo(item) &&
+      matchesSearchQuery(item, query) &&
+      matchesCategory
+    );
+  });
 
   const sorted = sortLibraryEntries(filtered, sortBy);
   const visibleSlice = sorted.slice(0, videosLimit);
@@ -3249,6 +3435,12 @@ function renderVideos(videos) {
 
   markAlreadyLoadedThumbs();
 }
+
+document.getElementById("clearSectionFilterBtn")?.addEventListener("click", () => {
+  activeSectionFilterId = "";
+  videosLimit = VIDEOS_PAGE_SIZE;
+  renderVideos(libraryData?.videos || []);
+});
 
 
 /* ==========================================
@@ -4956,8 +5148,9 @@ async function initIntroReveal() {
 let adminBearerToken = null;
 let adminEnvManaged = false;
 let adminActiveTab = "videos";
-let adminLibraryState = { videos: [], playlists: [] };
+let adminLibraryState = { videos: [], playlists: [], sections: [] };
 let adminConfirmDeleteKey = "";
+let adminSectionSelectedIds = [];
 
 function formatSheetSyncToast(baseMessage, sheetSync) {
   if (!sheetSync) return baseMessage;
@@ -5084,7 +5277,8 @@ async function loadAdminLibrary(forceRefresh = false) {
 
   adminLibraryState = {
     videos: Array.isArray(data.videos) ? data.videos : [],
-    playlists: Array.isArray(data.playlists) ? data.playlists : []
+    playlists: Array.isArray(data.playlists) ? data.playlists : [],
+    sections: Array.isArray(data.sections) ? data.sections : []
   };
   renderAdminStats();
   renderAdminItems();
@@ -5094,9 +5288,11 @@ async function loadAdminLibrary(forceRefresh = false) {
 function renderAdminStats() {
   const videos = adminLibraryState.videos;
   const playlists = adminLibraryState.playlists;
+  const sections = adminLibraryState.sections || [];
   const hiddenCount =
     videos.filter(v => v.Visible === false).length +
-    playlists.filter(p => p.Visible === false).length;
+    playlists.filter(p => p.Visible === false).length +
+    sections.filter(s => s.Visible === false).length;
   const featuredCount =
     videos.filter(v => Boolean(v.Featured)).length +
     playlists.filter(p => Boolean(p.Featured)).length;
@@ -5108,14 +5304,21 @@ function renderAdminStats() {
 
   setStat("adminStatVideos", videos.length);
   setStat("adminStatPlaylists", playlists.length);
+  setStat("adminStatSections", sections.length);
   setStat("adminStatHidden", hiddenCount);
   setStat("adminStatFeatured", featuredCount);
   setStat("adminTabVideosCount", videos.length);
   setStat("adminTabPlaylistsCount", playlists.length);
+  setStat("adminTabSectionsCount", sections.length);
 
   const newBtn = document.getElementById("adminNewItemBtn");
   if (newBtn) {
-    newBtn.textContent = adminActiveTab === "videos" ? "+ Add New Video" : "+ Add New Playlist";
+    newBtn.textContent =
+      adminActiveTab === "sections"
+        ? "+ Add Custom Section"
+        : adminActiveTab === "playlists"
+        ? "+ Add New Playlist"
+        : "+ Add New Video";
   }
 }
 
@@ -5125,6 +5328,73 @@ function renderAdminItems() {
 
   const query = (document.getElementById("adminSearchInput")?.value || "").trim().toLowerCase();
   const statusFilter = document.getElementById("adminStatusFilter")?.value || "all";
+
+  if (adminActiveTab === "sections") {
+    const sectionsList = (adminLibraryState.sections || [])
+      .slice()
+      .sort((a, b) => (Number(a.Order) || 0) - (Number(b.Order) || 0));
+
+    const filteredSections = sectionsList.filter((sec) => {
+      const visible = sec.Visible !== false;
+      if (statusFilter === "visible" && !visible) return false;
+      if (statusFilter === "hidden" && visible) return false;
+      if (!query) return true;
+      const haystack = [sec.Title, sec.Subtitle, sec.Category_Filter, sec.Description]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+
+    if (!filteredSections.length) {
+      listEl.innerHTML = `<p class="empty">No custom sections yet. Click "+ Add Custom Section" above to create a section for your installed app.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = filteredSections
+      .map((sec, idx) => {
+        const id = String(sec.ID || "");
+        const visible = sec.Visible !== false;
+        const isConfirming = adminConfirmDeleteKey === `sections:${id}`;
+        const matched = resolveSectionVideos(sec, adminLibraryState.videos || []);
+        const firstVideo = matched[0]?.item;
+        const thumbUrl = firstVideo
+          ? getPreferredThumbnail(firstVideo.YouTube_ID || extractAnyYouTubeVideoId(firstVideo.YouTube_URL || ""))
+          : "./logo.png";
+        const layoutLabel = String(sec.Layout || "row").toLowerCase() === "grid" ? "Grid" : "Swipe Row";
+        const countLabel = `${matched.length} video${matched.length === 1 ? "" : "s"}`;
+
+        return `
+          <div class="admin-item-row${visible ? "" : " is-hidden-item"}" data-admin-id="${escapeHTML(id)}">
+            <img class="admin-item-thumb" src="${escapeHTML(thumbUrl || "./logo.png")}" alt="" loading="lazy">
+            <div class="admin-item-meta">
+              <div class="admin-item-title">${escapeHTML(sec.Title || "Untitled Section")}</div>
+              <div class="admin-item-sub">
+                <span class="admin-badge ${visible ? "visible" : "hidden-badge"}">${visible ? "Visible" : "Hidden"}</span>
+                <span class="admin-badge featured">${escapeHTML(countLabel)}</span>
+                <span class="admin-badge">${escapeHTML(layoutLabel)}</span>
+                <span class="admin-badge">Order #${Number(sec.Order) || (idx + 1)}</span>
+                ${sec.Category_Filter ? `<span>Category: ${escapeHTML(sec.Category_Filter)}</span>` : ""}
+              </div>
+            </div>
+            <div class="admin-item-actions">
+              <button type="button" class="admin-btn-sm" data-admin-action="move-up" data-id="${escapeHTML(id)}" title="Move Up" ${idx === 0 ? "disabled" : ""}>↑</button>
+              <button type="button" class="admin-btn-sm" data-admin-action="move-down" data-id="${escapeHTML(id)}" title="Move Down" ${idx === filteredSections.length - 1 ? "disabled" : ""}>↓</button>
+              <button type="button" class="admin-btn-sm" data-admin-action="edit" data-id="${escapeHTML(id)}">Edit</button>
+              <button type="button" class="admin-btn-sm" data-admin-action="toggle-visible" data-id="${escapeHTML(id)}">${visible ? "Hide" : "Show"}</button>
+              ${
+                isConfirming
+                  ? `<button type="button" class="admin-btn-sm danger-solid" data-admin-action="confirm-delete" data-id="${escapeHTML(id)}">Confirm Delete</button>
+                     <button type="button" class="admin-btn-sm" data-admin-action="cancel-delete">Cancel</button>`
+                  : `<button type="button" class="admin-btn-sm danger" data-admin-action="ask-delete" data-id="${escapeHTML(id)}">Delete</button>`
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+    return;
+  }
 
   const sourceList =
     adminActiveTab === "videos" ? adminLibraryState.videos : adminLibraryState.playlists;
@@ -5218,8 +5488,42 @@ function toDateInputValue(raw) {
   return new Date(parsed).toISOString().slice(0, 10);
 }
 
+function renderVideoSectionCheckboxes(video = null) {
+  const wrap = document.getElementById("adminVideoSectionsWrap");
+  const container = document.getElementById("adminVideoSectionsChecks");
+  if (!wrap || !container) return;
+
+  const sections = adminLibraryState.sections || [];
+  if (!sections.length) {
+    wrap.hidden = true;
+    container.innerHTML = "";
+    return;
+  }
+
+  const videoId = video ? String(video.ID || "") : "";
+  const ytId = video ? extractYouTubeID(video) : "";
+
+  wrap.hidden = false;
+  container.innerHTML = sections
+    .map((sec) => {
+      const secIds = Array.isArray(sec.Video_IDs) ? sec.Video_IDs : [];
+      const isInSec = Boolean(
+        (videoId && secIds.includes(videoId)) || (ytId && secIds.includes(ytId))
+      );
+      return `
+        <label class="admin-check-label">
+          <input type="checkbox" class="admin-video-sec-check" value="${escapeHTML(sec.ID || "")}" ${isInSec ? "checked" : ""}>
+          <span>${escapeHTML(sec.Title || "Section")}</span>
+        </label>
+      `;
+    })
+    .join("");
+}
+
 function openVideoEditor(video = null) {
   document.getElementById("adminPlaylistEditorPanel").hidden = true;
+  const secPanel = document.getElementById("adminSectionEditorPanel");
+  if (secPanel) secPanel.hidden = true;
   const panel = document.getElementById("adminVideoEditorPanel");
   const titleEl = document.getElementById("adminVideoFormTitle");
   showAdminBoxError("adminVideoFormError", "");
@@ -5236,8 +5540,120 @@ function openVideoEditor(video = null) {
   document.getElementById("adminVideoVisible").checked = video ? video.Visible !== false : true;
   document.getElementById("adminVideoFeatured").checked = video ? Boolean(video.Featured) : false;
 
+  renderVideoSectionCheckboxes(video);
   if (titleEl) titleEl.textContent = video ? "Edit Video" : "Add New Video";
   updateAdminVideoPreview();
+  if (panel) {
+    panel.hidden = false;
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
+function renderAdminSectionVideoPicker() {
+  const listEl = document.getElementById("adminSectionVideoPicker");
+  const countEl = document.getElementById("adminSectionSelectedCount");
+  if (!listEl) return;
+
+  const selectedSet = new Set(adminSectionSelectedIds);
+  if (countEl) {
+    countEl.textContent = `${selectedSet.size} video${selectedSet.size === 1 ? "" : "s"} selected`;
+  }
+
+  const q = (document.getElementById("adminSectionVideoSearch")?.value || "").trim().toLowerCase();
+  const allVideos = adminLibraryState.videos || [];
+  const filtered = allVideos.filter((v) => {
+    if (!q) return true;
+    const text = [v.Title, v.Category, v.Preacher].filter(Boolean).join(" ").toLowerCase();
+    return text.includes(q);
+  });
+
+  if (!filtered.length) {
+    listEl.innerHTML = `<p class="empty">No videos match your search. You can paste a new YouTube URL below to add one right into this section.</p>`;
+    return;
+  }
+
+  // Show selected videos first for clarity
+  const ordered = filtered.slice().sort((a, b) => {
+    const aSel = selectedSet.has(String(a.ID || "")) || selectedSet.has(extractYouTubeID(a));
+    const bSel = selectedSet.has(String(b.ID || "")) || selectedSet.has(extractYouTubeID(b));
+    if (aSel === bSel) return 0;
+    return aSel ? -1 : 1;
+  });
+
+  listEl.innerHTML = ordered
+    .map((v) => {
+      const id = String(v.ID || "");
+      const ytId = extractYouTubeID(v);
+      const checked = (id && selectedSet.has(id)) || (ytId && selectedSet.has(ytId));
+      const thumb = getPreferredThumbnail(ytId || extractAnyYouTubeVideoId(v.YouTube_URL || ""));
+      const subParts = [v.Category || "", v.Preacher || ""].filter(Boolean).join(" · ");
+      return `
+        <label class="admin-picker-card${checked ? " is-selected" : ""}">
+          <input type="checkbox" class="admin-picker-check" value="${escapeHTML(id || ytId)}" ${checked ? "checked" : ""}>
+          <img class="admin-picker-thumb" src="${escapeHTML(thumb || "./logo.png")}" alt="" loading="lazy">
+          <div class="admin-picker-meta">
+            <div class="admin-picker-title">${escapeHTML(v.Title || "Untitled")}</div>
+            <div class="admin-picker-sub">${escapeHTML(subParts || "Video")}</div>
+          </div>
+        </label>
+      `;
+    })
+    .join("");
+}
+
+function populateAdminSectionCategorySelect(currentVal = "") {
+  const selectEl = document.getElementById("adminSectionCategoryFilter");
+  if (!selectEl) return;
+  const cats = [
+    ...new Set(
+      (adminLibraryState.videos || [])
+        .map(v => String(v.Category || "").trim())
+        .filter(Boolean)
+    )
+  ].sort((a, b) => a.localeCompare(b));
+
+  if (currentVal && !cats.includes(currentVal)) {
+    cats.unshift(currentVal);
+  }
+
+  selectEl.innerHTML = `<option value="">None — Display only selected videos below</option>` +
+    cats.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join("");
+  selectEl.value = currentVal || "";
+}
+
+function openSectionEditor(section = null) {
+  document.getElementById("adminVideoEditorPanel").hidden = true;
+  document.getElementById("adminPlaylistEditorPanel").hidden = true;
+  const panel = document.getElementById("adminSectionEditorPanel");
+  const titleEl = document.getElementById("adminSectionFormTitle");
+  showAdminBoxError("adminSectionFormError", "");
+
+  document.getElementById("adminSectionEditId").value = section ? String(section.ID || "") : "";
+  document.getElementById("adminSectionTitle").value = section ? section.Title || "" : "";
+  document.getElementById("adminSectionSubtitle").value = section ? section.Subtitle || "" : "";
+  document.getElementById("adminSectionLayout").value =
+    section && String(section.Layout || "").toLowerCase() === "grid" ? "grid" : "row";
+  document.getElementById("adminSectionOrder").value = section
+    ? String(Number.isFinite(Number(section.Order)) ? section.Order : 1)
+    : String((adminLibraryState.sections || []).length + 1);
+  document.getElementById("adminSectionDescription").value = section ? section.Description || "" : "";
+  document.getElementById("adminSectionVisible").checked = section ? section.Visible !== false : true;
+
+  const searchInput = document.getElementById("adminSectionVideoSearch");
+  if (searchInput) searchInput.value = "";
+  const quickUrl = document.getElementById("adminSectionQuickUrl");
+  if (quickUrl) quickUrl.value = "";
+  const quickTitle = document.getElementById("adminSectionQuickTitle");
+  if (quickTitle) quickTitle.value = "";
+
+  adminSectionSelectedIds = section && Array.isArray(section.Video_IDs)
+    ? [...section.Video_IDs]
+    : [];
+
+  populateAdminSectionCategorySelect(section ? section.Category_Filter || "" : "");
+  renderAdminSectionVideoPicker();
+
+  if (titleEl) titleEl.textContent = section ? "Edit Custom Section" : "Create Custom Section";
   if (panel) {
     panel.hidden = false;
     panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -6219,11 +6635,15 @@ function initPastorAdmin() {
 
     const tabBtn = event.target.closest("[data-admin-tab]");
     if (tabBtn) {
-      adminActiveTab = tabBtn.dataset.adminTab === "playlists" ? "playlists" : "videos";
+      const targetTab = tabBtn.dataset.adminTab;
+      adminActiveTab = targetTab === "sections" ? "sections" : targetTab === "playlists" ? "playlists" : "videos";
       document.getElementById("adminTabVideosBtn")?.classList.toggle("active", adminActiveTab === "videos");
       document.getElementById("adminTabPlaylistsBtn")?.classList.toggle("active", adminActiveTab === "playlists");
+      document.getElementById("adminTabSectionsBtn")?.classList.toggle("active", adminActiveTab === "sections");
       document.getElementById("adminVideoEditorPanel").hidden = true;
       document.getElementById("adminPlaylistEditorPanel").hidden = true;
+      const secPanel = document.getElementById("adminSectionEditorPanel");
+      if (secPanel) secPanel.hidden = true;
       adminConfirmDeleteKey = "";
       renderAdminStats();
       renderAdminItems();
@@ -6236,20 +6656,51 @@ function initPastorAdmin() {
     const id = actionBtn.dataset.id || "";
 
     if (action === "edit") {
-      if (adminActiveTab === "videos") {
+      if (adminActiveTab === "sections") {
+        const sec = (adminLibraryState.sections || []).find(s => s.ID === id);
+        if (sec) openSectionEditor(sec);
+      } else if (adminActiveTab === "videos") {
         const video = adminLibraryState.videos.find(v => v.ID === id);
         if (video) openVideoEditor(video);
       } else {
         const playlist = adminLibraryState.playlists.find(p => p.ID === id);
         if (playlist) openPlaylistEditor(playlist);
       }
+    } else if (action === "move-up" || action === "move-down") {
+      const sorted = (adminLibraryState.sections || [])
+        .slice()
+        .sort((a, b) => (Number(a.Order) || 0) - (Number(b.Order) || 0));
+      const idx = sorted.findIndex(s => s.ID === id);
+      const swapIdx = action === "move-up" ? idx - 1 : idx + 1;
+      if (idx === -1 || swapIdx < 0 || swapIdx >= sorted.length) return;
+      [sorted[idx], sorted[swapIdx]] = [sorted[swapIdx], sorted[idx]];
+      const orderIds = sorted.map(s => s.ID);
+      adminApiFetch("./api/admin/sections/reorder", {
+        method: "POST",
+        body: JSON.stringify({ orderIds })
+      }).then(async ({ ok, data }) => {
+        if (ok && data.success) {
+          showToast("Section order updated");
+          await loadAdminLibrary();
+          loadLibrary(true);
+        } else {
+          showToast(data.message || "Could not reorder sections");
+        }
+      });
     } else if (action === "toggle-visible") {
-      const list = adminActiveTab === "videos" ? adminLibraryState.videos : adminLibraryState.playlists;
+      const list =
+        adminActiveTab === "sections"
+          ? adminLibraryState.sections || []
+          : adminActiveTab === "videos"
+          ? adminLibraryState.videos
+          : adminLibraryState.playlists;
       const item = list.find(entry => entry.ID === id);
       if (!item) return;
       const nextVisible = item.Visible === false;
       const endpoint =
-        adminActiveTab === "videos"
+        adminActiveTab === "sections"
+          ? `./api/admin/sections/${encodeURIComponent(id)}`
+          : adminActiveTab === "videos"
           ? `./api/admin/videos/${encodeURIComponent(id)}`
           : `./api/admin/playlists/${encodeURIComponent(id)}`;
       adminApiFetch(endpoint, {
@@ -6272,13 +6723,21 @@ function initPastorAdmin() {
       renderAdminItems();
     } else if (action === "confirm-delete") {
       const endpoint =
-        adminActiveTab === "videos"
+        adminActiveTab === "sections"
+          ? `./api/admin/sections/${encodeURIComponent(id)}`
+          : adminActiveTab === "videos"
           ? `./api/admin/videos/${encodeURIComponent(id)}`
           : `./api/admin/playlists/${encodeURIComponent(id)}`;
       adminApiFetch(endpoint, { method: "DELETE" }).then(async ({ ok, data }) => {
         adminConfirmDeleteKey = "";
         if (ok && data.success) {
-          showToast(formatSheetSyncToast(adminActiveTab === "videos" ? "Video deleted" : "Playlist deleted", data.sheetSync));
+          const deletedLabel =
+            adminActiveTab === "sections"
+              ? "Custom section deleted"
+              : adminActiveTab === "videos"
+              ? "Video deleted"
+              : "Playlist deleted";
+          showToast(formatSheetSyncToast(deletedLabel, data.sheetSync));
           await loadAdminLibrary();
           loadLibrary(true);
         } else {
@@ -6354,6 +6813,7 @@ function initPastorAdmin() {
       if (node) node.hidden = true;
     };
     hideEl("adminVideoEditorPanel");
+    hideEl("adminSectionEditorPanel");
     hideEl("adminPlaylistEditorPanel");
     hideEl("adminViewerPwPanel");
     hideEl("adminChangePwPanel");
@@ -6368,7 +6828,9 @@ function initPastorAdmin() {
   });
 
   document.getElementById("adminNewItemBtn")?.addEventListener("click", () => {
-    if (adminActiveTab === "videos") {
+    if (adminActiveTab === "sections") {
+      openSectionEditor(null);
+    } else if (adminActiveTab === "videos") {
       openVideoEditor(null);
     } else {
       openPlaylistEditor(null);
@@ -6667,6 +7129,128 @@ function initPastorAdmin() {
     document.getElementById("adminPlaylistEditorPanel").hidden = true;
   });
 
+  document.getElementById("adminCancelSectionBtn")?.addEventListener("click", () => {
+    const panel = document.getElementById("adminSectionEditorPanel");
+    if (panel) panel.hidden = true;
+  });
+  document.getElementById("adminSectionCancelBtn2")?.addEventListener("click", () => {
+    const panel = document.getElementById("adminSectionEditorPanel");
+    if (panel) panel.hidden = true;
+  });
+
+  document.getElementById("adminSectionVideoSearch")?.addEventListener("input", renderAdminSectionVideoPicker);
+
+  document.getElementById("adminSectionClearSelectionBtn")?.addEventListener("click", () => {
+    adminSectionSelectedIds = [];
+    renderAdminSectionVideoPicker();
+  });
+
+  document.getElementById("adminSectionVideoPicker")?.addEventListener("change", (e) => {
+    const cb = e.target.closest(".admin-picker-check");
+    if (!cb) return;
+    const vidId = String(cb.value || "").trim();
+    if (!vidId) return;
+    if (cb.checked) {
+      if (!adminSectionSelectedIds.includes(vidId)) {
+        adminSectionSelectedIds.push(vidId);
+      }
+    } else {
+      adminSectionSelectedIds = adminSectionSelectedIds.filter(id => id !== vidId);
+    }
+    const card = cb.closest(".admin-picker-card");
+    if (card) card.classList.toggle("is-selected", cb.checked);
+    const countEl = document.getElementById("adminSectionSelectedCount");
+    if (countEl) {
+      countEl.textContent = `${adminSectionSelectedIds.length} video${adminSectionSelectedIds.length === 1 ? "" : "s"} selected`;
+    }
+  });
+
+  document.getElementById("adminSectionQuickAddBtn")?.addEventListener("click", async () => {
+    showAdminBoxError("adminSectionFormError", "");
+    const urlInput = document.getElementById("adminSectionQuickUrl");
+    const titleInput = document.getElementById("adminSectionQuickTitle");
+    const btn = document.getElementById("adminSectionQuickAddBtn");
+    const ytUrl = urlInput?.value.trim() || "";
+    const vidTitle = titleInput?.value.trim() || "";
+
+    if (!ytUrl || !vidTitle) {
+      showAdminBoxError("adminSectionFormError", "Enter both a YouTube URL and Video Title to quick-add.");
+      return;
+    }
+
+    if (btn) btn.disabled = true;
+    try {
+      const cat = document.getElementById("adminSectionCategoryFilter")?.value.trim() || "Message";
+      const { ok, data } = await adminApiFetch("./api/admin/videos", {
+        method: "POST",
+        body: JSON.stringify({
+          Title: vidTitle,
+          YouTube_URL: ytUrl,
+          Category: cat,
+          Visible: true
+        })
+      });
+      if (ok && data?.success && data.video) {
+        adminLibraryState.videos.unshift(data.video);
+        const newId = String(data.video.ID || "");
+        if (newId && !adminSectionSelectedIds.includes(newId)) {
+          adminSectionSelectedIds.unshift(newId);
+        }
+        if (urlInput) urlInput.value = "";
+        if (titleInput) titleInput.value = "";
+        renderAdminStats();
+        renderAdminSectionVideoPicker();
+        showToast("Video added & selected for this section");
+      } else {
+        showAdminBoxError("adminSectionFormError", data?.message || "Could not quick-add video.");
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
+  document.getElementById("adminSectionForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAdminBoxError("adminSectionFormError", "");
+    const saveBtn = document.getElementById("adminSectionSaveBtn");
+    const editId = document.getElementById("adminSectionEditId").value.trim();
+
+    const payload = {
+      Title: document.getElementById("adminSectionTitle").value.trim(),
+      Subtitle: document.getElementById("adminSectionSubtitle").value.trim(),
+      Description: document.getElementById("adminSectionDescription").value.trim(),
+      Layout: document.getElementById("adminSectionLayout").value || "row",
+      Order: Number(document.getElementById("adminSectionOrder").value || 0),
+      Category_Filter: document.getElementById("adminSectionCategoryFilter").value.trim(),
+      Video_IDs: adminSectionSelectedIds,
+      Visible: document.getElementById("adminSectionVisible").checked
+    };
+
+    const endpoint = editId
+      ? `./api/admin/sections/${encodeURIComponent(editId)}`
+      : "./api/admin/sections";
+    const method = editId ? "PUT" : "POST";
+
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      const { ok, data } = await adminApiFetch(endpoint, {
+        method,
+        body: JSON.stringify(payload)
+      });
+
+      if (ok && data.success) {
+        document.getElementById("adminSectionEditorPanel").hidden = true;
+        showToast(formatSheetSyncToast(editId ? "Custom section updated" : "Custom section added", data.sheetSync));
+        await loadAdminLibrary();
+        loadLibrary(true);
+      } else {
+        showAdminBoxError("adminSectionFormError", data.message || "Could not save custom section.");
+      }
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  });
+
   document.getElementById("adminVideoForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     showAdminBoxError("adminVideoFormError", "");
@@ -6685,6 +7269,12 @@ function initPastorAdmin() {
       Featured: document.getElementById("adminVideoFeatured").checked
     };
 
+    const selectedSecIds = new Set(
+      Array.from(document.querySelectorAll(".admin-video-sec-check:checked"))
+        .map(el => String(el.value || "").trim())
+        .filter(Boolean)
+    );
+
     const endpoint = editId ? `./api/admin/videos/${encodeURIComponent(editId)}` : "./api/admin/videos";
     const method = editId ? "PUT" : "POST";
 
@@ -6696,6 +7286,38 @@ function initPastorAdmin() {
       });
 
       if (ok && data.success) {
+        const savedVideoId = String(data.video?.ID || editId || "").trim();
+        const savedYtId = String(data.video?.YouTube_ID || "").trim();
+
+        if (savedVideoId && (adminLibraryState.sections || []).length) {
+          const updates = [];
+          for (const sec of adminLibraryState.sections) {
+            const currentIds = Array.isArray(sec.Video_IDs) ? [...sec.Video_IDs] : [];
+            const currentlyHas =
+              currentIds.includes(savedVideoId) || (savedYtId && currentIds.includes(savedYtId));
+            const wantsHave = selectedSecIds.has(String(sec.ID || ""));
+            if (wantsHave && !currentlyHas) {
+              updates.push(
+                adminApiFetch(`./api/admin/sections/${encodeURIComponent(sec.ID)}`, {
+                  method: "PUT",
+                  body: JSON.stringify({ Video_IDs: [savedVideoId, ...currentIds] })
+                })
+              );
+            } else if (!wantsHave && currentlyHas) {
+              const nextIds = currentIds.filter(x => x !== savedVideoId && x !== savedYtId);
+              if (nextIds.length || sec.Category_Filter) {
+                updates.push(
+                  adminApiFetch(`./api/admin/sections/${encodeURIComponent(sec.ID)}`, {
+                    method: "PUT",
+                    body: JSON.stringify({ Video_IDs: nextIds })
+                  })
+                );
+              }
+            }
+          }
+          if (updates.length) await Promise.allSettled(updates);
+        }
+
         document.getElementById("adminVideoEditorPanel").hidden = true;
         showToast(formatSheetSyncToast(editId ? "Video updated" : "Video added", data.sheetSync));
         await loadAdminLibrary();
@@ -6950,7 +7572,7 @@ async function getInstalledAppVersion() {
   }
   if (configured && !/^__.*__$/.test(configured)) return configured;
   if (webConfigured) return webConfigured;
-  return "1.0.55";
+  return "1.0.56";
 }
 
 function setUpdateStatus(message, hasUpdate = false) {

@@ -1,13 +1,16 @@
 let adminToken = null;
-let cachedAdminLibrary = { videos: [] };
+let cachedAdminLibrary = { videos: [], sections: [] };
+let selectedSectionVideoIds = new Set();
 
 const setupPanel = document.getElementById("setupPanel");
 const loginPanel = document.getElementById("loginPanel");
 const dashboard = document.getElementById("dashboard");
 const statusText = document.getElementById("status");
 const videoSection = document.getElementById("videoSection");
+const customSectionPanel = document.getElementById("customSectionPanel");
 const liveSection = document.getElementById("liveSection");
 const tabVideosBtn = document.getElementById("tabVideosBtn");
+const tabSectionsBtn = document.getElementById("tabSectionsBtn");
 const tabLiveBtn = document.getElementById("tabLiveBtn");
 
 function setPanel(mode) {
@@ -17,13 +20,19 @@ function setPanel(mode) {
 }
 
 function showAdminTab(tab) {
-  const isVideos = tab === "videos";
-  if (videoSection) videoSection.classList.toggle("hidden", !isVideos);
-  if (liveSection) liveSection.classList.toggle("hidden", isVideos);
-  if (tabVideosBtn) tabVideosBtn.classList.toggle("secondary", !isVideos);
-  if (tabLiveBtn) tabLiveBtn.classList.toggle("secondary", isVideos);
-  if (!isVideos) {
+  const activeTab = tab === "sections" ? "sections" : (tab === "live" ? "live" : "videos");
+  if (videoSection) videoSection.classList.toggle("hidden", activeTab !== "videos");
+  if (customSectionPanel) customSectionPanel.classList.toggle("hidden", activeTab !== "sections");
+  if (liveSection) liveSection.classList.toggle("hidden", activeTab !== "live");
+  if (tabVideosBtn) tabVideosBtn.classList.toggle("secondary", activeTab !== "videos");
+  if (tabSectionsBtn) tabSectionsBtn.classList.toggle("secondary", activeTab !== "sections");
+  if (tabLiveBtn) tabLiveBtn.classList.toggle("secondary", activeTab !== "live");
+  if (activeTab === "live") {
     loadLiveSettings();
+  } else if (activeTab === "sections") {
+    populateSectionCategorySelect();
+    renderSecVideoPicker();
+    renderSectionsList();
   }
 }
 
@@ -145,13 +154,300 @@ function renderLists() {
   });
 }
 
+function getSelectedVideoCountText() {
+  const count = selectedSectionVideoIds.size;
+  return `(${count} selected)`;
+}
+
+function updateSelectedCountDisplay() {
+  const el = document.getElementById("secSelectedCount");
+  if (el) el.textContent = getSelectedVideoCountText();
+}
+
+function populateSectionCategorySelect(preserveVal = null) {
+  const sel = document.getElementById("secCategoryFilter");
+  if (!sel) return;
+  const current = preserveVal !== null ? preserveVal : sel.value;
+  const cats = Array.from(new Set(
+    cachedAdminLibrary.videos
+      .map((v) => String(v.Category || "").trim())
+      .filter(Boolean)
+  )).sort((a, b) => a.localeCompare(b));
+  sel.innerHTML = "";
+  const noneOpt = document.createElement("option");
+  noneOpt.value = "";
+  noneOpt.textContent = "None (only manually selected videos)";
+  sel.appendChild(noneOpt);
+  cats.forEach((cat) => {
+    const opt = document.createElement("option");
+    opt.value = cat;
+    opt.textContent = cat;
+    sel.appendChild(opt);
+  });
+  if (current && !cats.includes(current)) {
+    const extraOpt = document.createElement("option");
+    extraOpt.value = current;
+    extraOpt.textContent = current;
+    sel.appendChild(extraOpt);
+  }
+  sel.value = current || "";
+}
+
+function renderSecVideoPicker() {
+  const pickerEl = document.getElementById("secVideoPicker");
+  if (!pickerEl) return;
+  const q = String(document.getElementById("secVideoSearch")?.value || "").trim().toLowerCase();
+  const list = cachedAdminLibrary.videos.filter((v) => {
+    if (!q) return true;
+    const hay = `${v.Title || ""} ${v.Category || ""} ${v.Preacher || ""}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  pickerEl.innerHTML = "";
+  if (!list.length) {
+    const empty = document.createElement("div");
+    empty.className = "item-sub";
+    empty.style.padding = "10px";
+    empty.textContent = cachedAdminLibrary.videos.length
+      ? "No videos match your search."
+      : "No videos available yet. Add videos first.";
+    pickerEl.appendChild(empty);
+    updateSelectedCountDisplay();
+    return;
+  }
+
+  list.forEach((video) => {
+    const vidKey = String(video.ID || video.YouTube_ID || "").trim();
+    if (!vidKey) return;
+    const label = document.createElement("label");
+    label.className = "picker-item";
+
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = selectedSectionVideoIds.has(vidKey) || (video.YouTube_ID && selectedSectionVideoIds.has(String(video.YouTube_ID)));
+    cb.addEventListener("change", () => {
+      if (cb.checked) {
+        selectedSectionVideoIds.add(vidKey);
+      } else {
+        selectedSectionVideoIds.delete(vidKey);
+        if (video.YouTube_ID) selectedSectionVideoIds.delete(String(video.YouTube_ID));
+      }
+      updateSelectedCountDisplay();
+    });
+
+    const thumb = document.createElement("img");
+    thumb.className = "picker-thumb";
+    thumb.loading = "lazy";
+    thumb.alt = "";
+    thumb.src = video.Thumbnail || (video.YouTube_ID ? `https://i.ytimg.com/vi/${encodeURIComponent(video.YouTube_ID)}/mqdefault.jpg` : "");
+
+    const meta = document.createElement("div");
+    meta.className = "picker-meta";
+
+    const title = document.createElement("div");
+    title.className = "picker-title";
+    title.textContent = video.Title || "Untitled";
+
+    const sub = document.createElement("div");
+    sub.className = "picker-sub";
+    sub.textContent = [video.Category || "Message", video.Preacher || "", video.Visible === false ? "Hidden" : ""].filter(Boolean).join(" · ");
+
+    meta.appendChild(title);
+    meta.appendChild(sub);
+    label.appendChild(cb);
+    label.appendChild(thumb);
+    label.appendChild(meta);
+    pickerEl.appendChild(label);
+  });
+  updateSelectedCountDisplay();
+}
+
+function resolveAdminSectionMatchCount(sec) {
+  const idSet = new Set((Array.isArray(sec.Video_IDs) ? sec.Video_IDs : []).map((id) => String(id).trim()).filter(Boolean));
+  const catFilter = String(sec.Category_Filter || "").trim().toLowerCase();
+  return cachedAdminLibrary.videos.filter((v) => {
+    if (v.Visible === false) return false;
+    const vid = String(v.ID || "").trim();
+    const ytId = String(v.YouTube_ID || "").trim();
+    if ((vid && idSet.has(vid)) || (ytId && idSet.has(ytId))) return true;
+    if (catFilter && String(v.Category || "").trim().toLowerCase() === catFilter) return true;
+    return false;
+  }).length;
+}
+
+function startSectionEdit(sec) {
+  document.getElementById("secEditId").value = sec.ID || "";
+  document.getElementById("secTitle").value = sec.Title || "";
+  document.getElementById("secSubtitle").value = sec.Subtitle || "";
+  document.getElementById("secLayout").value = sec.Layout === "grid" ? "grid" : "row";
+  document.getElementById("secOrder").value = String(Number.isFinite(Number(sec.Order)) ? Number(sec.Order) : 1);
+  document.getElementById("secDescription").value = sec.Description || "";
+  document.getElementById("secVisible").checked = sec.Visible !== false;
+  selectedSectionVideoIds = new Set(Array.isArray(sec.Video_IDs) ? sec.Video_IDs.map((x) => String(x).trim()).filter(Boolean) : []);
+  populateSectionCategorySelect(sec.Category_Filter || "");
+  renderSecVideoPicker();
+  document.getElementById("sectionFormHeading").textContent = "Edit Custom Section";
+  document.getElementById("secCancelBtn").classList.remove("hidden");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function resetSectionForm() {
+  document.getElementById("customSectionForm")?.reset();
+  document.getElementById("secEditId").value = "";
+  document.getElementById("secLayout").value = "row";
+  document.getElementById("secOrder").value = String((cachedAdminLibrary.sections?.length || 0) + 1);
+  document.getElementById("secVisible").checked = true;
+  selectedSectionVideoIds = new Set();
+  populateSectionCategorySelect("");
+  renderSecVideoPicker();
+  document.getElementById("sectionFormHeading").textContent = "Add New Custom Section";
+  document.getElementById("secCancelBtn").classList.add("hidden");
+}
+
+function renderSectionsList() {
+  const listEl = document.getElementById("sectionsList");
+  if (!listEl) return;
+  listEl.innerHTML = "";
+  const sections = [...(cachedAdminLibrary.sections || [])].sort((a, b) => (Number(a.Order) || 999) - (Number(b.Order) || 999));
+  if (!sections.length) {
+    const empty = document.createElement("p");
+    empty.className = "item-sub";
+    empty.textContent = "No custom sections created yet. Use the form above to add one to the Home screen.";
+    listEl.appendChild(empty);
+    return;
+  }
+
+  sections.forEach((sec, idx) => {
+    const row = document.createElement("div");
+    row.className = "item-row";
+
+    const meta = document.createElement("div");
+    meta.className = "item-meta";
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "item-title";
+    titleEl.textContent = sec.Title || "Untitled Section";
+
+    const subEl = document.createElement("div");
+    subEl.className = "item-sub";
+    const matchCount = resolveAdminSectionMatchCount(sec);
+    const parts = [
+      sec.Visible === false ? "Hidden" : "Visible on Home",
+      sec.Layout === "grid" ? "Grid" : "Row",
+      `Order #${sec.Order ?? idx + 1}`,
+      `${matchCount} video${matchCount === 1 ? "" : "s"}`,
+      sec.Category_Filter ? `Category: ${sec.Category_Filter}` : ""
+    ].filter(Boolean);
+    subEl.textContent = parts.join(" · ");
+
+    meta.appendChild(titleEl);
+    meta.appendChild(subEl);
+
+    const actions = document.createElement("div");
+    actions.className = "item-actions";
+
+    const upBtn = document.createElement("button");
+    upBtn.type = "button";
+    upBtn.className = "secondary";
+    upBtn.textContent = "↑";
+    upBtn.disabled = idx === 0;
+    upBtn.title = "Move section up";
+    upBtn.addEventListener("click", async () => {
+      if (idx === 0) return;
+      const orderIds = sections.map((s) => s.ID);
+      [orderIds[idx - 1], orderIds[idx]] = [orderIds[idx], orderIds[idx - 1]];
+      const { ok, data } = await apiRequest("./api/admin/sections/reorder", {
+        method: "POST",
+        body: JSON.stringify({ orderIds })
+      });
+      statusText.textContent = ok ? "Section order updated." : (data.message || "Reorder failed.");
+      if (ok && Array.isArray(data.sections)) {
+        cachedAdminLibrary.sections = data.sections;
+        renderSectionsList();
+      }
+    });
+
+    const downBtn = document.createElement("button");
+    downBtn.type = "button";
+    downBtn.className = "secondary";
+    downBtn.textContent = "↓";
+    downBtn.disabled = idx === sections.length - 1;
+    downBtn.title = "Move section down";
+    downBtn.addEventListener("click", async () => {
+      if (idx >= sections.length - 1) return;
+      const orderIds = sections.map((s) => s.ID);
+      [orderIds[idx], orderIds[idx + 1]] = [orderIds[idx + 1], orderIds[idx]];
+      const { ok, data } = await apiRequest("./api/admin/sections/reorder", {
+        method: "POST",
+        body: JSON.stringify({ orderIds })
+      });
+      statusText.textContent = ok ? "Section order updated." : (data.message || "Reorder failed.");
+      if (ok && Array.isArray(data.sections)) {
+        cachedAdminLibrary.sections = data.sections;
+        renderSectionsList();
+      }
+    });
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "secondary";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => startSectionEdit(sec));
+
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "secondary";
+    toggleBtn.textContent = sec.Visible === false ? "Show" : "Hide";
+    toggleBtn.addEventListener("click", async () => {
+      const { ok, data } = await apiRequest(`./api/admin/sections/${encodeURIComponent(sec.ID)}`, {
+        method: "PUT",
+        body: JSON.stringify({ Visible: sec.Visible === false })
+      });
+      statusText.textContent = ok ? "Updated section visibility." : (data.message || "Update failed.");
+      if (ok) await loadAdminItems();
+    });
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.className = "danger";
+    deleteBtn.textContent = "Delete";
+    deleteBtn.addEventListener("click", async () => {
+      if (deleteBtn.dataset.armed !== "1") {
+        deleteBtn.dataset.armed = "1";
+        deleteBtn.textContent = "Confirm Delete";
+        return;
+      }
+      const { ok, data } = await apiRequest(`./api/admin/sections/${encodeURIComponent(sec.ID)}`, { method: "DELETE" });
+      statusText.textContent = ok ? "Custom section deleted." : (data.message || "Delete failed.");
+      if (ok) {
+        if (document.getElementById("secEditId").value === sec.ID) resetSectionForm();
+        await loadAdminItems();
+      }
+    });
+
+    actions.appendChild(upBtn);
+    actions.appendChild(downBtn);
+    actions.appendChild(editBtn);
+    actions.appendChild(toggleBtn);
+    actions.appendChild(deleteBtn);
+
+    row.appendChild(meta);
+    row.appendChild(actions);
+    listEl.appendChild(row);
+  });
+}
+
 async function loadAdminItems(forceRefresh = false) {
   const { ok, data } = await apiRequest(forceRefresh ? "./api/admin/library?refresh=1" : "./api/admin/library");
   if (!ok || !data.success) return;
   cachedAdminLibrary = {
-    videos: Array.isArray(data.videos) ? data.videos : []
+    videos: Array.isArray(data.videos) ? data.videos : [],
+    sections: Array.isArray(data.sections) ? data.sections : []
   };
   renderLists();
+  populateSectionCategorySelect();
+  renderSecVideoPicker();
+  renderSectionsList();
 }
 
 function startVideoEdit(video) {
@@ -485,7 +781,43 @@ document.getElementById("serviceForm")?.addEventListener("submit", async (e) => 
   }
 });
 
+document.getElementById("secVideoSearch")?.addEventListener("input", renderSecVideoPicker);
+document.getElementById("secClearSelectionBtn")?.addEventListener("click", () => {
+  selectedSectionVideoIds.clear();
+  renderSecVideoPicker();
+});
+document.getElementById("secCancelBtn")?.addEventListener("click", resetSectionForm);
+
+document.getElementById("customSectionForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const editId = document.getElementById("secEditId").value.trim();
+  const payload = {
+    Title: document.getElementById("secTitle").value.trim(),
+    Subtitle: document.getElementById("secSubtitle").value.trim(),
+    Description: document.getElementById("secDescription").value.trim(),
+    Layout: document.getElementById("secLayout").value === "grid" ? "grid" : "row",
+    Order: Number(document.getElementById("secOrder").value || 1),
+    Category_Filter: document.getElementById("secCategoryFilter").value.trim(),
+    Video_IDs: Array.from(selectedSectionVideoIds),
+    Visible: document.getElementById("secVisible").checked
+  };
+  const endpoint = editId ? `./api/admin/sections/${encodeURIComponent(editId)}` : "./api/admin/sections";
+  const { ok, data } = await apiRequest(endpoint, {
+    method: editId ? "PUT" : "POST",
+    body: JSON.stringify(payload)
+  });
+  if (ok && data.success) {
+    const syncNote = data.sheetSync?.synced ? " & synced to Google Sheet!" : "";
+    statusText.textContent = (editId ? "Custom section updated!" : "Custom section added to Home screen!") + syncNote;
+    resetSectionForm();
+    await loadAdminItems();
+  } else {
+    statusText.textContent = data.message || "Could not save custom section.";
+  }
+});
+
 document.getElementById("tabVideosBtn")?.addEventListener("click", () => showAdminTab("videos"));
+document.getElementById("tabSectionsBtn")?.addEventListener("click", () => showAdminTab("sections"));
 document.getElementById("tabLiveBtn")?.addEventListener("click", () => showAdminTab("live"));
 document.getElementById("videoCancelBtn").addEventListener("click", resetVideoForm);
 document.getElementById("refreshBtn").addEventListener("click", () => loadAdminItems(true));

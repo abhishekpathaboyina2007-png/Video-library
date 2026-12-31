@@ -1,5 +1,5 @@
 {
-  "version": "1.0.55",
-  "build": 55,
-  "notes": "Reliable fast web video loading via public server cache and CORS fallback, plus lag-free GPU-optimized Liquid Glass UI across web and mobile."
+  "version": "1.0.56",
+  "build": 56,
+  "notes": "Added Pastor Admin Custom Sections manager so curated video sections appear dynamically on the Home screen."
 }

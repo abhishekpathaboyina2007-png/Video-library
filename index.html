@@ -3110,6 +3110,7 @@ header {
   font-weight:700;
   color:var(--gold-light);
   line-height:1.1;
+  font-variant-numeric:tabular-nums;
 }
 
 .admin-stat-label {
@@ -3470,6 +3471,175 @@ header {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+
+.custom-section-desc {
+  font-size: 13.5px;
+  color: var(--muted);
+  margin: -10px 0 18px;
+  max-width: 72ch;
+  line-height: 1.55;
+}
+
+.home-custom-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 18px;
+  padding: 4px 0 8px;
+}
+
+.section-filter-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid rgba(var(--accent-rgb), .38);
+  font-size: 13.5px;
+  color: var(--white);
+}
+
+.section-filter-banner strong {
+  color: var(--gold-light);
+}
+
+.admin-video-picker-wrap {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.admin-video-picker-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.admin-video-picker-count {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gold-light);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-video-picker-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.admin-video-picker-tools .admin-input {
+  flex: 1 1 220px;
+}
+
+.admin-video-picker-list {
+  max-height: 300px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 8px;
+  padding-right: 4px;
+  overscroll-behavior: contain;
+}
+
+.admin-picker-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+  min-width: 0;
+}
+
+.admin-picker-card:hover {
+  border-color: rgba(var(--accent-rgb), .5);
+}
+
+.admin-picker-card.is-selected {
+  border-color: var(--gold);
+  background: rgba(var(--accent-rgb), .12);
+}
+
+.admin-picker-card input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+
+.admin-picker-thumb {
+  width: 64px;
+  height: 36px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #000;
+}
+
+.admin-picker-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-picker-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-picker-sub {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-quick-add-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.admin-section-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+@media (max-width:720px) {
+  .admin-quick-add-box {
+    grid-template-columns: 1fr;
+  }
+  .admin-video-picker-list {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width:720px) {
@@ -6161,6 +6331,9 @@ body {
     <p class="row-hint" data-i18n="swipeVideosHint">← Swipe to explore more videos →</p>
   </div>
 
+  <!-- ADMIN CUSTOM SECTIONS (DYNAMICALLY RENDERED FROM LIBRARY DATA) -->
+  <div id="homeCustomSections"></div>
+
 </section>
 
 <!-- VIDEOS -->
@@ -6197,6 +6370,11 @@ body {
 
     <div class="filters" id="filters">
       <button class="filter active" type="button" data-i18n="filterAll">All</button>
+    </div>
+
+    <div class="section-filter-banner" id="activeSectionFilterBanner" hidden>
+      <span id="activeSectionFilterText">Showing section videos</span>
+      <button type="button" class="outline-button" id="clearSectionFilterBtn">Show All Videos</button>
     </div>
 
     <div class="grid" id="videoGrid" aria-busy="true">
@@ -6886,7 +7064,8 @@ function doGet(e) {
   return jsonResponse({
     success: true,
     videos: sheetRowsToObjects(ss.getSheetByName("Videos")),
-    playlists: sheetRowsToObjects(ss.getSheetByName("Playlists"))
+    playlists: sheetRowsToObjects(ss.getSheetByName("Playlists")),
+    sections: sheetRowsToObjects(ss.getSheetByName("Sections"))
   }, cb);
 }
 
@@ -6916,6 +7095,7 @@ function upsertRowById(sheet, headers, idValue, item) {
 }
 
 function deleteRowById(sheet, idValue) {
+  if (!sheet) return false;
   var values = sheet.getDataRange().getValues();
   if (!values.length) return false;
   var headers = values[0].map(function(h) { return String(h).trim(); });
@@ -6930,6 +7110,15 @@ function deleteRowById(sheet, idValue) {
   return false;
 }
 
+function getOrCreateSheet(ss, name, headers) {
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  }
+  return sheet;
+}
+
 function doPost(e) {
   var body = JSON.parse((e &amp;&amp; e.postData &amp;&amp; e.postData.contents) || "{}");
   var expected = PropertiesService.getScriptProperties().getProperty("SYNC_SECRET") || "";
@@ -6939,6 +7128,7 @@ function doPost(e) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var videoCols = ["ID","Title","YouTube_URL","YouTube_ID","Audio_URL","Category","Preacher","Description","Date_Added","Featured","Visible"];
   var plCols = ["ID","Title","YouTube_URL","Playlist_ID","Category","Preacher","Description","Thumbnail_URL","First_Video_ID","Date_Added","Featured","Visible"];
+  var secCols = ["ID","Title","Subtitle","Description","Video_IDs","Category_Filter","Layout","Order","Date_Added","Visible"];
 
   if (body.action === "upsertVideo") {
     var vSheet = ss.getSheetByName("Videos");
@@ -6956,6 +7146,15 @@ function doPost(e) {
   }
   if (body.action === "deletePlaylist") {
     deleteRowById(ss.getSheetByName("Playlists"), body.id);
+    return jsonResponse({ success: true });
+  }
+  if (body.action === "upsertSection") {
+    var sSheet = getOrCreateSheet(ss, "Sections", secCols);
+    upsertRowById(sSheet, secCols, body.id, body.item);
+    return jsonResponse({ success: true });
+  }
+  if (body.action === "deleteSection") {
+    deleteRowById(ss.getSheetByName("Sections"), body.id);
     return jsonResponse({ success: true });
   }
   return jsonResponse({ success: false, error: "Unknown action" });
@@ -7024,7 +7223,10 @@ function doPost(e) {
           <div class="admin-stat-value" id="adminStatVideos">0</div>
           <div class="admin-stat-label">Videos</div>
         </div>
-
+        <div class="admin-stat-card">
+          <div class="admin-stat-value" id="adminStatSections">0</div>
+          <div class="admin-stat-label">Custom Sections</div>
+        </div>
         <div class="admin-stat-card">
           <div class="admin-stat-value" id="adminStatHidden">0</div>
           <div class="admin-stat-label">Hidden from Members</div>
@@ -7040,6 +7242,9 @@ function doPost(e) {
         <div class="admin-tab-group">
           <button type="button" class="admin-tab-btn active" id="adminTabVideosBtn" data-admin-tab="videos">
             Videos (<span id="adminTabVideosCount">0</span>)
+          </button>
+          <button type="button" class="admin-tab-btn" id="adminTabSectionsBtn" data-admin-tab="sections">
+            Custom Sections (<span id="adminTabSectionsCount">0</span>)
           </button>
         </div>
       </div>
@@ -7112,9 +7317,94 @@ function doPost(e) {
             </label>
           </div>
 
+          <div class="admin-field admin-form-full" id="adminVideoSectionsWrap" hidden>
+            <label>Include in Custom Home Sections (optional)</label>
+            <div class="admin-section-checks" id="adminVideoSectionsChecks"></div>
+          </div>
+
           <div class="admin-form-full" style="display:flex;flex-wrap:wrap;gap:10px;">
             <button type="submit" class="gold-button" id="adminVideoSaveBtn">Save Video</button>
             <button type="button" class="outline-button" id="adminVideoCancelBtn2">Cancel</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- ADD / EDIT CUSTOM SECTION FORM -->
+      <div class="admin-editor-panel" id="adminSectionEditorPanel" hidden>
+        <div class="admin-editor-header">
+          <h3 id="adminSectionFormTitle">Create Custom Section</h3>
+          <button type="button" class="admin-btn-sm" id="adminCancelSectionBtn">Cancel</button>
+        </div>
+        <div class="admin-error-box" id="adminSectionFormError" hidden></div>
+        <form id="adminSectionForm" class="admin-form-grid">
+          <input type="hidden" id="adminSectionEditId" value="">
+
+          <div class="admin-field">
+            <label for="adminSectionTitle">Section Title *</label>
+            <input type="text" id="adminSectionTitle" class="admin-input" maxlength="120" required placeholder="e.g., Sunday Specials, Youth Fellowship">
+          </div>
+
+          <div class="admin-field">
+            <label for="adminSectionSubtitle">Tagline / Eyebrow (optional)</label>
+            <input type="text" id="adminSectionSubtitle" class="admin-input" maxlength="80" placeholder="e.g., CURATED COLLECTION">
+          </div>
+
+          <div class="admin-field">
+            <label for="adminSectionLayout">Display Layout on Home</label>
+            <select id="adminSectionLayout" class="admin-select">
+              <option value="row">Horizontal Swipe Row (like Latest Messages)</option>
+              <option value="grid">Multi-Column Video Grid</option>
+            </select>
+          </div>
+
+          <div class="admin-field">
+            <label for="adminSectionOrder">Display Order (1 = First)</label>
+            <input type="number" id="adminSectionOrder" class="admin-input" min="0" max="999" value="1">
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label for="adminSectionCategoryFilter">Auto-Include Category (optional)</label>
+            <select id="adminSectionCategoryFilter" class="admin-select">
+              <option value="">None — Display only selected videos below</option>
+            </select>
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label for="adminSectionDescription">Short Description (optional)</label>
+            <textarea id="adminSectionDescription" class="admin-textarea" maxlength="300" placeholder="Short note shown under the section heading on the Home tab..."></textarea>
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label>Videos Displayed in This Section</label>
+            <div class="admin-video-picker-wrap">
+              <div class="admin-video-picker-top">
+                <span class="admin-video-picker-count" id="adminSectionSelectedCount">0 videos selected</span>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="admin-btn-sm" id="adminSectionClearSelectionBtn">Clear Selection</button>
+                </div>
+              </div>
+              <div class="admin-video-picker-tools">
+                <input type="search" id="adminSectionVideoSearch" class="admin-input" placeholder="Search library videos to include...">
+              </div>
+              <div class="admin-video-picker-list" id="adminSectionVideoPicker"></div>
+              <div class="admin-quick-add-box">
+                <input type="url" id="adminSectionQuickUrl" class="admin-input" placeholder="Quick add new YouTube URL (https://...)">
+                <input type="text" id="adminSectionQuickTitle" class="admin-input" maxlength="200" placeholder="Video title for new link">
+                <button type="button" class="admin-btn-sm" id="adminSectionQuickAddBtn">+ Add &amp; Select</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-form-full admin-checks-row">
+            <label class="admin-check-label">
+              <input type="checkbox" id="adminSectionVisible" checked>
+              <span>Visible in Installed App (Home Tab)</span>
+            </label>
+          </div>
+
+          <div class="admin-form-full" style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button type="submit" class="gold-button" id="adminSectionSaveBtn">Save Custom Section</button>
+            <button type="button" class="outline-button" id="adminSectionCancelBtn2">Cancel</button>
           </div>
         </form>
       </div>
@@ -7337,9 +7627,9 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- API CONFIG, AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./app-config.js?v=55"></script>
-<script src="./auth-ui.js?v=55"></script>
-<script src="./app.js?v=55"></script>
+<script src="./app-config.js?v=56"></script>
+<script src="./auth-ui.js?v=56"></script>
+<script src="./app.js?v=56"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 

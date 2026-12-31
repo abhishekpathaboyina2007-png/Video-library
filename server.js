@@ -80,7 +80,8 @@ const loginAttemptMap = new Map();
 let upstreamCache = {
   fetchedAt: 0,
   videos: [],
-  playlists: []
+  playlists: [],
+  sections: []
 };
 let upstreamPromise = null;
 
@@ -149,7 +150,10 @@ function emptyLibraryStore() {
     updatedAt: new Date().toISOString(),
     addedVideos: [],
     videoOverrides: {},
-    deletedVideoIds: []
+    deletedVideoIds: [],
+    customSections: [],
+    sectionOverrides: {},
+    deletedSectionIds: []
   };
 }
 
@@ -164,7 +168,13 @@ async function getLibraryStore() {
       store.videoOverrides && typeof store.videoOverrides === "object" && !Array.isArray(store.videoOverrides)
         ? store.videoOverrides
         : {},
-    deletedVideoIds: Array.isArray(store.deletedVideoIds) ? store.deletedVideoIds : []
+    deletedVideoIds: Array.isArray(store.deletedVideoIds) ? store.deletedVideoIds : [],
+    customSections: Array.isArray(store.customSections) ? store.customSections : [],
+    sectionOverrides:
+      store.sectionOverrides && typeof store.sectionOverrides === "object" && !Array.isArray(store.sectionOverrides)
+        ? store.sectionOverrides
+        : {},
+    deletedSectionIds: Array.isArray(store.deletedSectionIds) ? store.deletedSectionIds : []
   };
 }
 
@@ -822,6 +832,78 @@ function validateVideoPayload(body) {
   };
 }
 
+function normalizeSectionVideoIds(raw) {
+  let arr = [];
+  if (Array.isArray(raw)) {
+    arr = raw;
+  } else if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) arr = parsed;
+      } catch {
+        arr = trimmed.split(",");
+      }
+    } else if (trimmed) {
+      arr = trimmed.split(",");
+    }
+  }
+
+  const out = [];
+  const seen = new Set();
+  for (const item of arr) {
+    const clean = typeof item === "string" ? item.trim() : String(item || "").trim();
+    if (!clean || !isSafeRecordId(clean) || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= 100) break;
+  }
+  return out;
+}
+
+function validateSectionPayload(body) {
+  if (!body || typeof body !== "object") {
+    return { error: "Invalid section payload." };
+  }
+  const title = sanitizeShortText(body.Title || body.title, 120);
+  if (!title) {
+    return { error: "Section title is required." };
+  }
+  const subtitle = sanitizeShortText(body.Subtitle || body.subtitle, 80);
+  const description = sanitizeShortText(body.Description || body.description, 300);
+  const categoryFilter = sanitizeShortText(body.Category_Filter || body.categoryFilter || body.Category, 80);
+  const videoIds = normalizeSectionVideoIds(
+    body.Video_IDs !== undefined ? body.Video_IDs : body.videoIds
+  );
+
+  if (!videoIds.length && !categoryFilter) {
+    return { error: "Please select at least one video or choose an auto-include category for this section." };
+  }
+
+  const rawLayout = String(body.Layout || body.layout || "row").trim().toLowerCase();
+  const layout = rawLayout === "grid" ? "grid" : "row";
+
+  const parsedOrder = Number(body.Order !== undefined ? body.Order : body.order);
+  const order = Number.isFinite(parsedOrder)
+    ? Math.max(0, Math.min(999, Math.round(parsedOrder)))
+    : 0;
+
+  return {
+    data: {
+      Title: title,
+      Subtitle: subtitle,
+      Description: description,
+      Video_IDs: videoIds,
+      Category_Filter: categoryFilter,
+      Layout: layout,
+      Order: order,
+      Date_Added: sanitizeShortText(body.Date_Added, 40) || new Date().toISOString().slice(0, 10),
+      Visible: body.Visible === undefined ? true : Boolean(body.Visible)
+    }
+  };
+}
+
 /* ==========================================
    UPSTREAM GOOGLE SHEETS SYNC + MERGE
 ========================================== */
@@ -914,7 +996,10 @@ async function syncChangeToGoogleSheet({ action, type, item = null, id = "" }) {
 
 async function fetchUpstreamLibrary(forceRefresh = false) {
   const now = Date.now();
-  const hasItems = upstreamCache.videos.length > 0 || upstreamCache.playlists.length > 0;
+  const hasItems =
+    upstreamCache.videos.length > 0 ||
+    upstreamCache.playlists.length > 0 ||
+    upstreamCache.sections.length > 0;
   if (!forceRefresh && hasItems && upstreamCache.fetchedAt > 0 && now - upstreamCache.fetchedAt < UPSTREAM_CACHE_MS) {
     return upstreamCache;
   }
@@ -932,10 +1017,16 @@ async function fetchUpstreamLibrary(forceRefresh = false) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       if (json && json.success) {
+        const rawSections = Array.isArray(json.sections)
+          ? json.sections
+          : Array.isArray(json.customSections)
+          ? json.customSections
+          : [];
         upstreamCache = {
           fetchedAt: Date.now(),
           videos: Array.isArray(json.videos) ? json.videos : [],
-          playlists: Array.isArray(json.playlists) ? json.playlists : []
+          playlists: Array.isArray(json.playlists) ? json.playlists : [],
+          sections: rawSections
         };
       }
     } catch (err) {
@@ -955,6 +1046,26 @@ function resolveItemId(item, fallbackPrefix, idx) {
   const ytId = item?.YouTube_ID || "";
   if (ytId && isSafeRecordId(String(ytId))) return `${fallbackPrefix}_${ytId}`;
   return `${fallbackPrefix}_row_${idx}`;
+}
+
+function normalizeSectionRecord(raw, id, source) {
+  const videoIds = normalizeSectionVideoIds(
+    raw?.Video_IDs !== undefined ? raw.Video_IDs : raw?.videoIds
+  );
+  const parsedOrder = Number(raw?.Order !== undefined ? raw.Order : raw?.order);
+  return {
+    ID: id,
+    Title: sanitizeShortText(raw?.Title || raw?.title || "", 120),
+    Subtitle: sanitizeShortText(raw?.Subtitle || raw?.subtitle || "", 80),
+    Description: sanitizeShortText(raw?.Description || raw?.description || "", 300),
+    Video_IDs: videoIds,
+    Category_Filter: sanitizeShortText(raw?.Category_Filter || raw?.categoryFilter || raw?.Category || "", 80),
+    Layout: String(raw?.Layout || raw?.layout || "row").trim().toLowerCase() === "grid" ? "grid" : "row",
+    Order: Number.isFinite(parsedOrder) ? parsedOrder : 0,
+    Date_Added: sanitizeShortText(raw?.Date_Added || raw?.Date || "", 40),
+    Visible: raw?.Visible === undefined ? true : Boolean(raw.Visible && String(raw.Visible).toLowerCase() !== "false"),
+    _source: source
+  };
 }
 
 async function getMergedLibrary({ includeHidden = false, forceRefresh = false } = {}) {
@@ -993,9 +1104,45 @@ async function getMergedLibrary({ includeHidden = false, forceRefresh = false } 
     }
   });
 
+  const deletedSectionSet = new Set(store.deletedSectionIds);
+  const mergedSections = [];
+  const seenSectionIds = new Set();
+
+  for (const customSec of store.customSections) {
+    const id = resolveItemId(customSec, "sec", mergedSections.length);
+    if (deletedSectionSet.has(id) || seenSectionIds.has(id)) continue;
+    seenSectionIds.add(id);
+    const override = Object.prototype.hasOwnProperty.call(store.sectionOverrides, id)
+      ? store.sectionOverrides[id]
+      : null;
+    const item = normalizeSectionRecord({ ...customSec, ...(override || {}) }, id, "custom");
+    if (!item.Title) continue;
+    if (includeHidden || item.Visible !== false) {
+      mergedSections.push(item);
+    }
+  }
+
+  const upstreamSections = Array.isArray(upstream.sections) ? upstream.sections : [];
+  upstreamSections.forEach((raw, idx) => {
+    const id = resolveItemId(raw, "upsec", idx);
+    if (deletedSectionSet.has(id) || seenSectionIds.has(id)) return;
+    seenSectionIds.add(id);
+    const override = Object.prototype.hasOwnProperty.call(store.sectionOverrides, id)
+      ? store.sectionOverrides[id]
+      : null;
+    const item = normalizeSectionRecord({ ...raw, ...(override || {}) }, id, "sheets");
+    if (!item.Title) return;
+    if (includeHidden || item.Visible !== false) {
+      mergedSections.push(item);
+    }
+  });
+
+  mergedSections.sort((a, b) => (a.Order ?? 0) - (b.Order ?? 0));
+
   return {
     videos: mergedVideos,
     playlists: Array.isArray(upstream.playlists) ? upstream.playlists : [],
+    sections: mergedSections,
     libraryVersion: store.libraryVersion,
     updatedAt: store.updatedAt
   };
@@ -1020,7 +1167,8 @@ app.get("/api/public-library", async (req, res) => {
       libraryVersion: library.libraryVersion,
       updatedAt: library.updatedAt,
       videos: library.videos.map(({ _source, ...rest }) => rest),
-      playlists: Array.isArray(library.playlists) ? library.playlists : []
+      playlists: Array.isArray(library.playlists) ? library.playlists : [],
+      sections: Array.isArray(library.sections) ? library.sections.map(({ _source, ...rest }) => rest) : []
     });
   } catch {
     res.status(503).json({ success: false, message: "Unable to load library right now." });
@@ -1187,7 +1335,8 @@ app.get("/api/library", requireAuth, async (req, res) => {
       libraryVersion: library.libraryVersion,
       updatedAt: library.updatedAt,
       videos: library.videos.map(({ _source, ...rest }) => rest),
-      playlists: Array.isArray(library.playlists) ? library.playlists : []
+      playlists: Array.isArray(library.playlists) ? library.playlists : [],
+      sections: Array.isArray(library.sections) ? library.sections.map(({ _source, ...rest }) => rest) : []
     });
   } catch {
     res.status(500).json({ success: false, message: "Unable to load library." });
@@ -1557,7 +1706,9 @@ app.get("/api/admin/library", requireAdminAuth, async (req, res) => {
       success: true,
       libraryVersion: library.libraryVersion,
       updatedAt: library.updatedAt,
-      videos: library.videos
+      videos: library.videos,
+      playlists: Array.isArray(library.playlists) ? library.playlists : [],
+      sections: Array.isArray(library.sections) ? library.sections : []
     });
   } catch {
     res.status(500).json({ success: false, message: "Unable to load admin library." });
@@ -1690,6 +1841,184 @@ app.delete("/api/admin/videos/:id", requireAdminAuth, async (req, res) => {
     libraryVersion: savedStore.libraryVersion,
     updatedAt: savedStore.updatedAt,
     sheetSync
+  });
+});
+
+app.post("/api/admin/sections", requireAdminAuth, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const store = await getLibraryStore();
+  const body = req.body && typeof req.body === "object" ? { ...req.body } : {};
+  if (body.Order === undefined && body.order === undefined) {
+    body.Order = store.customSections.length + 1;
+  }
+  const checked = validateSectionPayload(body);
+  if (checked.error) {
+    return res.status(400).json({ success: false, message: checked.error });
+  }
+
+  if (store.customSections.length >= 24) {
+    return res.status(400).json({
+      success: false,
+      message: "Maximum of 24 custom sections reached. Please edit or remove one first."
+    });
+  }
+
+  const id = `sec_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  const entry = { ID: id, ...checked.data };
+
+  store.customSections.push(entry);
+  const savedStore = await saveLibraryStoreWithBump(store);
+  const merged = await getMergedLibrary({ includeHidden: true });
+
+  const sheetSync = await syncChangeToGoogleSheet({
+    action: "upsertSection",
+    type: "section",
+    id,
+    item: { ...entry, Video_IDs: JSON.stringify(entry.Video_IDs) }
+  });
+
+  res.status(201).json({
+    success: true,
+    section: entry,
+    sections: merged.sections,
+    libraryVersion: savedStore.libraryVersion,
+    updatedAt: savedStore.updatedAt,
+    sheetSync
+  });
+});
+
+app.put("/api/admin/sections/:id", requireAdminAuth, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const id = req.params.id;
+  if (!isSafeRecordId(id)) {
+    return res.status(400).json({ success: false, message: "Invalid section ID." });
+  }
+
+  const mergedBefore = await getMergedLibrary({ includeHidden: true });
+  const existing = mergedBefore.sections.find((s) => s.ID === id);
+  if (!existing) {
+    return res.status(404).json({ success: false, message: "Custom section not found." });
+  }
+
+  const payload = {
+    Title: req.body?.Title !== undefined ? req.body.Title : existing.Title,
+    Subtitle: req.body?.Subtitle !== undefined ? req.body.Subtitle : existing.Subtitle,
+    Description: req.body?.Description !== undefined ? req.body.Description : existing.Description,
+    Video_IDs: req.body?.Video_IDs !== undefined ? req.body.Video_IDs : existing.Video_IDs,
+    Category_Filter:
+      req.body?.Category_Filter !== undefined ? req.body.Category_Filter : existing.Category_Filter,
+    Layout: req.body?.Layout !== undefined ? req.body.Layout : existing.Layout,
+    Order: req.body?.Order !== undefined ? req.body.Order : existing.Order,
+    Date_Added: req.body?.Date_Added !== undefined ? req.body.Date_Added : existing.Date_Added,
+    Visible: req.body?.Visible !== undefined ? req.body.Visible : existing.Visible
+  };
+
+  const checked = validateSectionPayload(payload);
+  if (checked.error) {
+    return res.status(400).json({ success: false, message: checked.error });
+  }
+
+  const entry = { ID: id, ...checked.data };
+  const store = await getLibraryStore();
+  const customIdx = store.customSections.findIndex((s) => s.ID === id);
+  if (customIdx !== -1) {
+    store.customSections[customIdx] = entry;
+  } else {
+    store.sectionOverrides[id] = entry;
+  }
+
+  const savedStore = await saveLibraryStoreWithBump(store);
+  const merged = await getMergedLibrary({ includeHidden: true });
+
+  const sheetSync = await syncChangeToGoogleSheet({
+    action: "upsertSection",
+    type: "section",
+    id,
+    item: { ...entry, Video_IDs: JSON.stringify(entry.Video_IDs) }
+  });
+
+  res.json({
+    success: true,
+    section: entry,
+    sections: merged.sections,
+    libraryVersion: savedStore.libraryVersion,
+    updatedAt: savedStore.updatedAt,
+    sheetSync
+  });
+});
+
+app.delete("/api/admin/sections/:id", requireAdminAuth, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const id = req.params.id;
+  if (!isSafeRecordId(id)) {
+    return res.status(400).json({ success: false, message: "Invalid section ID." });
+  }
+
+  const mergedBefore = await getMergedLibrary({ includeHidden: true });
+  const exists = mergedBefore.sections.some((s) => s.ID === id);
+  if (!exists) {
+    return res.status(404).json({ success: false, message: "Custom section not found." });
+  }
+
+  const store = await getLibraryStore();
+  store.customSections = store.customSections.filter((s) => s.ID !== id);
+  if (Object.prototype.hasOwnProperty.call(store.sectionOverrides, id)) {
+    delete store.sectionOverrides[id];
+  }
+  if (!store.deletedSectionIds.includes(id)) {
+    store.deletedSectionIds.push(id);
+  }
+
+  const savedStore = await saveLibraryStoreWithBump(store);
+  const merged = await getMergedLibrary({ includeHidden: true });
+
+  const sheetSync = await syncChangeToGoogleSheet({
+    action: "deleteSection",
+    type: "section",
+    id
+  });
+
+  res.json({
+    success: true,
+    id,
+    sections: merged.sections,
+    libraryVersion: savedStore.libraryVersion,
+    updatedAt: savedStore.updatedAt,
+    sheetSync
+  });
+});
+
+app.post("/api/admin/sections/reorder", requireAdminAuth, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const orderIds = Array.isArray(req.body?.orderIds)
+    ? req.body.orderIds.filter((id) => typeof id === "string" && isSafeRecordId(id))
+    : [];
+  if (!orderIds.length) {
+    return res.status(400).json({ success: false, message: "Provide an ordered list of section IDs." });
+  }
+
+  const store = await getLibraryStore();
+  const mergedBefore = await getMergedLibrary({ includeHidden: true });
+  const rankMap = new Map(orderIds.map((id, idx) => [id, idx + 1]));
+
+  for (const sec of mergedBefore.sections) {
+    const nextOrder = rankMap.has(sec.ID) ? rankMap.get(sec.ID) : (sec.Order || 99);
+    const customIdx = store.customSections.findIndex((s) => s.ID === sec.ID);
+    if (customIdx !== -1) {
+      store.customSections[customIdx] = { ...store.customSections[customIdx], Order: nextOrder };
+    } else {
+      const existingOver = store.sectionOverrides[sec.ID] || {};
+      store.sectionOverrides[sec.ID] = { ...sec, ...existingOver, Order: nextOrder };
+    }
+  }
+
+  const savedStore = await saveLibraryStoreWithBump(store);
+  const merged = await getMergedLibrary({ includeHidden: true });
+  res.json({
+    success: true,
+    sections: merged.sections,
+    libraryVersion: savedStore.libraryVersion,
+    updatedAt: savedStore.updatedAt
   });
 });
 

@@ -169,6 +169,79 @@
       margin: 14px 0 18px;
     }
 
+    .picker-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 4px 0 6px;
+    }
+
+    .picker-count {
+      font-size: 12px;
+      font-weight: 700;
+      color: #35C2F7;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .picker-list {
+      max-height: 280px;
+      overflow-y: auto;
+      background: #0B1218;
+      border: 1px solid #2A3A4B;
+      border-radius: 8px;
+      padding: 8px;
+      margin-bottom: 14px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .picker-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #131D26;
+      border: 1px solid #233040;
+      cursor: pointer;
+    }
+
+    .picker-item input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      flex: 0 0 auto;
+    }
+
+    .picker-thumb {
+      width: 56px;
+      height: 32px;
+      object-fit: cover;
+      border-radius: 4px;
+      background: #0F171E;
+      flex: 0 0 auto;
+    }
+
+    .picker-meta {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .picker-title {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .picker-sub {
+      font-size: 11px;
+      color: #8197A4;
+    }
+
     @media(max-width: 700px) {
       body { padding: 14px; }
       .panel { padding: 16px 14px; }
@@ -240,6 +313,7 @@
     <div class="topbar">
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" id="tabVideosBtn">Videos</button>
+        <button type="button" class="secondary" id="tabSectionsBtn">Custom Sections</button>
         <button type="button" class="secondary" id="tabLiveBtn">🔴 Live Stream</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -393,6 +467,63 @@
       </form>
 
       <div id="videoList" style="margin-top:24px;"></div>
+    </section>
+
+    <!-- CUSTOM SECTIONS PANEL -->
+    <section class="panel hidden" id="customSectionPanel">
+      <h2 id="sectionFormHeading">Add New Custom Section</h2>
+      <p class="subtitle" style="margin-bottom:16px;">
+        Create sections that automatically appear on the Home tab inside the installed app and web library.
+      </p>
+      <form id="customSectionForm" class="form-grid">
+        <input type="hidden" id="secEditId" value="">
+        <div>
+          <label for="secTitle">Section Title *</label>
+          <input id="secTitle" maxlength="120" required placeholder="e.g., Fasting Prayers 2026">
+        </div>
+        <div>
+          <label for="secSubtitle">Tagline / Eyebrow (optional)</label>
+          <input id="secSubtitle" maxlength="140" placeholder="e.g., Special Series">
+        </div>
+        <div>
+          <label for="secLayout">Home Layout</label>
+          <select id="secLayout">
+            <option value="row">Horizontal Row (Scrollable Cards)</option>
+            <option value="grid">Grid Cards (2–3 Columns)</option>
+          </select>
+        </div>
+        <div>
+          <label for="secOrder">Display Order</label>
+          <input id="secOrder" type="number" min="0" max="999" value="1">
+        </div>
+        <div>
+          <label for="secCategoryFilter">Auto-Include Category (optional)</label>
+          <select id="secCategoryFilter">
+            <option value="">None (only manually selected videos)</option>
+          </select>
+        </div>
+        <div class="checks" style="align-items:center;margin-top:20px;">
+          <label><input type="checkbox" id="secVisible" checked> Visible on Home Tab</label>
+        </div>
+        <div class="form-full">
+          <label for="secDescription">Description (optional)</label>
+          <input id="secDescription" maxlength="300" placeholder="Short note shown beneath the section heading">
+        </div>
+        <div class="form-full">
+          <div class="picker-toolbar">
+            <span style="font-size:13px;font-weight:700;">Select Videos for This Section <span class="picker-count" id="secSelectedCount">(0 selected)</span></span>
+            <button type="button" class="secondary" id="secClearSelectionBtn" style="padding:6px 12px;font-size:12px;">Clear Selected</button>
+          </div>
+          <input type="search" id="secVideoSearch" placeholder="Search videos by title, category, or preacher..." style="margin-bottom:8px;">
+          <div id="secVideoPicker" class="picker-list"></div>
+        </div>
+        <div class="form-full" style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="submit" id="secSubmitBtn">Save Custom Section</button>
+          <button type="button" class="secondary hidden" id="secCancelBtn">Cancel Edit</button>
+        </div>
+      </form>
+
+      <div id="sectionsList" style="margin-top:24px;"></div>
     </section>
   </section>
 </div>
