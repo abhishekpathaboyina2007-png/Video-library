@@ -301,7 +301,7 @@
     });
   }
 
-  function applyAuthenticatedSession(user, token = null) {
+  function applyAuthenticatedSession(user, token = null, meta = {}) {
     state.currentUser = user;
     state.accessToken = token || null;
     hideGate();
@@ -310,7 +310,7 @@
     emitAuthChange();
     state.onAuthenticatedCallbacks.forEach((cb) => {
       try {
-        cb(user);
+        cb(user, meta);
       } catch {}
     });
   }
@@ -468,7 +468,7 @@
         if (pwInput) pwInput.value = "";
         const viewerUser = saveLocalViewerSession(displayName);
         notifyToast(`Welcome, ${viewerUser.displayName}`);
-        applyAuthenticatedSession(viewerUser, null);
+        applyAuthenticatedSession(viewerUser, null, { isFreshLogin: true });
       } else {
         setBoxMessage("authLoginError", "Invalid password. Please check the universal password and try again.");
       }
@@ -501,7 +501,7 @@
         state.adminConfigured = true;
         event.target.reset();
         notifyToast("Admin password created. Welcome, Pastor!");
-        applyAuthenticatedSession(data.user, data.accessToken || data.token);
+        applyAuthenticatedSession(data.user, data.accessToken || data.token, { isFreshLogin: true });
         if (typeof window.showView === "function") window.showView("admin");
       } else {
         setBoxMessage("authAdminSetupError", data.message || "Could not create Admin password.");
@@ -531,7 +531,7 @@
         if (pwInput) pwInput.value = "";
         state.adminConfigured = true;
         notifyToast("Welcome, Pastor / Admin");
-        applyAuthenticatedSession(data.user, data.accessToken || data.token);
+        applyAuthenticatedSession(data.user, data.accessToken || data.token, { isFreshLogin: true });
         if (typeof window.showView === "function") window.showView("admin");
       } else if (data.needsSetup) {
         state.adminConfigured = false;
@@ -596,7 +596,7 @@
     // Check persistent local viewer login first (zero network/server required)
     const savedViewer = await restoreViewerSessionAsync();
     if (savedViewer) {
-      applyAuthenticatedSession(savedViewer, null);
+      applyAuthenticatedSession(savedViewer, null, { isFreshLogin: false });
       return;
     }
 

@@ -1035,6 +1035,8 @@ function applyTheme(theme) {
   }
   root.setAttribute("data-theme-mode", cfg.isLight ? "light" : "dark");
   if (metaTheme) metaTheme.setAttribute("content", cfg.metaColor);
+  const appleMeta = document.getElementById("metaAppleStatusBar");
+  if (appleMeta) appleMeta.setAttribute("content", cfg.isLight ? "default" : "black");
 
   if (cfg.isLight) {
     if (toggleLabel) toggleLabel.textContent = t("darkModeShort");
@@ -1073,12 +1075,21 @@ function applyTheme(theme) {
 
 function syncNativeStatusBar(cfg) {
   const cap = window.Capacitor;
+  const color = cfg?.metaColor || (cfg?.isLight ? "#F4F8FD" : "#06101D");
+  const isLight = Boolean(cfg?.isLight);
+  const style = isLight ? "LIGHT" : "DARK";
+
+  // Native Android 8-16 bridge (repaints decorView/status bar/nav bar behind notch on edge-to-edge)
+  try {
+    if (window.ShalomSystemBars && typeof window.ShalomSystemBars.setSystemBars === "function") {
+      window.ShalomSystemBars.setSystemBars(color, isLight);
+    }
+  } catch {}
+
   if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) return;
   const statusBar = cap.Plugins?.StatusBar;
   const systemBars = cap.Plugins?.SystemBars;
   try {
-    const color = cfg?.metaColor || "#F4F8FD";
-    const style = cfg?.isLight ? "LIGHT" : "DARK";
     Promise.resolve(systemBars?.setStyle?.({ style })).catch(() => {});
     if (statusBar) {
       Promise.resolve(statusBar.setOverlaysWebView?.({ overlay: false })).catch(() => {});
@@ -1093,7 +1104,9 @@ function initCapacitorNativeFeatures() {
   if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) return;
 
   const currentMode = getPreferredTheme();
-  syncNativeStatusBar(THEME_CONFIG[currentMode] || THEME_CONFIG.light);
+  const currentCfg = THEME_CONFIG[currentMode] || THEME_CONFIG.light;
+  syncNativeStatusBar(currentCfg);
+  setTimeout(() => syncNativeStatusBar(THEME_CONFIG[getPreferredTheme()] || THEME_CONFIG.light), 150);
 
   const splash = cap.Plugins?.SplashScreen;
   if (splash && typeof splash.hide === "function") {
@@ -1227,8 +1240,6 @@ function syncSettingsView() {
     btn.classList.toggle("active", btn.dataset.langChoice === currentLanguage);
   });
 
-  syncOnOffButtons("bgPlay", getBoolSetting(BG_PLAY_KEY, true));
-  syncOnOffButtons("audioFirst", getBoolSetting(AUDIO_FIRST_KEY, false));
   syncOnOffButtons("trackHistory", getBoolSetting(TRACK_HISTORY_KEY, true));
   syncOnOffButtons("showBadges", getBoolSetting(SHOW_BADGES_KEY, true));
 
@@ -1297,8 +1308,6 @@ function initAppSettings() {
   });
 
   const TOGGLE_STORAGE_MAP = {
-    bgPlay: BG_PLAY_KEY,
-    audioFirst: AUDIO_FIRST_KEY,
     trackHistory: TRACK_HISTORY_KEY,
     showBadges: SHOW_BADGES_KEY
   };
@@ -1318,11 +1327,6 @@ function initAppSettings() {
 
     if (toggleName === "showBadges") {
       syncWatchedBadges();
-    } else if (toggleName === "bgPlay" && !enabled) {
-      const activeView = document.querySelector(".view.active")?.id;
-      if (activeView !== "watch" && typeof closeVideoPlayer === "function" && activePlayerKey) {
-        closeVideoPlayer();
-      }
     }
 
     showToast(t("settingSavedToast"));
@@ -1361,7 +1365,7 @@ function initAppSettings() {
     applyTextSize("normal");
     applyFonts("default", "default");
     setBoolSetting(BG_PLAY_KEY, true);
-    setBoolSetting(AUDIO_FIRST_KEY, false);
+    setBoolSetting(AUDIO_FIRST_KEY, true);
     setBoolSetting(TRACK_HISTORY_KEY, true);
     setBoolSetting(SHOW_BADGES_KEY, true);
     syncWatchedBadges();
@@ -3364,41 +3368,9 @@ async function triggerInstallFlow() {
 }
 
 function syncInstallUI() {
-  const installed = isAppInstalled();
-  const aboutInstallBtn = document.getElementById("aboutInstallBtn");
-  const settingsInstallBtn = document.getElementById("settingsInstallBtn");
+  // Install App option intentionally removed across the app
   const banner = document.getElementById("pwaInstallBanner");
-  const updateBanner = document.getElementById("pwaUpdateBanner");
-  const bannerSub = document.getElementById("pwaBannerSubtitle");
-  const bannerBtn = document.getElementById("pwaBannerInstallBtn");
-
-  if (installed) {
-    if (aboutInstallBtn) aboutInstallBtn.hidden = true;
-    if (settingsInstallBtn) settingsInstallBtn.hidden = true;
-    if (banner) banner.hidden = true;
-    return;
-  }
-
-  if (aboutInstallBtn) aboutInstallBtn.hidden = false;
-  if (settingsInstallBtn) settingsInstallBtn.hidden = false;
-
-  if (banner) {
-    if (updateBanner && !updateBanner.hidden) {
-      banner.hidden = true;
-    } else if (wasInstallDismissedRecently()) {
-      banner.hidden = true;
-    } else if (deferredInstallPrompt) {
-      if (bannerSub) bannerSub.textContent = t("installBannerSub");
-      if (bannerBtn) bannerBtn.textContent = t("installAppBtn");
-      banner.hidden = false;
-    } else if (isIOSDevice()) {
-      if (bannerSub) bannerSub.textContent = t("installBannerSubIos");
-      if (bannerBtn) bannerBtn.textContent = t("howToInstallBtn");
-      banner.hidden = false;
-    } else {
-      banner.hidden = true;
-    }
-  }
+  if (banner) banner.hidden = true;
 }
 
 function initPWAInstallPrompt() {
@@ -3829,9 +3801,8 @@ window.onViewChanged = function(viewName) {
     lastMainViewBeforeWatch = viewName;
   }
 
-  if (viewName !== "watch" && activePlayerKey && !getBoolSetting(BG_PLAY_KEY, true)) {
-    closeVideoPlayer();
-  } else if (mini) {
+  // Background listening is always enabled natively when switching tabs
+  if (mini) {
     if (viewName === "watch" || viewName === "admin" || !activePlayerKey) {
       mini.hidden = true;
     } else {
@@ -4363,9 +4334,8 @@ function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type =
     showView("watch");
   }
 
-  const savedProg = getPlaybackProgress(activePlayerKey);
-  const hasResumeAudio = Boolean(activeAudioUrl && savedProg && savedProg.currentTime >= 5 && !savedProg.completed);
-  const preferAudio = Boolean(activeAudioUrl) && (getBoolSetting(AUDIO_FIRST_KEY, false) || (autoResumeAudio && hasResumeAudio));
+  // Screen-off audio auto-starts automatically whenever an audio link is available
+  const preferAudio = Boolean(activeAudioUrl);
   switchWatchMode(preferAudio ? "audio" : "video");
 
   renderWatchPlaylistQueue();
@@ -4557,20 +4527,16 @@ function initCardAndHistoryInteractions() {
 
   document.addEventListener("visibilitychange", () => {
     if (!activePlayerKey) return;
-    const bgAllowed = getBoolSetting(BG_PLAY_KEY, true);
 
     if (document.visibilityState === "hidden") {
       if (isAudioMode && audioEl) {
         savePlaybackProgress(activePlayerKey, audioEl.currentTime, audioEl.duration, { force: true });
       }
-      if (bgAllowed) {
-        if (!isAudioMode && activeAudioUrl) {
-          switchWatchMode("audio");
-        } else if (isAudioMode) {
-          updateMediaSessionPosition();
-        }
-      } else if (isAudioMode && audioEl && !audioEl.paused) {
-        audioEl.pause();
+      // Background & screen-off listening are always active natively
+      if (!isAudioMode && activeAudioUrl) {
+        switchWatchMode("audio");
+      } else if (isAudioMode) {
+        updateMediaSessionPosition();
       }
     }
   });
@@ -4781,6 +4747,7 @@ async function initIntroReveal() {
   if (settingsReplayBtn) settingsReplayBtn.hidden = false;
 
   let leaveTimer = null;
+  let pendingAfterIntro = null;
 
   const closeIntro = () => {
     clearTimeout(leaveTimer);
@@ -4792,16 +4759,24 @@ async function initIntroReveal() {
       sessionStorage.setItem(INTRO_SEEN_KEY, "1");
     } catch {}
 
-    if (overlay.hidden) return;
+    const afterFn = pendingAfterIntro;
+    pendingAfterIntro = null;
+
+    if (overlay.hidden) {
+      if (typeof afterFn === "function") afterFn();
+      return;
+    }
     overlay.classList.add("is-leaving");
     leaveTimer = setTimeout(() => {
       overlay.hidden = true;
       overlay.classList.remove("is-leaving");
+      if (typeof afterFn === "function") afterFn();
     }, 450);
   };
 
-  const playIntro = async () => {
+  const playIntro = async ({ afterClose = null } = {}) => {
     clearTimeout(leaveTimer);
+    pendingAfterIntro = typeof afterClose === "function" ? afterClose : null;
     if (video.getAttribute("src") !== INTRO_VIDEO_SRC) {
       video.setAttribute("src", INTRO_VIDEO_SRC);
     }
@@ -4827,6 +4802,17 @@ async function initIntroReveal() {
         closeIntro();
       }
     }
+  };
+
+  // Expose helper so logging in plays the intro first, then lands cleanly on the Home tab
+  window.playShalomIntroAndGoHome = () => {
+    playIntro({
+      afterClose: () => {
+        if (typeof showView === "function") {
+          showView("home");
+        }
+      }
+    });
   };
 
   if (soundBtn) {
@@ -4867,13 +4853,16 @@ async function initIntroReveal() {
     }
   });
 
-  let alreadySeen = false;
-  try {
-    alreadySeen = sessionStorage.getItem(INTRO_SEEN_KEY) === "1";
-  } catch {}
-
-  if (!alreadySeen) {
-    playIntro();
+  // If no auth gate is active on load, play once per session; when auth gate exists,
+  // wait until login completes so intro plays right after login -> Home tab.
+  if (!window.shalomAuth) {
+    let alreadySeen = false;
+    try {
+      alreadySeen = sessionStorage.getItem(INTRO_SEEN_KEY) === "1";
+    } catch {}
+    if (!alreadySeen) {
+      playIntro();
+    }
   }
 }
 
@@ -6735,11 +6724,25 @@ document.addEventListener("DOMContentLoaded", () => {
       onAuthChange: (_user, token) => {
         adminBearerToken = token || null;
       },
-      onAuthenticated: () => {
+      onAuthenticated: (_user, meta) => {
         adminBearerToken = window.shalomAuth.getToken();
         loadLibrary();
         fetchLiveStatus();
-        handleOpenAdminRoute();
+        if (meta && meta.isFreshLogin && !window.shalomAuth.isAdmin()) {
+          if (typeof showView === "function") showView("home");
+          if (typeof window.playShalomIntroAndGoHome === "function") {
+            window.playShalomIntroAndGoHome();
+          } else {
+            // In case initIntroReveal HEAD check is still finishing, wait briefly once
+            setTimeout(() => {
+              if (typeof window.playShalomIntroAndGoHome === "function") {
+                window.playShalomIntroAndGoHome();
+              }
+            }, 350);
+          }
+        } else {
+          handleOpenAdminRoute();
+        }
       },
       onLogout: () => {
         adminBearerToken = null;
@@ -6866,7 +6869,7 @@ async function getInstalledAppVersion() {
   }
   if (configured && !/^__.*__$/.test(configured)) return configured;
   if (webConfigured) return webConfigured;
-  return "1.0.53";
+  return "1.0.54";
 }
 
 function setUpdateStatus(message, hasUpdate = false) {

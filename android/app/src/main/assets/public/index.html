@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#F4F8FD" id="metaThemeColor">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" id="metaAppleStatusBar">
   <meta name="apple-mobile-web-app-title" content="Shalom">
 
   <link rel="manifest" href="./manifest.json">
@@ -24,14 +24,17 @@
           localStorage.setItem("shalomTheme", "light");
         }
         var meta = document.getElementById("metaThemeColor");
+        var appleMeta = document.getElementById("metaAppleStatusBar");
         if (resolvedTheme === "dark") {
           document.documentElement.removeAttribute("data-theme");
           document.documentElement.setAttribute("data-theme-mode", "dark");
           if (meta) meta.setAttribute("content", "#06101D");
+          if (appleMeta) appleMeta.setAttribute("content", "black");
         } else {
           document.documentElement.setAttribute("data-theme", "light");
           document.documentElement.setAttribute("data-theme-mode", "light");
           if (meta) meta.setAttribute("content", "#F4F8FD");
+          if (appleMeta) appleMeta.setAttribute("content", "default");
         }
         var savedScale = localStorage.getItem("shalomTextSize");
         if (savedScale === "compact" || savedScale === "large") {
@@ -5335,38 +5338,38 @@ body.auth-locked {
   }
 }
 /* =====================================================================
-   LIQUID GLASS DESIGN SYSTEM (v1.0.52)
-   High-craft translucent glass + drifting aurora light + fluid motion
+   LIQUID GLASS DESIGN SYSTEM (v1.0.54)
+   Enhanced refractive glass + luminous aurora light + fluid bevel rims
    Tuned for 60fps on Android WebView & mobile browsers
    ===================================================================== */
 
 :root {
-  --liquid-glass-bg:linear-gradient(155deg, rgba(255,255,255,.12) 0%, rgba(16,38,68,.52) 45%, rgba(8,21,38,.66) 100%);
-  --liquid-glass-strong:linear-gradient(160deg, rgba(255,255,255,.14) 0%, rgba(18,41,72,.66) 50%, rgba(8,20,38,.78) 100%);
-  --liquid-glass-border:rgba(165,220,255,.26);
-  --liquid-glass-rim:inset 0 1px 0.5px rgba(255,255,255,.28), inset 0 -1px 0 rgba(56,189,248,.12), inset 1px 0 0 rgba(255,255,255,.08);
-  --liquid-glass-shadow:0 16px 40px rgba(2,10,24,.46), 0 4px 14px rgba(14,165,233,.12);
-  --liquid-pill-bg:linear-gradient(180deg, rgba(56,189,248,.34) 0%, rgba(2,132,199,.24) 100%);
-  --liquid-pill-rim:inset 0 1px 0.5px rgba(255,255,255,.46), inset 0 -1px 0 rgba(56,189,248,.24), 0 6px 18px rgba(14,165,233,.28);
-  --liquid-orb-1:rgba(56,189,248,.30);
-  --liquid-orb-2:rgba(37,99,235,.26);
-  --liquid-orb-3:rgba(125,211,252,.18);
-  --liquid-ripple-color:rgba(186,230,253,.42);
+  --liquid-glass-bg:linear-gradient(148deg, rgba(255,255,255,.17) 0%, rgba(22,52,92,.44) 42%, rgba(8,21,40,.60) 100%);
+  --liquid-glass-strong:linear-gradient(152deg, rgba(255,255,255,.20) 0%, rgba(20,48,84,.58) 48%, rgba(7,19,36,.72) 100%);
+  --liquid-glass-border:rgba(186,230,255,.34);
+  --liquid-glass-rim:inset 0 1.5px 0.5px rgba(255,255,255,.38), inset 0 -1px 0 rgba(56,189,248,.18), inset 1.2px 0 0 rgba(255,255,255,.14), inset -1px 0 0 rgba(125,211,252,.08);
+  --liquid-glass-shadow:0 20px 48px rgba(2,10,24,.50), 0 4px 16px rgba(14,165,233,.18), 0 0 0 0.5px rgba(125,211,252,.18);
+  --liquid-pill-bg:linear-gradient(180deg, rgba(125,211,252,.42) 0%, rgba(2,132,199,.28) 100%);
+  --liquid-pill-rim:inset 0 1.5px 0.5px rgba(255,255,255,.62), inset 0 -1px 0 rgba(56,189,248,.32), 0 8px 22px rgba(14,165,233,.36);
+  --liquid-orb-1:rgba(56,189,248,.40);
+  --liquid-orb-2:rgba(37,99,235,.34);
+  --liquid-orb-3:rgba(14,165,233,.24);
+  --liquid-ripple-color:rgba(186,230,253,.50);
   --liquid-spring:cubic-bezier(.22,1.24,.36,1);
 }
 
 :root[data-theme="light"] {
-  --liquid-glass-bg:linear-gradient(155deg, rgba(255,255,255,.78) 0%, rgba(241,248,255,.58) 52%, rgba(229,242,254,.68) 100%);
-  --liquid-glass-strong:linear-gradient(160deg, rgba(255,255,255,.88) 0%, rgba(240,247,255,.74) 55%, rgba(226,240,254,.82) 100%);
-  --liquid-glass-border:rgba(255,255,255,.84);
-  --liquid-glass-rim:inset 0 1.5px 0 rgba(255,255,255,.96), inset 0 -1px 0 rgba(2,132,199,.12), inset 1px 0 0 rgba(255,255,255,.72);
-  --liquid-glass-shadow:0 14px 36px rgba(14,74,136,.12), 0 3px 10px rgba(2,132,199,.08), 0 0 0 1px rgba(2,132,199,.11);
-  --liquid-pill-bg:linear-gradient(180deg, rgba(255,255,255,.96) 0%, rgba(219,238,254,.88) 100%);
-  --liquid-pill-rim:inset 0 1.5px 0 #FFFFFF, inset 0 -1px 0 rgba(2,132,199,.16), 0 6px 16px rgba(2,132,199,.18);
-  --liquid-orb-1:rgba(56,189,248,.34);
-  --liquid-orb-2:rgba(59,130,246,.22);
-  --liquid-orb-3:rgba(186,230,253,.52);
-  --liquid-ripple-color:rgba(255,255,255,.55);
+  --liquid-glass-bg:linear-gradient(148deg, rgba(255,255,255,.84) 0%, rgba(235,246,255,.52) 48%, rgba(217,238,254,.64) 100%);
+  --liquid-glass-strong:linear-gradient(152deg, rgba(255,255,255,.92) 0%, rgba(232,244,255,.68) 52%, rgba(216,237,254,.78) 100%);
+  --liquid-glass-border:rgba(255,255,255,.92);
+  --liquid-glass-rim:inset 0 1.5px 0 #FFFFFF, inset 0 -1.2px 0 rgba(2,132,199,.18), inset 1.2px 0 0 rgba(255,255,255,.86), inset -1px 0 0 rgba(56,189,248,.10);
+  --liquid-glass-shadow:0 18px 42px rgba(14,74,136,.14), 0 4px 14px rgba(2,132,199,.11), 0 0 0 1px rgba(2,132,199,.13);
+  --liquid-pill-bg:linear-gradient(180deg, #FFFFFF 0%, rgba(214,237,254,.90) 100%);
+  --liquid-pill-rim:inset 0 1.5px 0 #FFFFFF, inset 0 -1.5px 0 rgba(2,132,199,.20), 0 8px 20px rgba(2,132,199,.22);
+  --liquid-orb-1:rgba(56,189,248,.42);
+  --liquid-orb-2:rgba(59,130,246,.30);
+  --liquid-orb-3:rgba(125,211,252,.44);
+  --liquid-ripple-color:rgba(255,255,255,.65);
 }
 
 /* Drifting Ambient Aurora Backdrop (GPU transform-only, zero blur repaint cost) */
@@ -5916,6 +5919,46 @@ header {
   background:#7F1114;
   flex-shrink:0;
   box-shadow:0 3px 10px rgba(0,0,0,.28), 0 0 0 1.5px rgba(255,255,255,.82);
+}
+
+/* Enhanced Liquid Glass Specular Glare Overlay on Primary Surfaces */
+.about-panel,
+.about-division-card,
+.settings-card,
+.playlist-detail-hero,
+.auth-gate-card {
+  position:relative;
+  overflow:hidden;
+}
+
+.about-panel::before,
+.about-division-card::before,
+.settings-card::before,
+.playlist-detail-hero::before,
+.auth-gate-card::before {
+  content:"";
+  position:absolute;
+  top:0;
+  left:0;
+  right:0;
+  height:42%;
+  background:linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.03) 65%, transparent 100%);
+  pointer-events:none;
+  border-radius:inherit;
+}
+
+:root[data-theme-mode="dark"] .about-panel::before,
+:root[data-theme-mode="dark"] .about-division-card::before,
+:root[data-theme-mode="dark"] .settings-card::before,
+:root[data-theme-mode="dark"] .playlist-detail-hero::before,
+:root[data-theme-mode="dark"] .auth-gate-card::before {
+  background:linear-gradient(180deg, rgba(255,255,255,.09) 0%, rgba(125,211,252,.02) 60%, transparent 100%);
+}
+
+/* Safe-area background fill so status bar on mobile browsers always matches theme */
+html,
+body {
+  background-color:var(--bg);
 }
 
 @media(max-width:680px) {
@@ -6495,9 +6538,6 @@ header {
         <div class="settings-actions">
           <button type="button" class="gold-button" id="aboutCheckUpdateBtn">Check for Updates</button>
           <a class="outline-button" id="aboutDownloadUpdateBtn" href="#" target="_blank" rel="noopener noreferrer" hidden style="text-decoration:none;display:inline-flex;align-items:center;">Download Update</a>
-          <button type="button" class="outline-button" id="aboutInstallBtn" hidden data-i18n="installAppBtn">
-            Install App
-          </button>
           <button type="button" class="outline-button" id="aboutIntroBtn" hidden data-i18n="introReplayBtn">
             Watch Intro
           </button>
@@ -6593,28 +6633,6 @@ header {
 
         <div class="settings-row">
           <div class="settings-row-info">
-            <div class="settings-row-title" data-i18n="settingsBgPlayTitle">Background Listening (Other Apps &amp; Screen-Off)</div>
-            <div class="settings-row-sub" data-i18n="settingsBgPlaySub">Keep sermon audio playing when switching to other apps, locking your screen, or browsing tabs.</div>
-          </div>
-          <div class="onoff-group" data-setting-toggle="bgPlay" role="group" aria-label="Background Listening">
-            <button type="button" class="onoff-btn active" data-value="on" data-i18n="toggleOn" aria-pressed="true">ON</button>
-            <button type="button" class="onoff-btn" data-value="off" data-i18n="toggleOff" aria-pressed="false">OFF</button>
-          </div>
-        </div>
-
-        <div class="settings-row">
-          <div class="settings-row-info">
-            <div class="settings-row-title" data-i18n="settingsAudioFirstTitle">Auto-Start Screen-Off Audio</div>
-            <div class="settings-row-sub" data-i18n="settingsAudioFirstSub">Open sermons directly in Audio Mode whenever an MP3/audio link is available.</div>
-          </div>
-          <div class="onoff-group" data-setting-toggle="audioFirst" role="group" aria-label="Auto-Start Screen-Off Audio">
-            <button type="button" class="onoff-btn" data-value="on" data-i18n="toggleOn" aria-pressed="false">ON</button>
-            <button type="button" class="onoff-btn active" data-value="off" data-i18n="toggleOff" aria-pressed="true">OFF</button>
-          </div>
-        </div>
-
-        <div class="settings-row">
-          <div class="settings-row-info">
             <div class="settings-row-title" data-i18n="settingsTrackHistoryTitle">Save Watch History</div>
             <div class="settings-row-sub" data-i18n="settingsTrackHistorySub">Remember recently opened messages in Continue Watching and History.</div>
           </div>
@@ -6651,7 +6669,6 @@ header {
         </div>
 
         <div class="settings-actions" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
-          <button type="button" class="outline-button" id="settingsInstallBtn" hidden data-i18n="installAppBtn">Install App</button>
           <button type="button" class="outline-button" id="settingsIntroBtn" hidden data-i18n="introReplayBtn">Watch Intro</button>
         </div>
       </div>
@@ -7360,24 +7377,6 @@ function doPost(e) {
 
 </nav>
 
-<!-- SMART PWA INSTALL PROMPT -->
-
-<aside class="pwa-banner" id="pwaInstallBanner" hidden aria-label="Install Shalom Tabernacle app">
-  <div class="pwa-banner-brand">
-    <img src="./app-icon-192.png" alt="Shalom Tabernacle App Icon" width="42" height="42">
-    <div>
-      <div class="pwa-banner-title" data-i18n="installTitle">Install Shalom Tabernacle</div>
-      <div class="pwa-banner-sub" id="pwaBannerSubtitle" data-i18n="installBannerSub">
-        Add to your home screen for quick access to messages &amp; playlists.
-      </div>
-    </div>
-  </div>
-  <div class="pwa-banner-actions">
-    <button type="button" class="pwa-banner-dismiss" id="pwaBannerDismissBtn" data-i18n="notNowBtn">Not now</button>
-    <button type="button" class="gold-button pwa-banner-install" id="pwaBannerInstallBtn" data-i18n="installAppBtn">Install App</button>
-  </div>
-</aside>
-
 <!-- APP UPDATE AVAILABLE BANNER -->
 
 <aside class="pwa-banner pwa-update-banner" id="pwaUpdateBanner" hidden role="status" aria-live="polite" aria-label="New Update Available" data-i18n-aria="updateAvailableTitle">
@@ -7461,9 +7460,9 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- API CONFIG, AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./app-config.js?v=53"></script>
-<script src="./auth-ui.js?v=53"></script>
-<script src="./app.js?v=53"></script>
+<script src="./app-config.js?v=54"></script>
+<script src="./auth-ui.js?v=54"></script>
+<script src="./app.js?v=54"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 
