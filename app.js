@@ -2471,6 +2471,22 @@ function extractYouTubeIdFromUrl(url) {
   }
 }
 
+function extractYouTubeID(input) {
+  if (!input) return "";
+  if (typeof input === "string") {
+    const trimmed = input.trim();
+    if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) return trimmed;
+    return extractAnyYouTubeVideoId(trimmed) || extractYouTubeIdFromUrl(trimmed);
+  }
+  if (typeof input === "object") {
+    const direct = String(input.YouTube_ID || input.youtubeId || input.videoId || "").trim();
+    if (/^[A-Za-z0-9_-]{11}$/.test(direct)) return direct;
+    const rawUrl = String(input.YouTube_URL || input.youtubeUrl || input.URL || input.url || "").trim();
+    if (rawUrl) return extractAnyYouTubeVideoId(rawUrl) || extractYouTubeIdFromUrl(rawUrl);
+  }
+  return "";
+}
+
 /* ==========================================
    PLAYBACK PROGRESS & RESUME (MP3 / M4A)
 ========================================== */
@@ -5574,8 +5590,12 @@ function renderAdminSectionVideoPicker() {
 
   // Show selected videos first for clarity
   const ordered = filtered.slice().sort((a, b) => {
-    const aSel = selectedSet.has(String(a.ID || "")) || selectedSet.has(extractYouTubeID(a));
-    const bSel = selectedSet.has(String(b.ID || "")) || selectedSet.has(extractYouTubeID(b));
+    const aId = String(a.ID || "").trim();
+    const aYt = extractYouTubeID(a);
+    const bId = String(b.ID || "").trim();
+    const bYt = extractYouTubeID(b);
+    const aSel = Boolean((aId && selectedSet.has(aId)) || (aYt && selectedSet.has(aYt)));
+    const bSel = Boolean((bId && selectedSet.has(bId)) || (bYt && selectedSet.has(bYt)));
     if (aSel === bSel) return 0;
     return aSel ? -1 : 1;
   });
@@ -5679,6 +5699,8 @@ function updateAdminVideoPreview() {
 
 function openPlaylistEditor(playlist = null) {
   document.getElementById("adminVideoEditorPanel").hidden = true;
+  const secPanel = document.getElementById("adminSectionEditorPanel");
+  if (secPanel) secPanel.hidden = true;
   const panel = document.getElementById("adminPlaylistEditorPanel");
   const titleEl = document.getElementById("adminPlaylistFormTitle");
   showAdminBoxError("adminPlaylistFormError", "");
