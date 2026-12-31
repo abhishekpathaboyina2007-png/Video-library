@@ -1,5 +1,5 @@
 {
-  "version": "1.0.50",
-  "build": 50,
-  "notes": "Fixed mobile status bar / notch overlap across Android APK and mobile browsers."
+  "version": "1.0.53",
+  "build": 53,
+  "notes": "Updated app logo in header, login, and hero section to the crisp red circular Shalom Tabernacle emblem."
 }

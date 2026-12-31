@@ -802,6 +802,9 @@ function applyLanguage(lang, { rerenderDynamic = true } = {}) {
       renderFavorites();
     }
   }
+  if (typeof window.syncLiquidNavPills === "function") {
+    requestAnimationFrame(window.syncLiquidNavPills);
+  }
 }
 
 function initLanguageSwitcher() {
@@ -1497,6 +1500,17 @@ function loadLibraryFromJSONP(cacheStatus) {
 
 let pendingForceRefresh = false;
 
+function buildSkeletonCardsHtml(count = 3) {
+  const card = `<div class="skeleton-card" aria-hidden="true"><div class="skeleton-thumb skeleton-shimmer"></div><div class="skeleton-body"><div class="skeleton-line w-85 skeleton-shimmer"></div><div class="skeleton-line w-60 skeleton-shimmer"></div><div class="skeleton-actions"><div class="skeleton-btn skeleton-shimmer"></div><div class="skeleton-circle skeleton-shimmer"></div></div></div></div>`;
+  return card.repeat(Math.max(1, count));
+}
+
+function clearLibrarySkeletonAriaBusy() {
+  ["homeRecentRow", "homeVideoRow", "homePlaylistRow", "videoGrid"].forEach((id) => {
+    document.getElementById(id)?.removeAttribute("aria-busy");
+  });
+}
+
 function loadLibrary(forceRefresh = false) {
   if (window.shalomAuth && !window.shalomAuth.isAuthenticated()) {
     return;
@@ -1619,6 +1633,7 @@ function renderLibrary(data) {
   updateHeroShowcase(videos);
   renderHomeVideos(videos);
   renderHomePlaylists(playlists);
+  clearLibrarySkeletonAriaBusy();
 
   renderFavorites();
   syncFavoriteButtons();
@@ -4120,7 +4135,9 @@ async function openPlaylistView(record) {
   syncPlaylistDetailFavButton();
 
   if (container) {
-    container.innerHTML = `<p class="empty">${escapeHTML(t("playlistLoadingVideos"))}</p>`;
+    container.setAttribute("aria-busy", "true");
+    container.setAttribute("aria-label", t("playlistLoadingVideos"));
+    container.innerHTML = buildSkeletonCardsHtml(4);
   }
 
   if (typeof showView === "function") {
@@ -4184,6 +4201,10 @@ async function openPlaylistView(record) {
     playAllBtn.disabled = !videos.length && !record.firstVideoId;
   }
 
+  if (container) {
+    container.removeAttribute("aria-busy");
+    container.removeAttribute("aria-label");
+  }
   renderPlaylistDetailTracks();
   return true;
 }
@@ -4725,6 +4746,7 @@ function showError(message) {
   if (homeVideos) homeVideos.innerHTML = error;
   if (homePlaylists) homePlaylists.innerHTML = error;
   if (grid) grid.innerHTML = error;
+  clearLibrarySkeletonAriaBusy();
 }
 
 
@@ -6844,7 +6866,7 @@ async function getInstalledAppVersion() {
   }
   if (configured && !/^__.*__$/.test(configured)) return configured;
   if (webConfigured) return webConfigured;
-  return "1.0.50";
+  return "1.0.53";
 }
 
 function setUpdateStatus(message, hasUpdate = false) {

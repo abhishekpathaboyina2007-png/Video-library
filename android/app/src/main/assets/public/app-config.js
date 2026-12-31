@@ -20,6 +20,6 @@
 
 window.UNIVERSAL_PASSWORD = "Shalom@2022";
 window.SHALOM_API_BASE = "";
-window.SHALOM_APP_VERSION = "1.0.50";
-window.SHALOM_BUILD_NUMBER = 50;
+window.SHALOM_APP_VERSION = "1.0.53";
+window.SHALOM_BUILD_NUMBER = 53;
 

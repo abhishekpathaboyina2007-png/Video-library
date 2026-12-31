@@ -583,27 +583,95 @@ header {
 .view {
   display:none;
   min-height:65vh;
-  animation:viewFade .25s ease;
 }
 
-.view.active { display:block; }
+.view.active {
+  display:block;
+  animation:viewRiseIn .38s cubic-bezier(.22,1,.36,1) both;
+}
 
 @keyframes viewFade {
-  from { opacity:0; transform:translateY(6px); }
+  from { opacity:0; transform:translateY(10px); }
   to { opacity:1; transform:translateY(0); }
 }
 
-/* HERO SHOWCASE (PRIME VIDEO CAROUSEL) */
+@keyframes viewRiseIn {
+  from { opacity:0; transform:translateY(16px) scale(.992); }
+  to { opacity:1; transform:translateY(0) scale(1); }
+}
+
+/* HERO SHOWCASE (FLOATING GLOSSY GLASS CARD WITH BLUR REFLECTION) */
+
+.hero-stage {
+  position:relative;
+  padding:20px max(7%, var(--sal)) 22px;
+  max-width:1660px;
+  margin:0 auto;
+}
+
+.hero-stage::after {
+  content:"";
+  position:absolute;
+  left:calc(max(7%, var(--sal)) + 4%);
+  right:calc(max(7%, var(--sar)) + 4%);
+  bottom:8px;
+  height:56px;
+  border-radius:999px;
+  background:radial-gradient(ellipse at center, rgba(56,189,248,.42) 0%, rgba(2,132,199,.22) 48%, transparent 78%);
+  filter:blur(26px);
+  opacity:.85;
+  pointer-events:none;
+  z-index:0;
+}
+
+:root[data-theme-mode="dark"] .hero-stage::after {
+  background:radial-gradient(ellipse at center, rgba(56,189,248,.34) 0%, rgba(37,99,235,.22) 50%, transparent 78%);
+  opacity:.9;
+}
 
 .hero {
-  min-height:clamp(400px,56vh,560px);
-  padding:56px 7% 52px;
+  position:relative;
+  z-index:1;
+  min-height:clamp(390px,52vh,520px);
+  padding:48px clamp(26px, 4.5vw, 58px) 62px;
   display:flex;
   flex-direction:column;
   justify-content:flex-end;
-  position:relative;
   overflow:hidden;
+  border-radius:28px;
   background:var(--hero-bg);
+  border:1px solid rgba(var(--accent-rgb),.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.88),
+    inset 0 -1px 0 rgba(2,132,199,.12),
+    0 20px 52px rgba(14,68,125,.16),
+    0 6px 18px rgba(2,132,199,.10);
+  transition:box-shadow .3s ease, border-color .3s ease;
+}
+
+:root[data-theme-mode="dark"] .hero {
+  border-color:rgba(125,211,252,.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.18),
+    inset 0 -1px 0 rgba(56,189,248,.10),
+    0 24px 60px rgba(2,8,20,.62),
+    0 8px 24px rgba(14,165,233,.14);
+}
+
+.hero::before {
+  content:"";
+  position:absolute;
+  top:0;
+  left:0;
+  right:0;
+  height:44%;
+  background:linear-gradient(180deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,.04) 55%, transparent 100%);
+  pointer-events:none;
+  z-index:1;
+}
+
+:root[data-theme-mode="dark"] .hero::before {
+  background:linear-gradient(180deg, rgba(255,255,255,.08) 0%, transparent 70%);
 }
 
 .hero-backdrop {
@@ -612,6 +680,7 @@ header {
   z-index:0;
   pointer-events:none;
   overflow:hidden;
+  border-radius:inherit;
 }
 
 .hero-backdrop-img {
@@ -640,8 +709,8 @@ header {
   position:absolute;
   inset:0;
   background:
-    linear-gradient(90deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 96%, transparent) 24%, color-mix(in srgb, var(--bg) 68%, transparent) 48%, color-mix(in srgb, var(--bg) 16%, transparent) 78%, color-mix(in srgb, var(--bg) 35%, transparent) 100%),
-    linear-gradient(180deg, color-mix(in srgb, var(--bg) 42%, transparent) 0%, transparent 28%, transparent 56%, var(--bg) 100%);
+    linear-gradient(90deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 95%, transparent) 28%, color-mix(in srgb, var(--bg) 68%, transparent) 52%, color-mix(in srgb, var(--bg) 16%, transparent) 80%, color-mix(in srgb, var(--bg) 28%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg) 22%, transparent) 0%, transparent 32%, transparent 62%, color-mix(in srgb, var(--bg) 92%, transparent) 100%);
 }
 
 .hero-inner {
@@ -716,7 +785,11 @@ header {
   -webkit-line-clamp:2;
   -webkit-box-orient:vertical;
   overflow:hidden;
-  text-shadow:0 2px 18px rgba(0,0,0,.45);
+  text-shadow:0 2px 18px rgba(0,0,0,.35);
+}
+
+:root[data-theme-mode="light"] .hero-slide-title {
+  text-shadow:0 1px 12px rgba(255,255,255,.55);
 }
 
 .hero-slide-meta {
@@ -751,32 +824,37 @@ header {
 }
 
 .hero-watch-btn {
+  position:relative;
+  overflow:hidden;
   display:inline-flex;
   align-items:center;
   justify-content:center;
   gap:9px;
   min-height:46px;
-  padding:12px 24px;
-  border-radius:8px;
-  border:0;
-  background:#FFFFFF;
-  color:#00050D;
+  padding:12px 26px;
+  border-radius:999px;
+  border:1px solid rgba(var(--accent-rgb),.65);
+  background:var(--btn-grad);
+  color:#FFFFFF;
   font-size:13.5px;
   font-weight:800;
   letter-spacing:.2px;
-  box-shadow:0 6px 24px rgba(0,0,0,.35);
-  transition:transform .18s ease,background .18s ease,color .18s ease;
+  box-shadow:var(--btn-gloss);
+  transition:transform .18s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,filter .2s ease;
 }
 
-:root[data-theme-mode="light"] .hero-watch-btn {
-  background:var(--gold);
-  color:#FFFFFF;
+.hero-watch-btn::before {
+  content:"";
+  position:absolute;
+  inset:0 0 50% 0;
+  background:linear-gradient(180deg, rgba(255,255,255,.35) 0%, rgba(255,255,255,.04) 100%);
+  pointer-events:none;
 }
 
 .hero-watch-btn:hover {
-  transform:translateY(-1px);
-  background:var(--gold-light);
-  color:#00050D;
+  transform:translateY(-2px);
+  filter:brightness(1.06);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.72), 0 12px 28px rgba(2,132,199,.38);
 }
 
 .hero-watch-btn svg {
@@ -791,22 +869,24 @@ header {
   justify-content:center;
   gap:8px;
   min-height:46px;
-  padding:12px 20px;
-  border-radius:8px;
-  border:1px solid rgba(255,255,255,.28);
-  background:rgba(15,23,30,.72);
+  padding:12px 22px;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,.30);
+  background:rgba(15,28,46,.58);
   color:#FFFFFF;
   font-size:13px;
   font-weight:700;
-  backdrop-filter:blur(8px);
-  -webkit-backdrop-filter:blur(8px);
-  transition:border-color .18s ease,background .18s ease,color .18s ease;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 8px 22px rgba(2,8,20,.20);
+  backdrop-filter:blur(14px) saturate(170%);
+  -webkit-backdrop-filter:blur(14px) saturate(170%);
+  transition:transform .18s cubic-bezier(.22,1,.36,1),border-color .18s ease,background .18s ease,color .18s ease;
 }
 
 :root[data-theme-mode="light"] .hero-save-btn {
-  background:var(--surface);
+  background:rgba(255,255,255,.76);
   color:var(--white);
-  border-color:var(--border);
+  border-color:rgba(2,132,199,.28);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95), 0 8px 22px rgba(14,68,125,.10);
 }
 
 .hero-save-btn:hover,
@@ -814,6 +894,7 @@ header {
   border-color:var(--gold);
   color:var(--gold-light);
   background:rgba(var(--accent-rgb),.16);
+  transform:translateY(-2px);
 }
 
 .hero-save-btn.active svg path {
@@ -866,41 +947,170 @@ header {
   z-index:3;
   display:flex;
   align-items:center;
-  gap:8px;
-  padding:4px 8px;
+  gap:7px;
+  padding:6px 12px;
+  border-radius:999px;
+  background:rgba(8,20,38,.42);
+  border:1px solid rgba(255,255,255,.18);
+  backdrop-filter:blur(14px) saturate(160%);
+  -webkit-backdrop-filter:blur(14px) saturate(160%);
+}
+
+:root[data-theme-mode="light"] .hero-dots {
+  background:rgba(255,255,255,.72);
+  border-color:rgba(2,132,199,.18);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95), 0 4px 14px rgba(14,68,125,.10);
 }
 
 .hero-dot {
-  width:8px;
-  height:8px;
+  width:7px;
+  height:7px;
   padding:0;
   border:0;
   border-radius:999px;
-  background:rgba(255,255,255,.34);
+  background:rgba(255,255,255,.38);
   cursor:pointer;
-  transition:background .2s ease,width .2s ease;
+  transition:background .28s ease,width .32s cubic-bezier(.22,1,.36,1),box-shadow .28s ease;
 }
 
 :root[data-theme-mode="light"] .hero-dot {
-  background:rgba(0,0,0,.22);
+  background:rgba(2,132,199,.24);
 }
 
 .hero-dot:hover {
-  background:rgba(255,255,255,.68);
+  background:rgba(255,255,255,.75);
+}
+
+:root[data-theme-mode="light"] .hero-dot:hover {
+  background:rgba(2,132,199,.52);
 }
 
 .hero-dot.active {
-  width:22px;
-  background:#FFFFFF;
+  width:26px;
+  background:var(--btn-grad);
+  box-shadow:0 0 10px rgba(56,189,248,.65);
 }
 
-:root[data-theme-mode="light"] .hero-dot.active {
-  background:var(--gold);
+/* SKELETON SHIMMER LOADING CARDS */
+
+.skeleton-card {
+  position:relative;
+  background:var(--glass-card-bg);
+  border:1px solid var(--card-border);
+  border-radius:14px;
+  overflow:hidden;
+  box-shadow:var(--glass-sheen), var(--glass-shadow);
+  pointer-events:none;
+}
+
+.horizontal-row .skeleton-card {
+  flex:0 0 31%;
+  min-width:240px;
+}
+
+.skeleton-shimmer {
+  position:relative;
+  overflow:hidden;
+  background:rgba(var(--accent-rgb),.09);
+}
+
+:root[data-theme-mode="light"] .skeleton-shimmer {
+  background:linear-gradient(135deg, #EBF3FC 0%, #DFECF9 100%);
+}
+
+:root[data-theme-mode="dark"] .skeleton-shimmer {
+  background:rgba(56,189,248,.09);
+}
+
+.skeleton-shimmer::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  transform:translateX(-100%);
+  background:linear-gradient(90deg, transparent 0%, rgba(255,255,255,.72) 50%, transparent 100%);
+  animation:skeletonSweep 1.35s cubic-bezier(.4,0,.2,1) infinite;
+}
+
+:root[data-theme-mode="dark"] .skeleton-shimmer::after {
+  background:linear-gradient(90deg, transparent 0%, rgba(125,211,252,.18) 50%, transparent 100%);
+}
+
+@keyframes skeletonSweep {
+  100% { transform:translateX(100%); }
+}
+
+.skeleton-thumb {
+  width:100%;
+  aspect-ratio:16/9;
+}
+
+.skeleton-body {
+  padding:14px 16px 16px;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+
+.skeleton-line {
+  height:12px;
+  border-radius:999px;
+}
+
+.skeleton-line.w-85 { width:85%; }
+.skeleton-line.w-60 { width:60%; height:10px; }
+.skeleton-line.w-40 { width:40%; height:9px; }
+
+.skeleton-actions {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-top:6px;
+}
+
+.skeleton-btn {
+  flex:1;
+  height:34px;
+  border-radius:8px;
+}
+
+.skeleton-circle {
+  width:32px;
+  height:32px;
+  border-radius:50%;
+  flex-shrink:0;
+}
+
+/* TACTILE MOBILE TAP FEEDBACK */
+
+.gold-button:active,
+.outline-button:active,
+.hero-watch-btn:active,
+.hero-save-btn:active,
+.settings-header-btn:active,
+.theme-toggle:active,
+.lang-toggle:active,
+.nav-link:active,
+.bottom-nav button:active,
+.filter:active,
+.segment-btn:active,
+.onoff-btn:active,
+.view-all:active,
+.hero-dot:active {
+  transform:scale(.96) !important;
+  transition-duration:.08s !important;
+}
+
+.card:active {
+  transform:scale(.985);
+  transition-duration:.1s;
 }
 
 @media(prefers-reduced-motion:reduce) {
+  .view.active,
   .hero-backdrop-img,
-  .hero-slide-content {
+  .hero-slide-content,
+  .skeleton-shimmer::after,
+  .intro-overlay {
     transition:none !important;
     animation:none !important;
     transform:none !important;
@@ -999,7 +1209,7 @@ header {
   gap:18px;
   overflow-x:auto;
   overflow-y:hidden;
-  padding:5px 2px 22px;
+  padding:8px 4px 18px;
   scroll-snap-type:x mandatory;
   scroll-behavior:smooth;
   -webkit-overflow-scrolling:touch;
@@ -1021,11 +1231,15 @@ header {
 }
 
 .row-hint {
+  position:relative;
+  z-index:0;
+  display:block;
   color:var(--muted);
-  font-size:10px;
-  margin-top:-12px;
-  margin-bottom:10px;
-  letter-spacing:.3px;
+  font-size:11px;
+  line-height:1.4;
+  margin-top:10px;
+  margin-bottom:4px;
+  letter-spacing:.25px;
 }
 
 /* OTHER PAGES */
@@ -2702,11 +2916,13 @@ header {
   justify-content:center;
   overflow:hidden;
   opacity:1;
-  transition:opacity .45s ease;
+  transform:scale(1);
+  transition:opacity .52s cubic-bezier(.22,1,.36,1), transform .52s cubic-bezier(.22,1,.36,1);
 }
 
 .intro-overlay.is-leaving {
   opacity:0;
+  transform:scale(1.04);
   pointer-events:none;
 }
 
@@ -3700,9 +3916,27 @@ footer strong {
 
 @media(max-width:680px) {
 
+  .hero-stage {
+    padding:12px 4% 18px;
+  }
+
+  .hero-stage::after {
+    left:10%;
+    right:10%;
+    bottom:6px;
+    height:38px;
+    filter:blur(20px);
+  }
+
   .hero {
-    min-height:390px;
-    padding:155px 5% 54px;
+    min-height:375px;
+    padding:138px 20px 58px;
+    border-radius:22px;
+  }
+
+  .horizontal-row .skeleton-card {
+    flex:0 0 47%;
+    min-width:0;
   }
 
   .hero-backdrop-img {
@@ -5100,16 +5334,611 @@ body.auth-locked {
     display: none !important;
   }
 }
+/* =====================================================================
+   LIQUID GLASS DESIGN SYSTEM (v1.0.52)
+   High-craft translucent glass + drifting aurora light + fluid motion
+   Tuned for 60fps on Android WebView & mobile browsers
+   ===================================================================== */
+
+:root {
+  --liquid-glass-bg:linear-gradient(155deg, rgba(255,255,255,.12) 0%, rgba(16,38,68,.52) 45%, rgba(8,21,38,.66) 100%);
+  --liquid-glass-strong:linear-gradient(160deg, rgba(255,255,255,.14) 0%, rgba(18,41,72,.66) 50%, rgba(8,20,38,.78) 100%);
+  --liquid-glass-border:rgba(165,220,255,.26);
+  --liquid-glass-rim:inset 0 1px 0.5px rgba(255,255,255,.28), inset 0 -1px 0 rgba(56,189,248,.12), inset 1px 0 0 rgba(255,255,255,.08);
+  --liquid-glass-shadow:0 16px 40px rgba(2,10,24,.46), 0 4px 14px rgba(14,165,233,.12);
+  --liquid-pill-bg:linear-gradient(180deg, rgba(56,189,248,.34) 0%, rgba(2,132,199,.24) 100%);
+  --liquid-pill-rim:inset 0 1px 0.5px rgba(255,255,255,.46), inset 0 -1px 0 rgba(56,189,248,.24), 0 6px 18px rgba(14,165,233,.28);
+  --liquid-orb-1:rgba(56,189,248,.30);
+  --liquid-orb-2:rgba(37,99,235,.26);
+  --liquid-orb-3:rgba(125,211,252,.18);
+  --liquid-ripple-color:rgba(186,230,253,.42);
+  --liquid-spring:cubic-bezier(.22,1.24,.36,1);
+}
+
+:root[data-theme="light"] {
+  --liquid-glass-bg:linear-gradient(155deg, rgba(255,255,255,.78) 0%, rgba(241,248,255,.58) 52%, rgba(229,242,254,.68) 100%);
+  --liquid-glass-strong:linear-gradient(160deg, rgba(255,255,255,.88) 0%, rgba(240,247,255,.74) 55%, rgba(226,240,254,.82) 100%);
+  --liquid-glass-border:rgba(255,255,255,.84);
+  --liquid-glass-rim:inset 0 1.5px 0 rgba(255,255,255,.96), inset 0 -1px 0 rgba(2,132,199,.12), inset 1px 0 0 rgba(255,255,255,.72);
+  --liquid-glass-shadow:0 14px 36px rgba(14,74,136,.12), 0 3px 10px rgba(2,132,199,.08), 0 0 0 1px rgba(2,132,199,.11);
+  --liquid-pill-bg:linear-gradient(180deg, rgba(255,255,255,.96) 0%, rgba(219,238,254,.88) 100%);
+  --liquid-pill-rim:inset 0 1.5px 0 #FFFFFF, inset 0 -1px 0 rgba(2,132,199,.16), 0 6px 16px rgba(2,132,199,.18);
+  --liquid-orb-1:rgba(56,189,248,.34);
+  --liquid-orb-2:rgba(59,130,246,.22);
+  --liquid-orb-3:rgba(186,230,253,.52);
+  --liquid-ripple-color:rgba(255,255,255,.55);
+}
+
+/* Drifting Ambient Aurora Backdrop (GPU transform-only, zero blur repaint cost) */
+.liquid-aurora {
+  position:fixed;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  overflow:hidden;
+  background-color:var(--bg);
+}
+
+.liquid-aurora span {
+  position:absolute;
+  border-radius:50%;
+  will-change:transform;
+  transform:translate3d(0,0,0);
+}
+
+.liquid-aurora span:nth-child(1) {
+  top:-18vmax;
+  right:-12vmax;
+  width:62vmax;
+  height:62vmax;
+  background:radial-gradient(circle, var(--liquid-orb-1) 0%, transparent 66%);
+  animation:auroraDriftA 22s ease-in-out infinite alternate;
+}
+
+.liquid-aurora span:nth-child(2) {
+  bottom:-20vmax;
+  left:-14vmax;
+  width:66vmax;
+  height:66vmax;
+  background:radial-gradient(circle, var(--liquid-orb-2) 0%, transparent 68%);
+  animation:auroraDriftB 26s ease-in-out infinite alternate;
+}
+
+.liquid-aurora span:nth-child(3) {
+  top:28%;
+  left:24%;
+  width:48vmax;
+  height:48vmax;
+  background:radial-gradient(circle, var(--liquid-orb-3) 0%, transparent 65%);
+  animation:auroraDriftC 20s ease-in-out infinite alternate;
+}
+
+@keyframes auroraDriftA {
+  0% { transform:translate3d(0,0,0) scale(1); }
+  100% { transform:translate3d(-7vmax,6vmax,0) scale(1.12); }
+}
+
+@keyframes auroraDriftB {
+  0% { transform:translate3d(0,0,0) scale(1); }
+  100% { transform:translate3d(9vmax,-5vmax,0) scale(1.1); }
+}
+
+@keyframes auroraDriftC {
+  0% { transform:translate3d(0,0,0) scale(.96); }
+  100% { transform:translate3d(-5vmax,-7vmax,0) scale(1.08); }
+}
+
+body {
+  background-color:var(--bg);
+  background-image:none;
+}
+
+/* Liquid Glass Top Header */
+header {
+  background:var(--liquid-glass-strong);
+  border-bottom:1px solid var(--liquid-glass-border);
+  box-shadow:var(--liquid-glass-rim), 0 10px 30px rgba(14,74,136,.10);
+  backdrop-filter:blur(22px) saturate(190%);
+  -webkit-backdrop-filter:blur(22px) saturate(190%);
+}
+
+:root[data-theme-mode="dark"] header {
+  box-shadow:var(--liquid-glass-rim), 0 12px 36px rgba(2,8,20,.48);
+}
+
+/* Desktop Nav — Frosted Capsule with Sliding Liquid Glass Bubble */
+.desktop-nav {
+  position:relative;
+  padding:4px;
+  gap:2px;
+  border-radius:999px;
+  background:rgba(var(--accent-rgb),.07);
+  border:1px solid var(--liquid-glass-border);
+  box-shadow:inset 0 1px 2px rgba(14,74,136,.08), inset 0 1px 0 rgba(255,255,255,.16);
+  backdrop-filter:blur(14px) saturate(170%);
+  -webkit-backdrop-filter:blur(14px) saturate(170%);
+}
+
+:root[data-theme="light"] .desktop-nav {
+  background:rgba(255,255,255,.52);
+  border-color:rgba(2,132,199,.14);
+}
+
+.nav-liquid-pill {
+  position:absolute;
+  top:4px;
+  left:0;
+  height:calc(100% - 8px);
+  border-radius:999px;
+  background:var(--liquid-pill-bg);
+  box-shadow:var(--liquid-pill-rim);
+  pointer-events:none;
+  z-index:0;
+  opacity:0;
+  transform:translate3d(0,0,0);
+  transition:transform .42s var(--liquid-spring), width .36s var(--liquid-spring), opacity .2s ease;
+}
+
+.nav-liquid-pill.is-ready {
+  opacity:1;
+}
+
+.nav-link {
+  position:relative;
+  z-index:1;
+  overflow:hidden;
+  border-bottom:0 !important;
+  border-radius:999px !important;
+  padding:8px 14px;
+  background:transparent !important;
+  transition:color .22s ease, transform .18s ease;
+}
+
+.nav-link.active {
+  color:var(--gold-light);
+}
+
+:root[data-theme="light"] .nav-link.active {
+  color:#0369A1;
+}
+
+/* Header Utility Controls as Liquid Capsules */
+.theme-toggle,
+.lang-toggle,
+.settings-header-btn {
+  border-radius:999px;
+  background:var(--liquid-glass-bg);
+  border:1px solid var(--liquid-glass-border);
+  box-shadow:var(--liquid-glass-rim), 0 4px 14px rgba(14,74,136,.10);
+  backdrop-filter:blur(14px) saturate(170%);
+  -webkit-backdrop-filter:blur(14px) saturate(170%);
+}
+
+.settings-header-btn {
+  position:relative;
+  overflow:hidden;
+  background:linear-gradient(155deg, rgba(56,189,248,.22) 0%, rgba(2,132,199,.12) 100%);
+  border-color:rgba(var(--accent-rgb),.34);
+}
+
+/* Liquid Glass Cards, Panels, Hero & Surfaces */
+.hero {
+  border-radius:30px;
+  border:1px solid var(--liquid-glass-border);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255,255,255,.88),
+    inset 0 -1px 0 rgba(2,132,199,.16),
+    inset 1px 0 0 rgba(255,255,255,.35),
+    0 24px 58px rgba(14,68,125,.18),
+    0 6px 20px rgba(2,132,199,.12);
+}
+
+:root[data-theme-mode="dark"] .hero {
+  border-color:rgba(165,220,255,.28);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255,255,255,.22),
+    inset 0 -1px 0 rgba(56,189,248,.16),
+    0 28px 66px rgba(2,8,20,.64),
+    0 8px 26px rgba(14,165,233,.18);
+}
+
+.card,
+.skeleton-card {
+  background:var(--liquid-glass-bg);
+  border:1px solid var(--liquid-glass-border);
+  border-radius:20px;
+  box-shadow:var(--liquid-glass-rim), var(--liquid-glass-shadow);
+  backdrop-filter:blur(16px) saturate(175%);
+  -webkit-backdrop-filter:blur(16px) saturate(175%);
+  transition:transform .28s var(--liquid-spring), border-color .22s ease, box-shadow .24s ease;
+}
+
+.card .thumb-wrap,
+.skeleton-card .skeleton-thumb {
+  border-radius:19px 19px 0 0;
+}
+
+.card:hover {
+  transform:translateY(-4px) scale(1.012);
+  border-color:rgba(var(--accent-rgb),.48);
+  box-shadow:
+    var(--liquid-glass-rim),
+    0 22px 48px rgba(14,74,136,.18),
+    0 0 0 1px rgba(56,189,248,.34);
+}
+
+.horizontal-row .card:hover {
+  transform:translateY(-4px) scale(1.022);
+}
+
+.about-panel,
+.about-division-card,
+.settings-card,
+.settings-panel,
+.playlist-detail-hero,
+.playlist-track-list,
+.watch-playlist-queue,
+.modal-card,
+.player-card,
+.auth-gate-card,
+.pwa-banner,
+.floating-mini-player,
+.live-card-inner:not(.is-live) {
+  background:var(--liquid-glass-strong) !important;
+  border:1px solid var(--liquid-glass-border);
+  border-radius:24px;
+  box-shadow:var(--liquid-glass-rim), var(--liquid-glass-shadow);
+  backdrop-filter:blur(20px) saturate(185%);
+  -webkit-backdrop-filter:blur(20px) saturate(185%);
+}
+
+.about-meta-item,
+.font-preview-box,
+.playlist-notice-banner,
+.settings-option-summary,
+.theme-swatch-card,
+.admin-stat-card,
+.admin-item-row {
+  background:var(--liquid-glass-bg);
+  border-color:var(--liquid-glass-border);
+  box-shadow:var(--liquid-glass-rim);
+  border-radius:16px;
+}
+
+/* Watch Page Player — Ambient Blue Liquid Glow */
+.watch-player-layout {
+  position:relative;
+  background:var(--liquid-glass-strong);
+  border:1px solid var(--liquid-glass-border);
+  border-radius:26px;
+  box-shadow:
+    var(--liquid-glass-rim),
+    0 24px 62px rgba(2,132,199,.18),
+    0 12px 30px rgba(2,8,20,.26);
+  backdrop-filter:blur(20px) saturate(185%);
+  -webkit-backdrop-filter:blur(20px) saturate(185%);
+}
+
+.watch-frame-wrap {
+  border-radius:25px 25px 0 0;
+}
+
+.watch-back-btn {
+  border-radius:999px;
+  background:var(--liquid-glass-bg);
+  border:1px solid var(--liquid-glass-border);
+  box-shadow:var(--liquid-glass-rim), 0 6px 18px rgba(14,74,136,.10);
+  backdrop-filter:blur(14px) saturate(170%);
+  -webkit-backdrop-filter:blur(14px) saturate(170%);
+}
+
+/* Liquid Glass Inputs, Filter Chips & Buttons */
+.search,
+.sort-select,
+.playlist-filter-input,
+.settings-select {
+  border-radius:999px;
+  background:var(--liquid-glass-bg);
+  border:1px solid var(--liquid-glass-border);
+  box-shadow:var(--liquid-glass-rim), 0 4px 14px rgba(14,74,136,.06);
+  backdrop-filter:blur(14px) saturate(165%);
+  -webkit-backdrop-filter:blur(14px) saturate(165%);
+}
+
+.settings-select {
+  border-radius:14px;
+}
+
+.filter,
+.view-all,
+.outline-button,
+.gold-button,
+.play,
+.hero-watch-btn,
+.hero-save-btn {
+  border-radius:999px;
+  position:relative;
+  overflow:hidden;
+}
+
+.filter {
+  background:var(--liquid-glass-bg);
+  border:1px solid var(--liquid-glass-border);
+  box-shadow:var(--liquid-glass-rim), 0 4px 12px rgba(14,74,136,.07);
+  backdrop-filter:blur(12px) saturate(160%);
+  -webkit-backdrop-filter:blur(12px) saturate(160%);
+  transition:transform .22s var(--liquid-spring), background .2s ease, color .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+
+.filter.active,
+.filter:hover {
+  background:var(--btn-grad);
+  border-color:rgba(var(--accent-rgb),.65);
+  color:#FFFFFF;
+  box-shadow:var(--btn-gloss);
+  transform:translateY(-1px);
+}
+
+.card-icon-btn {
+  background:var(--liquid-glass-bg);
+  border:1px solid var(--liquid-glass-border);
+  box-shadow:var(--liquid-glass-rim);
+  backdrop-filter:blur(10px) saturate(160%);
+  -webkit-backdrop-filter:blur(10px) saturate(160%);
+}
+
+.outline-button {
+  background:var(--liquid-glass-bg);
+  border:1px solid var(--liquid-glass-border);
+  box-shadow:var(--liquid-glass-rim), 0 6px 16px rgba(14,74,136,.08);
+  backdrop-filter:blur(14px) saturate(170%);
+  -webkit-backdrop-filter:blur(14px) saturate(170%);
+}
+
+/* Specular light sweep on glossy primary buttons */
+.gold-button::after,
+.hero-watch-btn::after,
+.play::after {
+  content:"";
+  position:absolute;
+  top:0;
+  left:-120%;
+  width:70%;
+  height:100%;
+  background:linear-gradient(105deg, transparent 0%, rgba(255,255,255,.38) 50%, transparent 100%);
+  transform:skewX(-18deg);
+  pointer-events:none;
+  transition:left .55s cubic-bezier(.22,1,.36,1);
+}
+
+.gold-button:hover::after,
+.hero-watch-btn:hover::after,
+.play:hover::after {
+  left:140%;
+}
+
+/* Liquid Glass Toast */
+.toast {
+  background:var(--liquid-glass-strong);
+  border:1px solid var(--liquid-glass-border);
+  box-shadow:var(--liquid-glass-rim), 0 16px 40px rgba(2,132,199,.22);
+  backdrop-filter:blur(22px) saturate(190%);
+  -webkit-backdrop-filter:blur(22px) saturate(190%);
+}
+
+/* Liquid Tap Ripple Element */
+.liquid-ripple {
+  position:absolute;
+  border-radius:50%;
+  pointer-events:none;
+  background:radial-gradient(circle, var(--liquid-ripple-color) 0%, transparent 72%);
+  transform:translate(-50%, -50%) scale(0);
+  opacity:.9;
+  animation:liquidRippleExpand .58s cubic-bezier(.22,1,.36,1) forwards;
+  z-index:2;
+}
+
+@keyframes liquidRippleExpand {
+  to {
+    transform:translate(-50%, -50%) scale(2.6);
+    opacity:0;
+  }
+}
+
+/* Keep Pastor Admin crisp rectangular overrides */
+#admin .gold-button,
+#admin .outline-button,
+#aboutAdminBtn {
+  border-radius:10px;
+}
+
+/* Mobile Floating Liquid Glass Bottom Dock */
+@media(max-width:680px) {
+  body {
+    padding-bottom:calc(96px + var(--sab));
+  }
+
+  header {
+    backdrop-filter:blur(14px) saturate(170%);
+    -webkit-backdrop-filter:blur(14px) saturate(170%);
+  }
+
+  .card,
+  .skeleton-card {
+    border-radius:16px;
+    backdrop-filter:blur(10px) saturate(155%);
+    -webkit-backdrop-filter:blur(10px) saturate(155%);
+  }
+
+  .card .thumb-wrap,
+  .skeleton-card .skeleton-thumb {
+    border-radius:15px 15px 0 0;
+  }
+
+  .about-panel,
+  .about-division-card,
+  .settings-card,
+  .settings-panel,
+  .playlist-detail-hero,
+  .playlist-track-list,
+  .watch-playlist-queue,
+  .watch-player-layout,
+  .modal-card,
+  .player-card,
+  .auth-gate-card,
+  .pwa-banner,
+  .floating-mini-player,
+  .live-card-inner:not(.is-live) {
+    border-radius:20px;
+    backdrop-filter:blur(14px) saturate(165%);
+    -webkit-backdrop-filter:blur(14px) saturate(165%);
+  }
+
+  .watch-frame-wrap {
+    border-radius:19px 19px 0 0;
+  }
+
+  .bottom-nav {
+    position:fixed;
+    left:max(12px, var(--sal));
+    right:max(12px, var(--sar));
+    bottom:calc(10px + var(--sab));
+    width:auto;
+    min-height:60px;
+    padding:5px;
+    border-radius:999px;
+    background:var(--liquid-glass-strong);
+    border:1px solid var(--liquid-glass-border);
+    box-shadow:var(--liquid-glass-rim), 0 18px 44px rgba(14,74,136,.20);
+    backdrop-filter:blur(22px) saturate(195%);
+    -webkit-backdrop-filter:blur(22px) saturate(195%);
+    overflow:hidden;
+  }
+
+  :root[data-theme-mode="dark"] .bottom-nav {
+    box-shadow:var(--liquid-glass-rim), 0 18px 48px rgba(2,8,20,.65);
+  }
+
+  .bottom-nav-liquid-pill {
+    position:absolute;
+    top:5px;
+    left:0;
+    height:calc(100% - 10px);
+    border-radius:999px;
+    background:var(--liquid-pill-bg);
+    box-shadow:var(--liquid-pill-rim);
+    pointer-events:none;
+    z-index:0;
+    opacity:0;
+    transform:translate3d(0,0,0);
+    transition:transform .42s var(--liquid-spring), width .36s var(--liquid-spring), opacity .2s ease;
+  }
+
+  .bottom-nav-liquid-pill.is-ready {
+    opacity:1;
+  }
+
+  .bottom-nav button {
+    position:relative;
+    z-index:1;
+    overflow:hidden;
+    min-height:48px;
+    border-radius:999px;
+    padding:5px 2px;
+    transition:color .22s ease, transform .18s var(--liquid-spring);
+  }
+
+  .bottom-nav button.active {
+    color:var(--gold-light);
+    transform:translateY(-1px);
+  }
+
+  :root[data-theme="light"] .bottom-nav button.active {
+    color:#0369A1;
+  }
+
+  .floating-mini-player {
+    bottom:calc(84px + var(--sab));
+  }
+
+  .pwa-banner {
+    bottom:calc(84px + var(--sab));
+  }
+
+  .toast {
+    bottom:calc(88px + var(--sab));
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .liquid-aurora span,
+  .liquid-ripple,
+  .nav-liquid-pill,
+  .bottom-nav-liquid-pill,
+  .gold-button::after,
+  .hero-watch-btn::after,
+  .play::after {
+    animation:none !important;
+    transition:none !important;
+  }
+}
+/* Circular Red Shalom Tabernacle Logo Emblem (Header, Login & Hero) */
+.brand img,
+.auth-brand img {
+  border-radius:50%;
+  object-fit:cover;
+  background:#7F1114;
+  box-shadow:0 3px 12px rgba(127,17,20,.26), 0 0 0 1.5px rgba(255,255,255,.78);
+}
+
+.hero-fallback-logo-row {
+  display:flex;
+  align-items:center;
+  gap:14px;
+  margin-bottom:14px;
+}
+
+.hero-logo-mark {
+  width:56px;
+  height:56px;
+  border-radius:50%;
+  object-fit:cover;
+  background:#7F1114;
+  flex-shrink:0;
+  box-shadow:0 8px 24px rgba(127,17,20,.30), 0 0 0 2px rgba(255,255,255,.88);
+}
+
+.hero-slide-logo {
+  width:28px;
+  height:28px;
+  border-radius:50%;
+  object-fit:cover;
+  background:#7F1114;
+  flex-shrink:0;
+  box-shadow:0 3px 10px rgba(0,0,0,.28), 0 0 0 1.5px rgba(255,255,255,.82);
+}
+
+@media(max-width:680px) {
+  .hero-logo-mark {
+    width:46px;
+    height:46px;
+  }
+  .hero-slide-logo {
+    width:24px;
+    height:24px;
+  }
+}
 </style>
 </head>
 
 <body>
+<div class="liquid-aurora" aria-hidden="true"><span></span><span></span><span></span></div>
 
 <!-- UNIVERSAL PASSWORD LOGIN GATE -->
 <div class="auth-gate" id="authGate" role="dialog" aria-modal="true" aria-label="Shalom Tabernacle Sign In">
   <div class="auth-gate-card">
     <div class="auth-brand">
-      <img src="./logo.png" alt="Shalom Tabernacle Logo" width="44" height="44" onerror="this.style.display='none'">
+      <img src="./logo.png?v=53" alt="Shalom Tabernacle Logo" width="44" height="44" onerror="this.style.display='none'">
       <div>
         <div class="auth-brand-title">SHALOM TABERNACLE</div>
         <div class="auth-brand-sub">VIDEO LIBRARY ACCESS</div>
@@ -5216,7 +6045,7 @@ body.auth-locked {
 
 <header>
   <a href="#home" class="brand" data-view="home">
-    <img src="./logo.png" alt="Shalom Tabernacle Logo"
+    <img src="./logo.png?v=53" alt="Shalom Tabernacle Logo"
          width="46" height="46"
          onerror="this.style.display='none'">
     <div class="brand-name" data-i18n-html="brandNameHtml">
@@ -5287,17 +6116,21 @@ body.auth-locked {
 
 <section class="view active" id="home">
 
-  <section class="hero hero-showcase" id="heroShowcase" aria-label="Recently Added Highlights">
-    <div class="hero-backdrop" id="heroBackdrop" aria-hidden="true">
-      <img class="hero-backdrop-img" id="heroBackdropImg" alt="" decoding="async" fetchpriority="high" hidden>
-      <div class="hero-backdrop-scrim"></div>
-    </div>
+  <div class="hero-stage">
+    <section class="hero hero-showcase" id="heroShowcase" aria-label="Recently Added Highlights">
+      <div class="hero-backdrop" id="heroBackdrop" aria-hidden="true">
+        <img class="hero-backdrop-img" id="heroBackdropImg" alt="" decoding="async" fetchpriority="high" hidden>
+        <div class="hero-backdrop-scrim"></div>
+      </div>
 
     <div class="hero-inner">
       <div class="hero-content" id="heroFallbackContent">
 
-        <div class="eyebrow" data-i18n="heroEyebrow">
-          WELCOME TO SHALOM TABERNACLE
+        <div class="hero-fallback-logo-row">
+          <img src="./logo.png?v=53" class="hero-logo-mark" alt="Shalom Tabernacle Logo" width="56" height="56" onerror="this.style.display='none'">
+          <div class="eyebrow" data-i18n="heroEyebrow">
+            WELCOME TO SHALOM TABERNACLE
+          </div>
         </div>
 
         <p class="quote" data-i18n="heroQuote">
@@ -5317,6 +6150,7 @@ body.auth-locked {
 
       <div class="hero-slide-content" id="heroSlideContent" hidden>
         <div class="hero-eyebrow-row">
+          <img src="./logo.png?v=53" class="hero-slide-logo" alt="Shalom Tabernacle Logo" width="28" height="28" onerror="this.style.display='none'">
           <span class="hero-badge" id="heroSlideBadge" data-i18n="heroRecentBadge">RECENTLY ADDED</span>
           <span class="hero-meta-cat" id="heroSlideCategory"></span>
         </div>
@@ -5339,8 +6173,9 @@ body.auth-locked {
     <button type="button" class="hero-nav-arrow hero-nav-prev" id="heroPrevBtn" aria-label="Previous featured message" hidden>‹</button>
     <button type="button" class="hero-nav-arrow hero-nav-next" id="heroNextBtn" aria-label="Next featured message" hidden>›</button>
 
-    <div class="hero-dots" id="heroDots" role="tablist" aria-label="Recently added slides" hidden></div>
-  </section>
+      <div class="hero-dots" id="heroDots" role="tablist" aria-label="Recently added slides" hidden></div>
+    </section>
+  </div>
 
   <!-- CONTINUE WATCHING (SHOWN WHEN HISTORY HAS ITEMS) -->
   <div class="home-content" id="homeContinueSection" hidden>
@@ -5376,8 +6211,10 @@ body.auth-locked {
       </button>
     </div>
 
-    <div class="horizontal-row" id="homeRecentRow">
-      <p class="empty" data-i18n="loadingRecent">Loading recent additions...</p>
+    <div class="horizontal-row" id="homeRecentRow" aria-busy="true">
+      <div class="skeleton-card" aria-hidden="true"><div class="skeleton-thumb skeleton-shimmer"></div><div class="skeleton-body"><div class="skeleton-line w-85 skeleton-shimmer"></div><div class="skeleton-line w-60 skeleton-shimmer"></div><div class="skeleton-actions"><div class="skeleton-btn skeleton-shimmer"></div><div class="skeleton-circle skeleton-shimmer"></div></div></div></div>
+      <div class="skeleton-card" aria-hidden="true"><div class="skeleton-thumb skeleton-shimmer"></div><div class="skeleton-body"><div class="skeleton-line w-85 skeleton-shimmer"></div><div class="skeleton-line w-60 skeleton-shimmer"></div><div class="skeleton-actions"><div class="skeleton-btn skeleton-shimmer"></div><div class="skeleton-circle skeleton-shimmer"></div></div></div></div>
+      <div class="skeleton-card" aria-hidden="true"><div class="skeleton-thumb skeleton-shimmer"></div><div class="skeleton-body"><div class="skeleton-line w-85 skeleton-shimmer"></div><div class="skeleton-line w-60 skeleton-shimmer"></div><div class="skeleton-actions"><div class="skeleton-btn skeleton-shimmer"></div><div class="skeleton-circle skeleton-shimmer"></div></div></div></div>
     </div>
 
     <p class="row-hint" data-i18n="swipeRecentHint">← Swipe to explore recent videos &amp; playlists →</p>
@@ -5396,8 +6233,10 @@ body.auth-locked {
       </button>
     </div>
 
-    <div class="horizontal-row" id="homeVideoRow">
-      <p class="empty" data-i18n="loadingVideos">Loading videos...</p>
+    <div class="horizontal-row" id="homeVideoRow" aria-busy="true">
+      <div class="skeleton-card" aria-hidden="true"><div class="skeleton-thumb skeleton-shimmer"></div><div class="skeleton-body"><div class="skeleton-line w-85 skeleton-shimmer"></div><div class="skeleton-line w-60 skeleton-shimmer"></div><div class="skeleton-actions"><div class="skeleton-btn skeleton-shimmer"></div><div class="skeleton-circle skeleton-shimmer"></div></div></div></div>
+      <div class="skeleton-card" aria-hidden="true"><div class="skeleton-thumb skeleton-shimmer"></div><div class="skeleton-body"><div class="skeleton-line w-85 skeleton-shimmer"></div><div class="skeleton-line w-60 skeleton-shimmer"></div><div class="skeleton-actions"><div class="skeleton-btn skeleton-shimmer"></div><div class="skeleton-circle skeleton-shimmer"></div></div></div></div>
+      <div class="skeleton-card" aria-hidden="true"><div class="skeleton-thumb skeleton-shimmer"></div><div class="skeleton-body"><div class="skeleton-line w-85 skeleton-shimmer"></div><div class="skeleton-line w-60 skeleton-shimmer"></div><div class="skeleton-actions"><div class="skeleton-btn skeleton-shimmer"></div><div class="skeleton-circle skeleton-shimmer"></div></div></div></div>
     </div>
 
     <p class="row-hint" data-i18n="swipeVideosHint">← Swipe to explore more videos →</p>
@@ -5441,7 +6280,12 @@ body.auth-locked {
       <button class="filter active" type="button" data-i18n="filterAll">All</button>
     </div>
 
-    <div class="grid" id="videoGrid"></div>
+    <div class="grid" id="videoGrid" aria-busy="true">
+      <div class="skeleton-card" aria-hidden="true"><div class="skeleton-thumb skeleton-shimmer"></div><div class="skeleton-body"><div class="skeleton-line w-85 skeleton-shimmer"></div><div class="skeleton-line w-60 skeleton-shimmer"></div><div class="skeleton-actions"><div class="skeleton-btn skeleton-shimmer"></div><div class="skeleton-circle skeleton-shimmer"></div></div></div></div>
+      <div class="skeleton-card" aria-hidden="true"><div class="skeleton-thumb skeleton-shimmer"></div><div class="skeleton-body"><div class="skeleton-line w-85 skeleton-shimmer"></div><div class="skeleton-line w-60 skeleton-shimmer"></div><div class="skeleton-actions"><div class="skeleton-btn skeleton-shimmer"></div><div class="skeleton-circle skeleton-shimmer"></div></div></div></div>
+      <div class="skeleton-card" aria-hidden="true"><div class="skeleton-thumb skeleton-shimmer"></div><div class="skeleton-body"><div class="skeleton-line w-85 skeleton-shimmer"></div><div class="skeleton-line w-60 skeleton-shimmer"></div><div class="skeleton-actions"><div class="skeleton-btn skeleton-shimmer"></div><div class="skeleton-circle skeleton-shimmer"></div></div></div></div>
+      <div class="skeleton-card" aria-hidden="true"><div class="skeleton-thumb skeleton-shimmer"></div><div class="skeleton-body"><div class="skeleton-line w-85 skeleton-shimmer"></div><div class="skeleton-line w-60 skeleton-shimmer"></div><div class="skeleton-actions"><div class="skeleton-btn skeleton-shimmer"></div><div class="skeleton-circle skeleton-shimmer"></div></div></div></div>
+    </div>
 
     <div class="load-more-wrap" id="loadMoreVideosWrap" hidden>
       <button type="button" class="outline-button" id="loadMoreVideosBtn" data-i18n="loadMoreVideosDefault">
@@ -6598,7 +7442,7 @@ function doPost(e) {
 <aside class="floating-mini-player" id="floatingMiniPlayer" hidden aria-label="Mini Player">
   <div class="mini-player-content" id="miniPlayerExpandTrigger">
     <div class="mini-player-thumb">
-      <img id="miniPlayerThumb" src="./logo.png" alt="" width="56" height="32">
+      <img id="miniPlayerThumb" src="./logo.png?v=53" alt="" width="56" height="32">
     </div>
     <div class="mini-player-info">
       <div class="mini-player-title" id="miniPlayerTitle">Shalom Tabernacle</div>
@@ -6617,9 +7461,9 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- API CONFIG, AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./app-config.js?v=50"></script>
-<script src="./auth-ui.js?v=50"></script>
-<script src="./app.js?v=50"></script>
+<script src="./app-config.js?v=53"></script>
+<script src="./auth-ui.js?v=53"></script>
+<script src="./app.js?v=53"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 
@@ -6646,7 +7490,16 @@ function showView(viewName) {
   }
 
   document.querySelectorAll(".view").forEach(view => {
-    view.classList.toggle("active", view.id === viewName);
+    const isTarget = view.id === viewName;
+    if (isTarget && view.classList.contains("active")) {
+      return;
+    }
+    view.classList.toggle("active", isTarget);
+    if (isTarget) {
+      view.style.animation = "none";
+      void view.offsetWidth;
+      view.style.animation = "";
+    }
   });
 
   if (typeof window.onViewChanged === "function") {
@@ -6673,7 +7526,80 @@ function showView(viewName) {
     top:0,
     behavior:"smooth"
   });
+
+  if (typeof window.syncLiquidNavPills === "function") {
+    requestAnimationFrame(window.syncLiquidNavPills);
+  }
 }
+
+/* FLUID LIQUID GLASS NAV BUBBLES & TAP RIPPLES */
+(function initLiquidGlassInteractions() {
+  function ensurePill(container, className) {
+    if (!container) return null;
+    let pill = container.querySelector("." + className);
+    if (!pill) {
+      pill = document.createElement("span");
+      pill.className = className;
+      pill.setAttribute("aria-hidden", "true");
+      container.prepend(pill);
+    }
+    return pill;
+  }
+
+  function positionPill(container, className, activeSelector) {
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const pill = ensurePill(container, className);
+    const active = container.querySelector(activeSelector);
+    if (!pill || !active) {
+      if (pill) pill.classList.remove("is-ready");
+      return;
+    }
+    const aRect = active.getBoundingClientRect();
+    const x = aRect.left - rect.left;
+    pill.style.width = aRect.width + "px";
+    pill.style.transform = "translate3d(" + x.toFixed(1) + "px,0,0)";
+    pill.classList.add("is-ready");
+  }
+
+  window.syncLiquidNavPills = function syncLiquidNavPills() {
+    positionPill(document.querySelector(".desktop-nav"), "nav-liquid-pill", ".nav-link.active");
+    positionPill(document.querySelector(".bottom-nav"), "bottom-nav-liquid-pill", "button.active");
+  };
+
+  window.addEventListener("resize", () => requestAnimationFrame(window.syncLiquidNavPills));
+  window.addEventListener("load", () => {
+    requestAnimationFrame(window.syncLiquidNavPills);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => requestAnimationFrame(window.syncLiquidNavPills)).catch(() => {});
+    }
+  });
+  document.addEventListener("DOMContentLoaded", () => {
+    requestAnimationFrame(window.syncLiquidNavPills);
+    setTimeout(window.syncLiquidNavPills, 260);
+  });
+
+  // Lightweight liquid ripple on tap/click for buttons & nav tabs
+  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reducedMotion) {
+    document.addEventListener("pointerdown", (e) => {
+      const target = e.target.closest(".gold-button, .hero-watch-btn, .hero-save-btn, .play, .filter, .outline-button, .settings-header-btn, .nav-link, .bottom-nav button");
+      if (!target || target.disabled) return;
+      const r = target.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const ripple = document.createElement("span");
+      ripple.className = "liquid-ripple";
+      const size = Math.max(r.width, r.height);
+      ripple.style.width = size + "px";
+      ripple.style.height = size + "px";
+      ripple.style.left = (e.clientX - r.left) + "px";
+      ripple.style.top = (e.clientY - r.top) + "px";
+      target.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 600);
+    }, { passive: true });
+  }
+})();
 
 document.addEventListener("click", event => {
   const button = event.target.closest("[data-view]");
