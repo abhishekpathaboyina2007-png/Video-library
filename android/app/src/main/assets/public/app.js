@@ -1450,13 +1450,26 @@ function getCacheAgeMs() {
   }
 }
 
+function getLibraryFingerprint(data) {
+  if (!data) return "";
+  const vids = Array.isArray(data.videos) ? data.videos : [];
+  const pls = Array.isArray(data.playlists) ? data.playlists : [];
+  const vHead = vids[0]?.YouTube_ID || vids[0]?.ID || "";
+  const pHead = pls[0]?.Playlist_ID || pls[0]?.ID || "";
+  return `${data.libraryVersion || ""}:${vids.length}:${pls.length}:${vHead}:${pHead}`;
+}
+
 function loadCachedLibrary() {
   try {
     const cached = localStorage.getItem(CACHE_KEY);
     if (!cached) return { loaded: false, ageMs: Infinity };
 
     const parsed = JSON.parse(cached);
-    if (!parsed.data || !parsed.time) return { loaded: false, ageMs: Infinity };
+    const videos = Array.isArray(parsed?.data?.videos) ? parsed.data.videos : [];
+    const playlists = Array.isArray(parsed?.data?.playlists) ? parsed.data.playlists : [];
+    if (!parsed.data || !parsed.time || (!videos.length && !playlists.length)) {
+      return { loaded: false, ageMs: Infinity };
+    }
 
     libraryData = parsed.data;
     renderLibrary(libraryData);
@@ -1499,7 +1512,30 @@ function loadLibraryFromJSONP(cacheStatus) {
     if (!libraryData && !cacheStatus.loaded) {
       showError(t("timeoutError"));
     }
-  }, 15000);
+  }, 20000);
+}
+
+async function fetchDirectSheetsLibrary(cacheStatus) {
+  // Prefer direct CORS JSON fetch (avoids third-party <script> blockers on web), fall back to JSONP
+  if (typeof window.fetch === "function") {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      const res = await fetch(`${API_URL}?action=publicData&t=${Date.now()}`, {
+        cache: "no-store",
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.success && (Array.isArray(data.videos) || Array.isArray(data.playlists))) {
+          window.videoLibraryCallback(data);
+          return;
+        }
+      }
+    } catch {}
+  }
+  loadLibraryFromJSONP(cacheStatus);
 }
 
 let pendingForceRefresh = false;
@@ -1543,36 +1579,45 @@ function loadLibrary(forceRefresh = false) {
   pendingForceRefresh = false;
 
   const auth = window.shalomAuth;
-  const shouldUseDirectSheets =
-    !auth ||
-    (typeof auth.hasConfiguredBackend === "function" && !auth.hasConfiguredBackend()) ||
-    (typeof auth.isLocalViewerSession === "function" && auth.isLocalViewerSession() && !auth.getToken());
+  const hasBackend = Boolean(
+    auth && typeof auth.hasConfiguredBackend === "function" && auth.hasConfiguredBackend()
+  );
 
-  if (shouldUseDirectSheets) {
-    loadLibraryFromJSONP(cacheStatus);
+  if (!hasBackend) {
+    fetchDirectSheetsLibrary(cacheStatus);
     return;
   }
 
-  const endpoint = forceRefresh ? "./api/library?refresh=1" : "./api/library";
+  const hasToken = Boolean(auth && typeof auth.getToken === "function" && auth.getToken());
+  const baseEndpoint = hasToken ? "./api/library" : "./api/public-library";
+  const endpoint = forceRefresh ? `${baseEndpoint}?refresh=1` : baseEndpoint;
+
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
+
   const fetcher = auth && typeof auth.fetch === "function"
-    ? auth.fetch(endpoint, { cache: "no-store" })
-    : fetch(endpoint, { cache: "no-store" });
+    ? auth.fetch(endpoint, { cache: "no-store", signal: controller?.signal })
+    : fetch(endpoint, { cache: "no-store", signal: controller?.signal });
 
   fetcher
     .then(async (res) => {
+      if (timer) clearTimeout(timer);
       if (!res.ok) {
-        loadLibraryFromJSONP(cacheStatus);
+        fetchDirectSheetsLibrary(cacheStatus);
         return;
       }
       const data = await res.json();
-      if (data && data.success) {
+      const hasItems = (Array.isArray(data?.videos) && data.videos.length > 0) ||
+        (Array.isArray(data?.playlists) && data.playlists.length > 0);
+      if (data && data.success && hasItems) {
         window.videoLibraryCallback(data);
       } else {
-        loadLibraryFromJSONP(cacheStatus);
+        fetchDirectSheetsLibrary(cacheStatus);
       }
     })
     .catch(() => {
-      loadLibraryFromJSONP(cacheStatus);
+      if (timer) clearTimeout(timer);
+      fetchDirectSheetsLibrary(cacheStatus);
     });
 }
 
@@ -1591,7 +1636,17 @@ window.videoLibraryCallback = function(data) {
     return;
   }
 
-  libraryData = compactLibraryForCache(data);
+  const nextData = compactLibraryForCache(data);
+  if (!nextData.videos.length && !nextData.playlists.length) {
+    if (!libraryData) {
+      showError(t("libraryError"));
+    }
+    return;
+  }
+
+  const prevFp = getLibraryFingerprint(libraryData);
+  const nextFp = getLibraryFingerprint(nextData);
+  libraryData = nextData;
 
   try {
     localStorage.setItem(
@@ -1605,7 +1660,9 @@ window.videoLibraryCallback = function(data) {
     console.warn("Could not save library cache:", error);
   }
 
-  renderLibrary(libraryData);
+  if (prevFp !== nextFp) {
+    renderLibrary(libraryData);
+  }
 
   if (pendingForceRefresh) {
     pendingForceRefresh = false;
@@ -1891,13 +1948,9 @@ function initThumbnailDelegation() {
   }, true);
 }
 
-function createThumbnailHTML(id, title, customThumbnail = "", isPriority = false, shouldCheckMaxRes = false, watchedKey = "") {
+function createThumbnailHTML(id, title, customThumbnail = "", isPriority = false, _shouldCheckMaxRes = false, watchedKey = "") {
   const validId = /^[A-Za-z0-9_-]{11}$/.test(id);
   const thumbnail = getPreferredThumbnail(id, customThumbnail);
-
-  if (validId && !customThumbnail && shouldCheckMaxRes) {
-    verifyMaxResThumbnail(id);
-  }
 
   const loadingAttr = isPriority ? "eager" : "lazy";
   const priorityAttr = isPriority ? ' fetchpriority="high"' : "";
@@ -3254,18 +3307,27 @@ function renderPlaylists(playlists) {
    CLIENT-SIDE SEARCH & PAGINATION TRIGGERS
 ========================================== */
 
+let videoSearchDebounceTimer = null;
+let playlistSearchDebounceTimer = null;
+
 function filterVideos() {
   videosLimit = VIDEOS_PAGE_SIZE;
-  if (libraryData) {
-    renderVideos(libraryData.videos || []);
-  }
+  clearTimeout(videoSearchDebounceTimer);
+  videoSearchDebounceTimer = setTimeout(() => {
+    if (libraryData) {
+      renderVideos(libraryData.videos || []);
+    }
+  }, 110);
 }
 
 function filterPlaylists() {
   playlistsLimit = PLAYLISTS_PAGE_SIZE;
-  if (libraryData) {
-    renderPlaylists(libraryData.playlists || []);
-  }
+  clearTimeout(playlistSearchDebounceTimer);
+  playlistSearchDebounceTimer = setTimeout(() => {
+    if (libraryData) {
+      renderPlaylists(libraryData.playlists || []);
+    }
+  }, 110);
 }
 
 function initLoadMoreControls() {
@@ -4706,7 +4768,7 @@ function showError(message) {
   const homePlaylists = document.getElementById("homePlaylistRow");
   const grid = document.getElementById("videoGrid");
 
-  const error = `<p class="empty">${escapeHTML(message)}</p>`;
+  const error = `<div class="empty"><p>${escapeHTML(message)}</p><button type="button" class="outline-button" data-retry-library="1" style="margin-top:12px;">Try Again</button></div>`;
 
   if (homeRecent) homeRecent.innerHTML = error;
   if (homeVideos) homeVideos.innerHTML = error;
@@ -4714,6 +4776,25 @@ function showError(message) {
   if (grid) grid.innerHTML = error;
   clearLibrarySkeletonAriaBusy();
 }
+
+document.addEventListener("click", (event) => {
+  const retryBtn = event.target.closest("[data-retry-library]");
+  if (!retryBtn) return;
+  event.preventDefault();
+  ["homeRecentRow", "homeVideoRow"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.setAttribute("aria-busy", "true");
+      el.innerHTML = buildSkeletonCardsHtml(3);
+    }
+  });
+  const grid = document.getElementById("videoGrid");
+  if (grid) {
+    grid.setAttribute("aria-busy", "true");
+    grid.innerHTML = buildSkeletonCardsHtml(4);
+  }
+  loadLibrary(true);
+});
 
 
 /* ==========================================
@@ -6869,7 +6950,7 @@ async function getInstalledAppVersion() {
   }
   if (configured && !/^__.*__$/.test(configured)) return configured;
   if (webConfigured) return webConfigured;
-  return "1.0.54";
+  return "1.0.55";
 }
 
 function setUpdateStatus(message, hasUpdate = false) {

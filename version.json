@@ -1,5 +1,5 @@
 {
-  "version": "1.0.54",
-  "build": 54,
-  "notes": "Dark mode status bar color fix for Android, built-in always-on background & screen-off audio, removed Install App UI, intro plays right after login to Home, and deeper Liquid Glass design."
+  "version": "1.0.55",
+  "build": 55,
+  "notes": "Reliable fast web video loading via public server cache and CORS fallback, plus lag-free GPU-optimized Liquid Glass UI across web and mobile."
 }

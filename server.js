@@ -79,7 +79,8 @@ const loginAttemptMap = new Map();
 
 let upstreamCache = {
   fetchedAt: 0,
-  videos: []
+  videos: [],
+  playlists: []
 };
 let upstreamPromise = null;
 
@@ -913,7 +914,8 @@ async function syncChangeToGoogleSheet({ action, type, item = null, id = "" }) {
 
 async function fetchUpstreamLibrary(forceRefresh = false) {
   const now = Date.now();
-  if (!forceRefresh && upstreamCache.fetchedAt > 0 && now - upstreamCache.fetchedAt < UPSTREAM_CACHE_MS) {
+  const hasItems = upstreamCache.videos.length > 0 || upstreamCache.playlists.length > 0;
+  if (!forceRefresh && hasItems && upstreamCache.fetchedAt > 0 && now - upstreamCache.fetchedAt < UPSTREAM_CACHE_MS) {
     return upstreamCache;
   }
 
@@ -924,7 +926,7 @@ async function fetchUpstreamLibrary(forceRefresh = false) {
   upstreamPromise = (async () => {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 10000);
+      const timer = setTimeout(() => controller.abort(), 15000);
       const res = await fetch(getSheetsReadUrl(), { signal: controller.signal });
       clearTimeout(timer);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -932,7 +934,8 @@ async function fetchUpstreamLibrary(forceRefresh = false) {
       if (json && json.success) {
         upstreamCache = {
           fetchedAt: Date.now(),
-          videos: Array.isArray(json.videos) ? json.videos : []
+          videos: Array.isArray(json.videos) ? json.videos : [],
+          playlists: Array.isArray(json.playlists) ? json.playlists : []
         };
       }
     } catch (err) {
@@ -992,6 +995,7 @@ async function getMergedLibrary({ includeHidden = false, forceRefresh = false } 
 
   return {
     videos: mergedVideos,
+    playlists: Array.isArray(upstream.playlists) ? upstream.playlists : [],
     libraryVersion: store.libraryVersion,
     updatedAt: store.updatedAt
   };
@@ -1004,6 +1008,23 @@ async function getMergedLibrary({ includeHidden = false, forceRefresh = false } 
 app.get("/api/health", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.json({ ok: true, service: "shalom-tabernacle-backend" });
+});
+
+app.get("/api/public-library", async (req, res) => {
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+  try {
+    const wantsRefresh = req.query.refresh === "1" && Date.now() - upstreamCache.fetchedAt > 10000;
+    const library = await getMergedLibrary({ includeHidden: false, forceRefresh: wantsRefresh });
+    res.json({
+      success: true,
+      libraryVersion: library.libraryVersion,
+      updatedAt: library.updatedAt,
+      videos: library.videos.map(({ _source, ...rest }) => rest),
+      playlists: Array.isArray(library.playlists) ? library.playlists : []
+    });
+  } catch {
+    res.status(503).json({ success: false, message: "Unable to load library right now." });
+  }
 });
 
 app.post(["/api/auth/register", "/api/register", "/api/signup"], (_req, res) => {
@@ -1165,7 +1186,8 @@ app.get("/api/library", requireAuth, async (req, res) => {
       success: true,
       libraryVersion: library.libraryVersion,
       updatedAt: library.updatedAt,
-      videos: library.videos.map(({ _source, ...rest }) => rest)
+      videos: library.videos.map(({ _source, ...rest }) => rest),
+      playlists: Array.isArray(library.playlists) ? library.playlists : []
     });
   } catch {
     res.status(500).json({ success: false, message: "Unable to load library." });
