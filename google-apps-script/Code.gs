@@ -21,7 +21,7 @@
  *   - Admins:    Admin_ID | Username | Password_Hash | Salt | Status
  *   - Sessions:  Session_ID | User_Type | Member_ID | Token_Hash | Expires_At | Status
  *   - QR_Tokens: Token_Hash | Created_At | Expires_At | Status
- *   - Devices:   Device_ID | Device_Name | Token_Hash | Created_At | Last_Seen | Status
+ *   - Devices:   Device_ID | Device_Name | Token_Hash | Created_At | Last_Seen | Status | Member_Name | Member_Phone
  *
  * VIDEO LIBRARY TABS (read/write via LIBRARY_SPREADSHEET_ID):
  *   - Videos, Playlists, Sections
@@ -32,12 +32,15 @@ var API_VERSION = "3.0-qr";
 var QR_VALIDITY_MS = 2 * 60 * 1000;            // 2 minutes (shared by all members during window)
 var ADMIN_SESSION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 var LAST_SEEN_THROTTLE_MS = 10 * 60 * 1000;    // update Last_Seen at most once every 10 min
+var LIBRARY_CACHE_PREFIX = "shalom_lib_v3_";
+var LIBRARY_CACHE_TTL_SEC = 300;               // 5 min Apps Script cache (auto-cleared on Admin edits)
+var LIBRARY_CACHE_CHUNK_SIZE = 85000;          // safely under CacheService 100 KB per-key limit
 var HASH_ITERATIONS = 1000;
 
 var ADMIN_HEADERS = ["Admin_ID", "Username", "Password_Hash", "Salt", "Status"];
 var SESSION_HEADERS = ["Session_ID", "User_Type", "Member_ID", "Token_Hash", "Expires_At", "Status"];
 var QR_TOKEN_HEADERS = ["Token_Hash", "Created_At", "Expires_At", "Status"];
-var DEVICE_HEADERS = ["Device_ID", "Device_Name", "Token_Hash", "Created_At", "Last_Seen", "Status"];
+var DEVICE_HEADERS = ["Device_ID", "Device_Name", "Token_Hash", "Created_At", "Last_Seen", "Status", "Member_Name", "Member_Phone"];
 
 var VIDEO_COLS = ["ID", "Title", "YouTube_URL", "YouTube_ID", "Audio_URL", "Category", "Preacher", "Description", "Date_Added", "Featured", "Visible"];
 var PLAYLIST_COLS = ["ID", "Title", "YouTube_URL", "Playlist_ID", "Category", "Preacher", "Description", "Thumbnail_URL", "First_Video_ID", "Date_Added", "Featured", "Visible"];
@@ -230,6 +233,20 @@ function getOrCreateTab_(ss, name, headers) {
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
     sheet.setFrozenRows(1);
+    return sheet;
+  }
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  var existingHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function(h) {
+    return String(h || "").trim();
+  });
+  var missing = [];
+  for (var i = 0; i < headers.length; i++) {
+    if (existingHeaders.indexOf(headers[i]) === -1) {
+      missing.push(headers[i]);
+    }
+  }
+  if (missing.length > 0) {
+    sheet.getRange(1, lastCol + 1, 1, missing.length).setValues([missing]);
   }
   return sheet;
 }
@@ -275,14 +292,70 @@ function getHeaderMap_(sheet) {
   return map;
 }
 
-function jsonResponse_(obj, callback) {
-  var text = JSON.stringify(obj);
+function rawJsonResponse_(text, callback) {
   if (callback && /^[A-Za-z0-9_$.]+$/.test(callback)) {
     return ContentService.createTextOutput(callback + "(" + text + ")")
       .setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
   return ContentService.createTextOutput(text)
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function jsonResponse_(obj, callback) {
+  return rawJsonResponse_(JSON.stringify(obj), callback);
+}
+
+/* ==================== LIBRARY SCRIPT CACHE HELPERS ==================== */
+
+function getCachedPublicLibraryJson_() {
+  try {
+    var cache = CacheService.getScriptCache();
+    var metaRaw = cache.get(LIBRARY_CACHE_PREFIX + "meta");
+    if (!metaRaw) return "";
+    var meta = JSON.parse(metaRaw);
+    var chunks = Number(meta && meta.chunks);
+    if (!isFinite(chunks) || chunks < 1 || chunks > 20) return "";
+    var keys = [];
+    for (var i = 0; i < chunks; i++) {
+      keys.push(LIBRARY_CACHE_PREFIX + i);
+    }
+    var map = cache.getAll(keys);
+    var parts = [];
+    for (var j = 0; j < keys.length; j++) {
+      if (typeof map[keys[j]] !== "string") return "";
+      parts.push(map[keys[j]]);
+    }
+    return parts.join("");
+  } catch (e) {
+    return "";
+  }
+}
+
+function setCachedPublicLibraryJson_(jsonStr) {
+  try {
+    if (!jsonStr || jsonStr.length > LIBRARY_CACHE_CHUNK_SIZE * 20) return;
+    var cache = CacheService.getScriptCache();
+    var count = Math.ceil(jsonStr.length / LIBRARY_CACHE_CHUNK_SIZE);
+    var batch = {};
+    batch[LIBRARY_CACHE_PREFIX + "meta"] = JSON.stringify({ chunks: count, cachedAt: Date.now() });
+    for (var i = 0; i < count; i++) {
+      batch[LIBRARY_CACHE_PREFIX + i] = jsonStr.slice(i * LIBRARY_CACHE_CHUNK_SIZE, (i + 1) * LIBRARY_CACHE_CHUNK_SIZE);
+    }
+    cache.putAll(batch, LIBRARY_CACHE_TTL_SEC);
+  } catch (e) {
+    // Non-fatal: continue returning live response even if CacheService quota is reached
+  }
+}
+
+function invalidateLibraryCache_() {
+  try {
+    var cache = CacheService.getScriptCache();
+    var keys = [LIBRARY_CACHE_PREFIX + "meta"];
+    for (var i = 0; i < 20; i++) {
+      keys.push(LIBRARY_CACHE_PREFIX + i);
+    }
+    cache.removeAll(keys);
+  } catch (e) {}
 }
 
 /* ==================== CRYPTO HELPERS ==================== */
@@ -617,10 +690,22 @@ function handleAuthorizeDeviceWithQr_(body) {
     });
   }
 
+  var rawMemberName = String(body.memberName || "")
+    .replace(/[\r\n\t<>]+/g, " ")
+    .trim()
+    .slice(0, 60);
+
+  var rawMemberPhone = String(body.memberPhone || "")
+    .replace(/[\r\n\t<>]+/g, " ")
+    .trim()
+    .slice(0, 24);
+
   var rawDeviceName = String(body.deviceName || "Member Device")
     .replace(/[\r\n\t<>]+/g, " ")
     .trim()
     .slice(0, 80) || "Member Device";
+
+  var displayLabel = rawMemberName || rawDeviceName;
 
   return withScriptLock_(function() {
     var db = getDbSpreadsheet_();
@@ -670,12 +755,29 @@ function handleAuthorizeDeviceWithQr_(body) {
     // so multiple church members/devices can scan the exact same QR code.
 
     var devicesSheet = getOrCreateTab_(db, "Devices", DEVICE_HEADERS);
+    var deviceHeaders = getHeaderMap_(devicesSheet);
     var deviceId = "dev_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12);
     var rawDeviceToken = randomToken_("dev_tok_", 2);
     var deviceTokenHash = sha256Hex_(rawDeviceToken);
     var nowIso = new Date(nowMs).toISOString();
 
-    devicesSheet.appendRow([deviceId, rawDeviceName, deviceTokenHash, nowIso, nowIso, "Active"]);
+    var rowLen = Math.max(devicesSheet.getLastColumn(), DEVICE_HEADERS.length);
+    var newRow = [];
+    for (var c = 0; c < rowLen; c++) newRow.push("");
+    var recordMap = {
+      Device_ID: deviceId,
+      Device_Name: rawDeviceName,
+      Token_Hash: deviceTokenHash,
+      Created_At: nowIso,
+      Last_Seen: nowIso,
+      Status: "Active",
+      Member_Name: rawMemberName,
+      Member_Phone: rawMemberPhone
+    };
+    Object.keys(recordMap).forEach(function(key) {
+      if (deviceHeaders[key]) newRow[deviceHeaders[key] - 1] = recordMap[key];
+    });
+    devicesSheet.appendRow(newRow);
 
     return jsonResponse_({
       success: true,
@@ -683,7 +785,10 @@ function handleAuthorizeDeviceWithQr_(body) {
       token: rawDeviceToken,
       device: {
         id: deviceId,
-        name: rawDeviceName,
+        name: displayLabel,
+        deviceName: rawDeviceName,
+        memberName: rawMemberName,
+        memberPhone: rawMemberPhone,
         createdAt: nowIso,
         lastSeen: nowIso,
         status: "Active"
@@ -691,8 +796,10 @@ function handleAuthorizeDeviceWithQr_(body) {
       user: {
         id: deviceId,
         username: deviceId,
-        name: rawDeviceName,
-        displayName: rawDeviceName,
+        name: displayLabel,
+        displayName: displayLabel,
+        memberName: rawMemberName,
+        memberPhone: rawMemberPhone,
         role: "device",
         status: "Active",
         createdAt: nowIso,
@@ -861,6 +968,8 @@ function handleListDevices_() {
     return {
       Device_ID: String(d.Device_ID || ""),
       Device_Name: String(d.Device_Name || "Member Device"),
+      Member_Name: String(d.Member_Name || ""),
+      Member_Phone: String(d.Member_Phone || ""),
       Created_At: String(d.Created_At || ""),
       Last_Seen: String(d.Last_Seen || ""),
       Status: String(d.Status || "Active")
@@ -925,6 +1034,15 @@ function handleGetLibrary_(body) {
   if (!auth.ok) return jsonResponse_(auth.response);
 
   var includeHidden = Boolean(body.includeHidden) && auth.role === "admin";
+  var forceRefresh = Boolean(body.forceRefresh);
+
+  if (!includeHidden && !forceRefresh) {
+    var cachedJson = getCachedPublicLibraryJson_();
+    if (cachedJson) {
+      return rawJsonResponse_(cachedJson);
+    }
+  }
+
   var ss = getLibrarySpreadsheet_();
 
   var videos = sheetToRecords_(ss.getSheetByName("Videos")).map(stripInternal_);
@@ -937,13 +1055,20 @@ function handleGetLibrary_(body) {
     sections = sections.filter(isRowVisible_);
   }
 
-  return jsonResponse_({
+  var payloadStr = JSON.stringify({
     success: true,
+    cached: false,
     updatedAt: new Date().toISOString(),
     videos: videos,
     playlists: playlists,
     sections: sections
   });
+
+  if (!includeHidden) {
+    setCachedPublicLibraryJson_(payloadStr);
+  }
+
+  return rawJsonResponse_(payloadStr);
 }
 
 function upsertLibraryRowById_(sheet, requiredCols, idValue, item) {
@@ -986,6 +1111,7 @@ function handleUpsertLibraryItem_(sheetName, requiredCols, body, isVideo) {
     var idValue = String(body.id || item.ID || (sheetName.toLowerCase().slice(0, 3) + "_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12))).trim();
     item.ID = idValue;
     upsertLibraryRowById_(sheet, requiredCols, idValue, item);
+    invalidateLibraryCache_();
     var res = { success: true, id: idValue, item: item };
     if (isVideo) res.video = item;
     return jsonResponse_(res);
@@ -1007,6 +1133,7 @@ function handleDeleteLibraryItem_(sheetName, idValue) {
     for (var r = values.length - 1; r >= 1; r--) {
       if (String(values[r][idCol] || "") === targetId) {
         sheet.deleteRow(r + 1);
+        invalidateLibraryCache_();
         return jsonResponse_({ success: true, deleted: true });
       }
     }

@@ -2239,6 +2239,171 @@ app.post("/api/gas-proxy", async (req, res) => {
   }
 });
 
+const VIDEO_META_CACHE = new Map();
+const VIDEO_META_CACHE_TTL_MS = 10 * 60 * 1000;
+const VIDEO_META_CACHE_MAX = 200;
+
+function extractStrictYouTubeVideoId(input) {
+  const raw = String(input || "").trim();
+  if (!raw) return "";
+  if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
+  const match = raw.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|live\/|shorts\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
+  return match && match[1] ? match[1] : "";
+}
+
+function decodeHtmlEntities(str) {
+  return String(str || "")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#(\d+);/g, (_m, n) => {
+      const code = Number(n);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, h) => {
+      const code = parseInt(h, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+    });
+}
+
+function parseJsonStringLiteral(raw) {
+  if (!raw) return "";
+  try {
+    return JSON.parse(`"${raw}"`);
+  } catch {
+    return String(raw).replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  }
+}
+
+app.get("/api/video-metadata", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const rawInput = req.query.id || req.query.url || "";
+  const videoId = extractStrictYouTubeVideoId(rawInput);
+  if (!videoId) {
+    return res.status(400).json({
+      success: false,
+      code: "INVALID_YOUTUBE_URL",
+      message: "Please enter a valid YouTube video URL or 11-character video ID."
+    });
+  }
+
+  const cached = VIDEO_META_CACHE.get(videoId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return res.status(200).json({ ...cached.data, cached: true });
+  }
+
+  const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
+  const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8500);
+
+  try {
+    const [oembedRes, pageRes] = await Promise.allSettled([
+      fetch(oembedUrl, {
+        headers: { "Accept": "application/json" },
+        signal: controller.signal
+      }),
+      fetch(canonicalUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          "Accept-Language": "en-US,en;q=0.9"
+        },
+        signal: controller.signal
+      })
+    ]);
+    clearTimeout(timer);
+
+    let title = "";
+    let author = "";
+    let thumbnailUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    let description = "";
+    let publishDate = "";
+    let lengthSeconds = 0;
+
+    if (oembedRes.status === "fulfilled" && oembedRes.value.ok) {
+      try {
+        const oe = await oembedRes.value.json();
+        if (oe && typeof oe === "object") {
+          title = String(oe.title || "").trim();
+          author = String(oe.author_name || "").trim();
+          if (oe.thumbnail_url && /^https:\/\//i.test(String(oe.thumbnail_url))) {
+            thumbnailUrl = String(oe.thumbnail_url);
+          }
+        }
+      } catch {}
+    }
+
+    if (pageRes.status === "fulfilled" && pageRes.value.ok) {
+      try {
+        const html = await pageRes.value.text();
+        if (!title) {
+          const titleM = html.match(/<meta name="title" content="([^"]*)"/i) || html.match(/<meta property="og:title" content="([^"]*)"/i);
+          if (titleM && titleM[1]) title = decodeHtmlEntities(titleM[1]).trim();
+        }
+        if (!author) {
+          const authorM = html.match(/"author":"((?:\\.|[^"\\])*)"/);
+          if (authorM && authorM[1]) author = parseJsonStringLiteral(authorM[1]).trim();
+        }
+        const descM = html.match(/"shortDescription":"((?:\\.|[^"\\])*)"/);
+        if (descM && descM[1]) {
+          description = parseJsonStringLiteral(descM[1]).trim();
+        } else {
+          const metaDescM = html.match(/<meta name="description" content="([^"]*)"/i);
+          if (metaDescM && metaDescM[1]) description = decodeHtmlEntities(metaDescM[1]).trim();
+        }
+        const dateM =
+          html.match(/"publishDate":"(\d{4}-\d{2}-\d{2})/) ||
+          html.match(/"uploadDate":"(\d{4}-\d{2}-\d{2})/) ||
+          html.match(/itemprop="(?:uploadDate|datePublished)" content="(\d{4}-\d{2}-\d{2})/);
+        if (dateM && dateM[1]) publishDate = dateM[1];
+        const lenM = html.match(/"lengthSeconds":"(\d+)"/);
+        if (lenM && lenM[1]) lengthSeconds = Number(lenM[1]) || 0;
+      } catch {}
+    }
+
+    if (!title && !description && !author) {
+      return res.status(404).json({
+        success: false,
+        code: "VIDEO_NOT_FOUND",
+        message: "Could not fetch details for this YouTube video. Make sure the video is public or unlisted."
+      });
+    }
+
+    const result = {
+      success: true,
+      videoId,
+      url: canonicalUrl,
+      title: title.slice(0, 200),
+      author: author.slice(0, 120),
+      description: description.slice(0, 1800),
+      publishDate,
+      lengthSeconds,
+      thumbnailUrl,
+      source: description || publishDate ? "youtube-full" : "youtube-oembed"
+    };
+
+    if (VIDEO_META_CACHE.size >= VIDEO_META_CACHE_MAX) {
+      const oldestKey = VIDEO_META_CACHE.keys().next().value;
+      if (oldestKey) VIDEO_META_CACHE.delete(oldestKey);
+    }
+    VIDEO_META_CACHE.set(videoId, { data: result, expiresAt: Date.now() + VIDEO_META_CACHE_TTL_MS });
+
+    return res.status(200).json(result);
+  } catch (err) {
+    clearTimeout(timer);
+    const timedOut = err && err.name === "AbortError";
+    return res.status(timedOut ? 504 : 502).json({
+      success: false,
+      code: timedOut ? "TIMEOUT" : "FETCH_FAILED",
+      message: timedOut
+        ? "Timed out fetching video details from YouTube. Please try again."
+        : "Could not fetch video details from YouTube right now."
+    });
+  }
+});
+
 app.use("/api", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.status(404).json({ success: false, message: "API endpoint not found." });

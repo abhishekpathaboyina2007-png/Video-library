@@ -55,7 +55,9 @@
     rafId: null,
     lastScanTs: 0,
     detector: null,
-    processing: false
+    processing: false,
+    facingMode: "environment",
+    torchOn: false
   };
 
   /* ---------- Unified Google Apps Script Helpers ---------- */
@@ -623,6 +625,48 @@
     });
   }
 
+  const QR_MEMBER_NAME_KEY = "shalomQrMemberName";
+  const QR_MEMBER_PHONE_KEY = "shalomQrMemberPhone";
+
+  function getQrMemberDetails() {
+    const nameInput = document.getElementById("qrMemberNameInput");
+    const phoneInput = document.getElementById("qrMemberPhoneInput");
+    const memberName = String(nameInput?.value || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    const memberPhone = String(phoneInput?.value || "").replace(/\s+/g, " ").trim().slice(0, 24);
+    try {
+      if (memberName) localStorage.setItem(QR_MEMBER_NAME_KEY, memberName);
+      if (phoneInput) localStorage.setItem(QR_MEMBER_PHONE_KEY, memberPhone);
+    } catch {}
+    return { memberName, memberPhone };
+  }
+
+  function restoreQrMemberInputs() {
+    try {
+      const nameInput = document.getElementById("qrMemberNameInput");
+      const phoneInput = document.getElementById("qrMemberPhoneInput");
+      if (nameInput && !nameInput.value) {
+        const savedName = localStorage.getItem(QR_MEMBER_NAME_KEY) || "";
+        if (savedName) nameInput.value = savedName;
+      }
+      if (phoneInput && !phoneInput.value) {
+        const savedPhone = localStorage.getItem(QR_MEMBER_PHONE_KEY) || "";
+        if (savedPhone) phoneInput.value = savedPhone;
+      }
+    } catch {}
+  }
+
+  function validateQrMemberName() {
+    const nameInput = document.getElementById("qrMemberNameInput");
+    if (!nameInput) return true;
+    const { memberName } = getQrMemberDetails();
+    if (memberName.length < 2) {
+      setBoxMessage("authLoginError", "Please enter your name before scanning the Access QR code.");
+      try { nameInput.focus(); } catch {}
+      return false;
+    }
+    return true;
+  }
+
   /* ---------- Universal QR Authorization Submission ---------- */
 
   async function submitQrToken(rawQrText) {
@@ -646,28 +690,36 @@
     setBoxMessage("authLoginError", "");
 
     try {
-      const deviceName = detectDeviceName();
+      const { memberName, memberPhone } = getQrMemberDetails();
+      const detectedDevice = detectDeviceName();
+      const formattedDeviceName = memberName
+        ? (memberPhone ? `${memberName} (${memberPhone}) · ${detectedDevice}` : `${memberName} · ${detectedDevice}`).slice(0, 80)
+        : detectedDevice;
       const { ok, data } = await gasPost(
         "authorizeDeviceWithQr",
-        { qrToken, deviceName },
+        { qrToken, deviceName: formattedDeviceName, memberName, memberPhone },
         { omitToken: true, skipAutoLogout: true, timeoutMs: 18000, retryOnTransient: true }
       );
 
       if (ok && data && data.success && (data.deviceToken || data.token)) {
         const token = data.deviceToken || data.token;
+        const resolvedName = memberName || data.device?.memberName || data.device?.name || formattedDeviceName;
         const user = data.user || {
           id: data.device?.id || "",
-          name: data.device?.name || deviceName,
-          displayName: data.device?.name || deviceName,
+          name: resolvedName,
+          displayName: resolvedName,
+          memberName: resolvedName,
+          memberPhone: memberPhone || data.device?.memberPhone || "",
           role: "device",
           status: "Active",
           createdAt: data.device?.createdAt || new Date().toISOString(),
           lastLogin: data.device?.lastSeen || new Date().toISOString()
         };
+        if (memberName && !user.displayName) user.displayName = memberName;
         const saved = saveStoredSession({ token, user });
         state.lastVerifiedAt = Date.now();
         closeQrScanner();
-        notifyToast("Device authorized! Welcome to Shalom Tabernacle.");
+        notifyToast(memberName ? `Welcome, ${memberName}! Device authorized.` : "Device authorized! Welcome to Shalom Tabernacle.");
         applyAuthenticatedSession(saved ? saved.user : user, token, null, { isFreshLogin: true });
         return true;
       }
@@ -698,6 +750,63 @@
     el.classList.toggle("is-error", Boolean(isError));
   }
 
+  function updateTorchButtonUi(on) {
+    scannerState.torchOn = Boolean(on);
+    const btn = document.getElementById("qrScannerTorchBtn");
+    if (!btn) return;
+    btn.classList.toggle("is-active", scannerState.torchOn);
+    btn.setAttribute("aria-pressed", scannerState.torchOn ? "true" : "false");
+    btn.textContent = scannerState.torchOn ? "Flashlight On" : "Flashlight";
+  }
+
+  async function refreshScannerCapabilityButtons(stream) {
+    const torchBtn = document.getElementById("qrScannerTorchBtn");
+    const switchBtn = document.getElementById("qrScannerSwitchCamBtn");
+    updateTorchButtonUi(false);
+
+    if (torchBtn) {
+      let hasTorch = false;
+      try {
+        const track = stream?.getVideoTracks?.()[0];
+        const caps = typeof track?.getCapabilities === "function" ? track.getCapabilities() : null;
+        hasTorch = Boolean(caps && caps.torch);
+      } catch {}
+      torchBtn.hidden = !hasTorch;
+    }
+
+    if (switchBtn) {
+      let hasMultipleCameras = false;
+      try {
+        if (navigator.mediaDevices && typeof navigator.mediaDevices.enumerateDevices === "function") {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const videoInputs = devices.filter((d) => d.kind === "videoinput");
+          hasMultipleCameras = videoInputs.length > 1;
+        }
+      } catch {}
+      switchBtn.hidden = !hasMultipleCameras;
+    }
+  }
+
+  async function toggleScannerTorch() {
+    if (!scannerState.stream) return;
+    const track = scannerState.stream.getVideoTracks?.()[0];
+    if (!track || typeof track.applyConstraints !== "function") return;
+    const next = !scannerState.torchOn;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next }] });
+      updateTorchButtonUi(next);
+    } catch {
+      setQrOverlayStatus("Flashlight is not available on this camera.", true);
+    }
+  }
+
+  async function switchScannerCamera() {
+    if (!scannerState.open || scannerState.processing) return;
+    scannerState.facingMode = scannerState.facingMode === "environment" ? "user" : "environment";
+    stopCameraTracks();
+    await openWebQrScanner();
+  }
+
   function stopCameraTracks() {
     if (scannerState.rafId) {
       cancelAnimationFrame(scannerState.rafId);
@@ -711,6 +820,9 @@
       } catch {}
       scannerState.stream = null;
     }
+    updateTorchButtonUi(false);
+    const torchBtn = document.getElementById("qrScannerTorchBtn");
+    if (torchBtn) torchBtn.hidden = true;
     const video = document.getElementById("qrScannerVideo");
     if (video) {
       try { video.pause(); } catch {}
@@ -722,6 +834,8 @@
     scannerState.open = false;
     scannerState.processing = false;
     stopCameraTracks();
+    const switchBtn = document.getElementById("qrScannerSwitchCamBtn");
+    if (switchBtn) switchBtn.hidden = true;
     const overlay = document.getElementById("qrScannerOverlay");
     if (overlay) overlay.hidden = true;
   }
@@ -874,7 +988,7 @@
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode: { ideal: "environment" },
+          facingMode: { ideal: scannerState.facingMode || "environment" },
           width: { ideal: 1280 },
           height: { ideal: 720 }
         },
@@ -889,6 +1003,7 @@
       scannerState.stream = stream;
       video.srcObject = stream;
       await video.play();
+      refreshScannerCapabilityButtons(stream);
       setQrOverlayStatus("Point your camera at the Shalom Tabernacle Access QR code.");
       startScanLoop();
     } catch (err) {
@@ -898,25 +1013,141 @@
       if (name === "NotAllowedError" || name === "PermissionDeniedError" || /permission|denied/i.test(msg)) {
         setBoxMessage(
           "authLoginError",
-          "Camera permission was denied. Please allow camera access in your browser/app settings, then tap Scan Access QR again."
+          "Camera permission was denied. Allow camera access or use 'Scan from QR Photo / Gallery' below."
         );
       } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
         setBoxMessage(
           "authLoginError",
-          "No camera was found on this device. Please open the app on a phone or tablet with a camera."
+          "No camera was found on this device. Use 'Scan from QR Photo / Gallery' below instead."
         );
       } else if (name === "NotReadableError" || name === "TrackStartError") {
         setBoxMessage(
           "authLoginError",
-          "Camera is currently in use by another app. Close the other app and tap Scan Access QR again."
+          "Camera is currently in use by another app. Close the other app or use 'Scan from QR Photo / Gallery'."
         );
       } else {
         setBoxMessage(
           "authLoginError",
-          "Could not start the camera. Check camera permissions and try again."
+          "Could not start the camera. Check camera permissions or use 'Scan from QR Photo / Gallery'."
         );
       }
     }
+  }
+
+  async function decodeQrFromImageFile(file) {
+    if (!file) return "";
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error("Could not load selected image"));
+        image.src = objectUrl;
+      });
+
+      if (!scannerState.detector && typeof window.BarcodeDetector === "function") {
+        try {
+          scannerState.detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+        } catch {
+          scannerState.detector = null;
+        }
+      }
+
+      if (scannerState.detector) {
+        try {
+          const barcodes = await scannerState.detector.detect(img);
+          if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+            return String(barcodes[0].rawValue).trim();
+          }
+        } catch {
+          // Fall back to jsQR below
+        }
+      }
+
+      if (typeof window.jsQR !== "function") return "";
+      const canvas = document.getElementById("qrScannerCanvas") || document.createElement("canvas");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return "";
+
+      const naturalW = img.naturalWidth || img.width;
+      const naturalH = img.naturalHeight || img.height;
+      if (!naturalW || !naturalH) return "";
+
+      const maxSizes = [1200, 800, 480];
+      for (const maxDim of maxSizes) {
+        const scale = Math.max(naturalW, naturalH) > maxDim ? maxDim / Math.max(naturalW, naturalH) : 1;
+        const w = Math.max(1, Math.round(naturalW * scale));
+        const h = Math.max(1, Math.round(naturalH * scale));
+        canvas.width = w;
+        canvas.height = h;
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const decoded = window.jsQR(imgData.data, w, h, { inversionAttempts: "attemptBoth" });
+        if (decoded && decoded.data) {
+          return String(decoded.data).trim();
+        }
+      }
+      return "";
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  async function handleQrImageSelected(file) {
+    if (!file) return;
+    setBoxMessage("authLoginError", "");
+    if (!hasUnifiedApi()) {
+      setBoxMessage("authLoginError", "Unified API URL is not configured in app-config.js.");
+      return;
+    }
+    if (navigator.onLine === false) {
+      setBoxMessage("authLoginError", "You are offline. Connect to the internet before unlocking this device.");
+      return;
+    }
+
+    const imgBtn = document.getElementById("scanQrImageBtn");
+    if (imgBtn) imgBtn.disabled = true;
+    if (scannerState.open) {
+      setQrOverlayStatus("Reading QR code from selected photo...");
+    }
+
+    try {
+      const decoded = await decodeQrFromImageFile(file);
+      if (!decoded) {
+        const errMsg = "No QR code was found in that photo. Try cropping closer to the QR code or use the live camera.";
+        if (scannerState.open) {
+          setQrOverlayStatus(errMsg, true);
+        } else {
+          setBoxMessage("authLoginError", errMsg);
+        }
+        return;
+      }
+      if (scannerState.open) {
+        stopCameraTracks();
+      }
+      scannerState.processing = true;
+      await submitQrToken(decoded);
+    } catch {
+      const errMsg = "Could not read that image file. Please select a clear PNG or JPG photo of the Access QR.";
+      if (scannerState.open) {
+        setQrOverlayStatus(errMsg, true);
+      } else {
+        setBoxMessage("authLoginError", errMsg);
+      }
+    } finally {
+      if (imgBtn) imgBtn.disabled = false;
+    }
+  }
+
+  function triggerQrImagePicker() {
+    setBoxMessage("authLoginError", "");
+    if (!validateQrMemberName()) return;
+    const input = document.getElementById("qrImageFileInput");
+    if (!input) return;
+    input.value = "";
+    input.click();
   }
 
   async function openQrScanner() {
@@ -961,9 +1192,31 @@
       showGateScreen(target);
     });
 
-    // Primary member entry: Scan Access QR (camera requested ONLY on tap)
+    restoreQrMemberInputs();
+
+    // Primary member entry: validate name, then Scan Access QR (camera requested ONLY on tap)
     document.getElementById("scanAccessQrBtn")?.addEventListener("click", () => {
+      setBoxMessage("authLoginError", "");
+      if (!validateQrMemberName()) return;
       openQrScanner();
+    });
+    document.getElementById("scanQrImageBtn")?.addEventListener("click", triggerQrImagePicker);
+    document.getElementById("qrScannerPickImageBtn")?.addEventListener("click", triggerQrImagePicker);
+    document.getElementById("qrImageFileInput")?.addEventListener("change", (event) => {
+      const file = event.target?.files?.[0];
+      if (file) handleQrImageSelected(file);
+    });
+    document.getElementById("qrScannerTorchBtn")?.addEventListener("click", toggleScannerTorch);
+    document.getElementById("qrScannerSwitchCamBtn")?.addEventListener("click", switchScannerCamera);
+    document.getElementById("qrMemberNameInput")?.addEventListener("input", () => {
+      setBoxMessage("authLoginError", "");
+    });
+    document.getElementById("qrMemberNameInput")?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        setBoxMessage("authLoginError", "");
+        if (validateQrMemberName()) openQrScanner();
+      }
     });
 
     // Scanner overlay controls

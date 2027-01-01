@@ -14,8 +14,8 @@
     body {
       margin: 0;
       padding: calc(20px + env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-right, 0px)) calc(25px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px));
-      background: #00050D;
-      color: #FFFFFF;
+      background: #14171D;
+      color: #F9FAFB;
       font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
@@ -24,19 +24,19 @@
       margin: auto;
     }
 
-    h1 { margin-bottom: 5px; color: #35C2F7; letter-spacing: 0.6px; }
+    h1 { margin-bottom: 5px; color: #F9FAFB; letter-spacing: -0.2px; font-weight: 700; }
 
     .subtitle {
-      color: #8197A4;
+      color: #9CA3AF;
       margin-bottom: 24px;
     }
 
     .panel {
-      background: #0F171E;
-      padding: 24px;
-      border: 1px solid #233040;
-      border-radius: 12px;
-      margin: 20px 0;
+      background: #1C2029;
+      padding: 22px;
+      border: 1px solid #2A303C;
+      border-radius: 16px;
+      margin: 18px 0;
     }
 
     .topbar {
@@ -50,23 +50,23 @@
 
     input, textarea, select {
       width: 100%;
-      padding: 12px;
+      padding: 11px 12px;
       margin: 6px 0 14px;
-      background: #0B1218;
-      border: 1px solid #2A3A4B;
-      color: #FFFFFF;
-      border-radius: 8px;
+      background: #14171D;
+      border: 1px solid #374151;
+      color: #F9FAFB;
+      border-radius: 10px;
       font-size: 14px;
     }
 
     button, .link-btn {
       padding: 10px 16px;
       border: 0;
-      border-radius: 8px;
-      background: linear-gradient(135deg, #1A98FF, #00A8E1);
-      color: #00050D;
+      border-radius: 10px;
+      background: #3B82F6;
+      color: #FFFFFF;
       cursor: pointer;
-      font-weight: 800;
+      font-weight: 700;
       font-size: 13px;
       text-decoration: none;
       display: inline-flex;
@@ -75,14 +75,15 @@
     }
 
     .secondary {
-      background: #19222C;
-      color: #FFFFFF;
-      border: 1px solid #2A3A4B;
+      background: #252A36;
+      color: #F9FAFB;
+      border: 1px solid #374151;
     }
 
     .danger {
-      background: #9b2c2c;
-      color: #fff;
+      background: #3B2024;
+      color: #FCA5A5;
+      border: 1px solid #7F3338;
     }
 
     .hidden { display: none !important; }
@@ -94,9 +95,9 @@
       align-items: center;
       gap: 12px;
       padding: 12px 14px;
-      border: 1px solid #233040;
-      border-radius: 10px;
-      background: #19222C;
+      border: 1px solid #2A303C;
+      border-radius: 12px;
+      background: #14171D;
       margin-bottom: 10px;
     }
 
@@ -498,7 +499,15 @@
         <input id="title" maxlength="200" required>
 
         <label for="youtubeUrl">YouTube URL *</label>
-        <input id="youtubeUrl" type="url" required placeholder="https://www.youtube.com/watch?v=...">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+          <input id="youtubeUrl" type="url" required placeholder="https://www.youtube.com/watch?v=..." style="flex:1 1 240px;margin:0;">
+          <button type="button" class="secondary" id="fetchVideoDetailsBtn" style="width:auto;margin:0;white-space:nowrap;padding:12px 14px;">Fetch Details</button>
+        </div>
+        <p id="videoFetchStatus" style="margin:0 0 10px;font-size:12px;color:#cfcfcf;display:none;"></p>
+        <div id="videoThumbPreview" style="display:none;align-items:center;gap:12px;margin:0 0 14px;padding:10px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:rgba(255,255,255,.03);">
+          <img id="videoThumbPreviewImg" src="./logo.png" alt="Video thumbnail" style="width:112px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;">
+          <span id="videoThumbPreviewText" style="font-size:12px;color:#d9d9d9;"></span>
+        </div>
 
         <label for="videoAudioUrl">Screen-Off Sermon Audio MP3 / M4A URL (optional, https://)</label>
         <input id="videoAudioUrl" type="url" maxlength="1000" placeholder="https://.../sermon.mp3">
@@ -618,9 +627,9 @@
   </section>
 </div>
 
-<script src="./app-config.js?v=63"></script>
-<script src="./vendor/qrcode.js?v=63"></script>
-<script src="./admin.js?v=63"></script>
+<script src="./app-config.js?v=73"></script>
+<script src="./vendor/qrcode.js?v=73"></script>
+<script src="./admin.js?v=73"></script>
 
 </body>
 </html>

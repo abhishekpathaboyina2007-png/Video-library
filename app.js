@@ -50,8 +50,8 @@ const LEGACY_LIGHT_THEMES = new Set([
 ]);
 
 const THEME_CONFIG = {
-  light: { group: "white", metaColor: "#F4F8FD", isLight: true, swatchBg: "#F4F8FD", swatchAccent: "#0284C7", nameEn: "White & Blue", subEn: "Glossy crystal white & ocean blue", nameTe: "వైట్ & బ్లూ", subTe: "గ్లాసీ తెలుపు & ఓషన్ బ్లూ" },
-  dark: { group: "dark", metaColor: "#06101D", isLight: false, swatchBg: "#06101D", swatchAccent: "#38BDF8", nameEn: "Dark Blue", subEn: "Glossy midnight navy & sky blue", nameTe: "డార్క్ బ్లూ", subTe: "గ్లాసీ మిడ్‌నైట్ నేవీ & స్కై బ్లూ" }
+  light: { group: "white", metaColor: "#F5F7FA", isLight: true, swatchBg: "#F5F7FA", swatchAccent: "#2563EB", nameEn: "Light", subEn: "Crisp white & sapphire blue", nameTe: "లైట్", subTe: "తెలుపు & బ్లూ" },
+  dark: { group: "dark", metaColor: "#14171D", isLight: false, swatchBg: "#14171D", swatchAccent: "#3B82F6", nameEn: "Dark", subEn: "Deep slate & azure blue", nameTe: "డార్క్", subTe: "డీప్ స్లేట్ & బ్లూ" }
 };
 
 const ENGLISH_FONTS = {
@@ -84,11 +84,13 @@ let currentLanguage = "en";
 let activeThemeGroup = null;
 
 const HOME_ROW_LIMIT = 10;
-const VIDEOS_PAGE_SIZE = 12;
-const PLAYLISTS_PAGE_SIZE = 12;
+const VIDEOS_PAGE_SIZE = 24;
+const PLAYLISTS_PAGE_SIZE = 24;
 
 let videosLimit = VIDEOS_PAGE_SIZE;
 let playlistsLimit = PLAYLISTS_PAGE_SIZE;
+let renderedVideosCount = 0;
+let renderedPlaylistsCount = 0;
 let requestTimeout = null;
 let isFetchingLibrary = false;
 let toastTimer = null;
@@ -296,11 +298,11 @@ const I18N = {
     settingsEyebrow: "CUSTOMIZE YOUR EXPERIENCE",
     settingsHeadingHtml: "App <span>Settings.</span>",
     settingsSubtitle: "Choose your preferred color theme, reading text size, listening preferences, and device storage options.",
-    settingsThemeTitle: "Appearance",
-    settingsThemeDesc: "Switch between White & Blue and Dark Blue modes.",
+    settingsThemeTitle: "Theme",
+    settingsThemeDesc: "Switch between clean Light and Dark modes.",
     settingsThemeSubLabel: "Choose Mode",
-    themeGroupDark: "🌙 Dark Blue",
-    themeGroupWhite: "☀️ White & Blue",
+    themeGroupDark: "Dark",
+    themeGroupWhite: "Light",
     themeActiveLabel: "✓ Active",
     themeAppliedToast: "{name} theme enabled",
     settingsDisplayTitle: "Fonts & Reading Size",
@@ -594,11 +596,11 @@ const I18N = {
     settingsEyebrow: "మీ అనుభవాన్ని మార్చుకోండి",
     settingsHeadingHtml: "యాప్ <span>సెట్టింగ్స్.</span>",
     settingsSubtitle: "మీకు నచ్చిన థీమ్, టెక్స్ట్ పరిమాణం, ఆడియో మరియు స్టోరేజ్ సెట్టింగ్‌లను ఎంచుకోండి.",
-    settingsThemeTitle: "థీమ్ మోడ్",
-    settingsThemeDesc: "వైట్ & బ్లూ మరియు డార్క్ బ్లూ మోడ్‌ల మధ్య మారండి.",
+    settingsThemeTitle: "థీమ్",
+    settingsThemeDesc: "క్లీన్ లైట్ మరియు డార్క్ మోడ్‌ల మధ్య మార్చుకోండి.",
     settingsThemeSubLabel: "మోడ్ ఎంచుకోండి",
-    themeGroupDark: "🌙 డార్క్ బ్లూ",
-    themeGroupWhite: "☀️ వైట్ & బ్లూ",
+    themeGroupDark: "డార్క్",
+    themeGroupWhite: "లైట్",
     themeActiveLabel: "✓ యాక్టివ్",
     themeAppliedToast: "{name} థీమ్ ఆన్ చేయబడింది",
     settingsDisplayTitle: "ఫాంట్లు & టెక్స్ట్ పరిమాణం",
@@ -847,8 +849,11 @@ function getPreferredTheme() {
   try {
     const saved = localStorage.getItem(THEME_KEY);
     if (saved === "dark") return "dark";
-    if (saved === "light" || saved === "crimson" || (saved && LEGACY_LIGHT_THEMES.has(saved))) {
-      if (saved === "crimson") localStorage.setItem(THEME_KEY, "light");
+    if (saved === "sunrise" || saved === "crimson") {
+      localStorage.setItem(THEME_KEY, "light");
+      return "light";
+    }
+    if (saved === "light" || (saved && LEGACY_LIGHT_THEMES.has(saved))) {
       return "light";
     }
   } catch {}
@@ -1039,14 +1044,14 @@ function applyTheme(theme) {
   const appleMeta = document.getElementById("metaAppleStatusBar");
   if (appleMeta) appleMeta.setAttribute("content", cfg.isLight ? "default" : "black");
 
-  if (cfg.isLight) {
-    if (toggleLabel) toggleLabel.textContent = t("darkModeShort");
-    if (toggleIcon) {
+  const nextMode = mode === "dark" ? "light" : "dark";
+  if (toggleLabel) {
+    toggleLabel.textContent = nextMode === "dark" ? t("darkModeShort") : t("lightModeShort");
+  }
+  if (toggleIcon) {
+    if (mode === "light") {
       toggleIcon.innerHTML = '<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>';
-    }
-  } else {
-    if (toggleLabel) toggleLabel.textContent = t("lightModeShort");
-    if (toggleIcon) {
+    } else {
       toggleIcon.innerHTML =
         '<circle cx="12" cy="12" r="5"/>' +
         '<path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>';
@@ -1076,7 +1081,7 @@ function applyTheme(theme) {
 
 function syncNativeStatusBar(cfg) {
   const cap = window.Capacitor;
-  const color = cfg?.metaColor || (cfg?.isLight ? "#F4F8FD" : "#06101D");
+  const color = cfg?.metaColor || (cfg?.isLight ? "#F5F7FA" : "#14171D");
   const isLight = Boolean(cfg?.isLight);
   const style = isLight ? "LIGHT" : "DARK";
 
@@ -1253,9 +1258,7 @@ function initThemeSwitcher() {
   applyFonts(getPreferredEnglishFont(), getPreferredTeluguFont());
 
   const toggleHandler = () => {
-    const current = getPreferredTheme();
-    const isCurrentlyLight = Boolean(THEME_CONFIG[current]?.isLight);
-    const next = isCurrentlyLight ? "dark" : "light";
+    const next = getPreferredTheme() === "dark" ? "light" : "dark";
     applyTheme(next);
     showToast(t("themeAppliedToast", { name: getThemeDisplayName(next) }));
   };
@@ -1333,13 +1336,16 @@ function initAppSettings() {
     showToast(t("settingSavedToast"));
   });
 
-  document.getElementById("settingsRefreshLibraryBtn")?.addEventListener("click", () => {
+  const handleManualLibraryRefresh = () => {
     try {
       localStorage.removeItem(CACHE_KEY);
     } catch {}
     loadLibrary(true);
     showToast(t("settingsRefreshedToast"));
-  });
+  };
+
+  document.getElementById("settingsRefreshLibraryBtn")?.addEventListener("click", handleManualLibraryRefresh);
+  document.getElementById("aboutRefreshLibraryBtn")?.addEventListener("click", handleManualLibraryRefresh);
 
   document.getElementById("settingsClearHistoryBtn")?.addEventListener("click", () => {
     if (typeof getHistory !== "function" || typeof saveHistory !== "function") return;
@@ -1653,6 +1659,11 @@ function loadLibrary(forceRefresh = false) {
   }
   isFetchingLibrary = true;
   pendingForceRefresh = false;
+  if (requestTimeout) clearTimeout(requestTimeout);
+  requestTimeout = setTimeout(() => {
+    isFetchingLibrary = false;
+    pendingForceRefresh = false;
+  }, 35000);
 
   if (!libraryData) {
     showLibraryLoadingSkeletons();
@@ -1665,7 +1676,7 @@ function loadLibrary(forceRefresh = false) {
   );
 
   if (useUnifiedApi) {
-    auth.gasPost("getLibrary", { includeHidden: false }, { timeoutMs: 30000, retryOnTransient: true })
+    auth.gasPost("getLibrary", { includeHidden: false, forceRefresh: Boolean(forceRefresh) }, { timeoutMs: 30000, retryOnTransient: true })
       .then(({ ok, networkError, data }) => {
         if (ok && data && data.success) {
           auth.markVerified?.();
@@ -3466,7 +3477,7 @@ function matchesSearchQuery(item, query) {
   return searchable.includes(query);
 }
 
-function renderVideos(videos) {
+function renderVideos(videos, { append = false } = {}) {
   const grid = document.getElementById("videoGrid");
   const empty = document.getElementById("noVideos");
   const loadMoreWrap = document.getElementById("loadMoreVideosWrap");
@@ -3509,13 +3520,21 @@ function renderVideos(videos) {
   });
 
   const sorted = sortLibraryEntries(filtered, sortBy);
-  const visibleSlice = sorted.slice(0, videosLimit);
-
-  grid.innerHTML = visibleSlice
+  const startIndex = append ? Math.min(renderedVideosCount, sorted.length) : 0;
+  const nextCount = Math.min(videosLimit, sorted.length);
+  const batchHtml = sorted
+    .slice(startIndex, nextCount)
     .map(({ item, index }) => createVideoCard(item, index))
     .join("");
 
-  const remaining = sorted.length - visibleSlice.length;
+  if (append && startIndex > 0) {
+    if (batchHtml) grid.insertAdjacentHTML("beforeend", batchHtml);
+  } else {
+    grid.innerHTML = batchHtml;
+  }
+  renderedVideosCount = nextCount;
+
+  const remaining = sorted.length - nextCount;
   if (loadMoreWrap && loadMoreBtn) {
     loadMoreWrap.hidden = remaining <= 0;
     if (remaining > 0) {
@@ -3541,7 +3560,7 @@ document.getElementById("clearSectionFilterBtn")?.addEventListener("click", () =
    PLAYLISTS TAB - ADVANCED SEARCH, SORT & PAGINATION
 ========================================== */
 
-function renderPlaylists(playlists) {
+function renderPlaylists(playlists, { append = false } = {}) {
   const grid = document.getElementById("playlistGrid");
   const empty = document.getElementById("noPlaylists");
   const loadMoreWrap = document.getElementById("loadMorePlaylistsWrap");
@@ -3567,13 +3586,21 @@ function renderPlaylists(playlists) {
     });
 
   const sorted = sortLibraryEntries(visible, sortBy);
-  const visibleSlice = sorted.slice(0, playlistsLimit);
-
-  grid.innerHTML = visibleSlice
+  const startIndex = append ? Math.min(renderedPlaylistsCount, sorted.length) : 0;
+  const nextCount = Math.min(playlistsLimit, sorted.length);
+  const batchHtml = sorted
+    .slice(startIndex, nextCount)
     .map(({ item, index }) => createPlaylistCard(item, index))
     .join("");
 
-  const remaining = sorted.length - visibleSlice.length;
+  if (append && startIndex > 0) {
+    if (batchHtml) grid.insertAdjacentHTML("beforeend", batchHtml);
+  } else {
+    grid.innerHTML = batchHtml;
+  }
+  renderedPlaylistsCount = nextCount;
+
+  const remaining = sorted.length - nextCount;
   if (loadMoreWrap && loadMoreBtn) {
     loadMoreWrap.hidden = remaining <= 0;
     if (remaining > 0) {
@@ -3620,14 +3647,14 @@ function initLoadMoreControls() {
   document.getElementById("loadMoreVideosBtn")?.addEventListener("click", () => {
     videosLimit += VIDEOS_PAGE_SIZE;
     if (libraryData) {
-      renderVideos(libraryData.videos || []);
+      renderVideos(libraryData.videos || [], { append: true });
     }
   });
 
   document.getElementById("loadMorePlaylistsBtn")?.addEventListener("click", () => {
     playlistsLimit += PLAYLISTS_PAGE_SIZE;
     if (libraryData) {
-      renderPlaylists(libraryData.playlists || []);
+      renderPlaylists(libraryData.playlists || [], { append: true });
     }
   });
 }
@@ -5430,15 +5457,20 @@ function renderAdminDevicesList() {
       const id = String(d.Device_ID || "");
       const statusRaw = String(d.Status || "Active");
       const isActive = statusRaw.toLowerCase() === "active";
-      const name = d.Device_Name || "Member Device";
+      const memberName = String(d.Member_Name || "").trim();
+      const memberPhone = String(d.Member_Phone || "").trim();
+      const deviceLabel = String(d.Device_Name || "Member Device").trim();
+      const displayName = memberName || deviceLabel;
       const createdText = d.Created_At ? `Authorized ${formatAdminTimestamp(d.Created_At)}` : "";
       const lastSeenText = d.Last_Seen ? `Last seen ${formatAdminTimestamp(d.Last_Seen)}` : "Not seen yet";
       return `
         <div class="admin-item-row${isActive ? "" : " is-hidden-item"}" data-device-id="${escapeHTML(id)}">
           <div class="admin-item-meta">
-            <div class="admin-item-title">${escapeHTML(name)}</div>
+            <div class="item-title admin-item-title">${escapeHTML(displayName)}</div>
             <div class="admin-item-sub">
               <span class="admin-badge ${isActive ? "visible" : "hidden-badge"}">${escapeHTML(statusRaw)}</span>
+              ${memberPhone ? `<span>${escapeHTML(memberPhone)}</span>` : ""}
+              ${memberName && deviceLabel ? `<span>${escapeHTML(deviceLabel)}</span>` : ""}
               ${createdText ? `<span>${escapeHTML(createdText)}</span>` : ""}
               <span>${escapeHTML(lastSeenText)}</span>
             </div>
@@ -5996,6 +6028,8 @@ function openVideoEditor(video = null) {
 
   renderVideoSectionCheckboxes(video);
   if (titleEl) titleEl.textContent = video ? "Edit Video" : "Add New Video";
+  adminLastAutoFetchedId = video ? extractAnyYouTubeVideoId(video.YouTube_URL || "") : "";
+  setAdminVideoFetchStatus("");
   updateAdminVideoPreview();
   if (panel) {
     panel.hidden = false;
@@ -6118,6 +6152,199 @@ function openSectionEditor(section = null) {
   }
 }
 
+let adminLastAutoFetchedId = "";
+let adminAutoFetchTimer = null;
+let adminAutoFetchSeq = 0;
+
+function formatVideoDurationShort(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  if (!s) return "";
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) return `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+function setAdminVideoFetchStatus(message, tone = "muted") {
+  const el = document.getElementById("adminVideoFetchStatus");
+  if (!el) return;
+  if (!message) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  el.hidden = false;
+  el.textContent = message;
+  el.style.color = tone === "error"
+    ? "#ff9b9b"
+    : tone === "success"
+      ? "#8ee6a8"
+      : "var(--text-muted, #b8b8b8)";
+}
+
+function guessPreacherFromTitle(title) {
+  const t = String(title || "");
+  const match = t.match(/\b((?:Pas(?:tor)?|Bro(?:ther)?|Rev|Evang(?:elist)?|Dr)\.?\s+[A-Z][A-Za-z.\s]{1,35}?)(?=\s*(?:\||-|—|–|,|\(|\[|$))/);
+  return match && match[1] ? match[1].trim() : "";
+}
+
+function guessCategoryFromText(title, description) {
+  const hay = `${title || ""} ${description || ""}`.toLowerCase();
+  if (/\bbible study\b/.test(hay)) return "Bible Study";
+  if (/\byouth\b/.test(hay)) return "Youth";
+  if (/\bworship\b|\bsong\b|\bchoir\b|\bpraise\b/.test(hay)) return "Worship";
+  if (/\bspecial meeting\b|\bconference\b|\brevival\b|\bconvention\b/.test(hay)) return "Special Meeting";
+  if (/\bsunday\b/.test(hay)) return "Sunday Message";
+  return "";
+}
+
+async function fetchYouTubeMetadataUniversal(videoId) {
+  const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
+  const isStatic = (() => {
+    const host = String(window.location.hostname || "").toLowerCase();
+    return (
+      host.endsWith(".github.io") ||
+      window.location.protocol === "file:" ||
+      window.location.protocol === "capacitor:" ||
+      (host === "localhost" && window.location.port === "")
+    );
+  })();
+
+  if (!isStatic) {
+    try {
+      const apiUrl = `./api/video-metadata?id=${encodeURIComponent(videoId)}`;
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 9000) : null;
+      const res = await fetch(apiUrl, { signal: controller ? controller.signal : undefined });
+      if (timer) clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.success) return data;
+      }
+    } catch {}
+  }
+
+  // CORS-friendly direct fallbacks for GitHub Pages and Android APK
+  const fallbackUrls = [
+    `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`,
+    `https://noembed.com/embed?url=${encodeURIComponent(canonicalUrl)}`
+  ];
+  for (const endpoint of fallbackUrls) {
+    try {
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 7000) : null;
+      const res = await fetch(endpoint, { mode: "cors", credentials: "omit", signal: controller ? controller.signal : undefined });
+      if (timer) clearTimeout(timer);
+      if (!res.ok) continue;
+      const d = await res.json();
+      if (d && (d.title || d.author_name)) {
+        return {
+          success: true,
+          videoId,
+          url: canonicalUrl,
+          title: String(d.title || "").trim().slice(0, 200),
+          author: String(d.author_name || "").trim().slice(0, 120),
+          description: "",
+          publishDate: "",
+          lengthSeconds: 0,
+          thumbnailUrl: d.thumbnail_url && /^https:\/\//i.test(String(d.thumbnail_url))
+            ? String(d.thumbnail_url)
+            : `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          source: "youtube-oembed"
+        };
+      }
+    } catch {}
+  }
+  return { success: false, message: "Could not fetch details for this YouTube video. Check the URL and make sure the video is public or unlisted." };
+}
+
+async function autoFetchAdminVideoDetails(options = {}) {
+  const forceOverwrite = Boolean(options.forceOverwrite);
+  const urlInput = document.getElementById("adminVideoUrl");
+  const fetchBtn = document.getElementById("adminFetchVideoDetailsBtn");
+  const urlVal = urlInput?.value.trim() || "";
+  const vid = extractAnyYouTubeVideoId(urlVal);
+
+  if (!vid) {
+    if (forceOverwrite) setAdminVideoFetchStatus("Please paste a valid YouTube video URL first.", "error");
+    return;
+  }
+
+  const seq = ++adminAutoFetchSeq;
+  adminLastAutoFetchedId = vid;
+  if (fetchBtn) {
+    fetchBtn.disabled = true;
+    fetchBtn.textContent = "Fetching...";
+  }
+  setAdminVideoFetchStatus("Fetching video details from YouTube...", "muted");
+
+  try {
+    const meta = await fetchYouTubeMetadataUniversal(vid);
+    if (seq !== adminAutoFetchSeq) return;
+    if (!meta || !meta.success) {
+      setAdminVideoFetchStatus(meta?.message || "Could not fetch video details.", "error");
+      return;
+    }
+
+    const titleEl = document.getElementById("adminVideoTitle");
+    const dateEl = document.getElementById("adminVideoDate");
+    const descEl = document.getElementById("adminVideoDescription");
+    const preacherEl = document.getElementById("adminVideoPreacher");
+    const catEl = document.getElementById("adminVideoCategory");
+    const previewImg = document.getElementById("adminVideoPreviewImg");
+    const previewText = document.getElementById("adminVideoPreviewText");
+    const preview = document.getElementById("adminVideoPreview");
+
+    const filled = [];
+    if (titleEl && meta.title && (forceOverwrite || !titleEl.value.trim())) {
+      titleEl.value = meta.title;
+      filled.push("Title");
+    }
+    if (dateEl && meta.publishDate && (forceOverwrite || !dateEl.value.trim())) {
+      dateEl.value = meta.publishDate;
+      filled.push("Date");
+    }
+    if (descEl && meta.description && (forceOverwrite || !descEl.value.trim())) {
+      descEl.value = meta.description;
+      filled.push("Description");
+    }
+    const guessedPreacher = guessPreacherFromTitle(meta.title);
+    if (preacherEl && guessedPreacher && (forceOverwrite || !preacherEl.value.trim())) {
+      preacherEl.value = guessedPreacher;
+      filled.push("Preacher");
+    }
+    const guessedCat = guessCategoryFromText(meta.title, meta.description);
+    if (catEl && guessedCat && (forceOverwrite || !catEl.value.trim() || catEl.value.trim() === "Sunday Message")) {
+      catEl.value = guessedCat;
+      filled.push("Category");
+    }
+
+    if (preview && previewImg && previewText) {
+      previewImg.src = meta.thumbnailUrl || getPreferredThumbnail(vid);
+      const parts = [`ID: ${vid}`];
+      const dur = formatVideoDurationShort(meta.lengthSeconds);
+      if (dur) parts.push(dur);
+      if (meta.author) parts.push(meta.author);
+      previewText.textContent = parts.join(" · ");
+      preview.hidden = false;
+    }
+
+    const summary = filled.length
+      ? `Auto-filled: ${filled.join(", ")}`
+      : "Video verified (existing fields kept).";
+    const partialNote = meta.source === "youtube-oembed"
+      ? " (basic info only — add date/notes manually if needed)"
+      : "";
+    setAdminVideoFetchStatus(summary + partialNote, "success");
+  } finally {
+    if (fetchBtn) {
+      fetchBtn.disabled = false;
+      fetchBtn.textContent = "Fetch Details";
+    }
+  }
+}
+
 function updateAdminVideoPreview() {
   const urlVal = document.getElementById("adminVideoUrl")?.value.trim() || "";
   const preview = document.getElementById("adminVideoPreview");
@@ -6130,8 +6357,18 @@ function updateAdminVideoPreview() {
     img.src = getPreferredThumbnail(vid);
     text.textContent = `YouTube Video ID: ${vid}`;
     preview.hidden = false;
+
+    const isAddingNew = !String(document.getElementById("adminVideoEditId")?.value || "").trim();
+    if (isAddingNew && vid !== adminLastAutoFetchedId) {
+      if (adminAutoFetchTimer) clearTimeout(adminAutoFetchTimer);
+      adminAutoFetchTimer = setTimeout(() => {
+        autoFetchAdminVideoDetails({ forceOverwrite: false });
+      }, 550);
+    }
   } else {
+    if (adminAutoFetchTimer) clearTimeout(adminAutoFetchTimer);
     preview.hidden = true;
+    setAdminVideoFetchStatus("");
   }
 }
 
@@ -6608,15 +6845,32 @@ function renderLiveServicesUI() {
   }
 }
 
+let liveStatusPollInterval = null;
+let liveStatusInFlight = false;
+
 async function fetchLiveStatus() {
+  if (liveStatusInFlight || document.visibilityState !== "visible") return;
   const auth = window.shalomAuth;
   if (!auth || !auth.isAuthenticated()) return;
   if (typeof auth.hasConfiguredBackend === "function" && !auth.hasConfiguredBackend()) return;
   if (!auth.getToken()) return;
+  const host = String(window.location.hostname || "").toLowerCase();
+  if (
+    host.endsWith(".github.io") ||
+    window.location.protocol === "file:" ||
+    window.location.protocol === "capacitor:" ||
+    (host === "localhost" && window.location.port === "")
+  ) {
+    return;
+  }
+  liveStatusInFlight = true;
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
   try {
+    const opts = { cache: "no-store", signal: controller ? controller.signal : undefined };
     const res = typeof auth.fetch === "function"
-      ? await auth.fetch("./api/live-status", { cache: "no-store" })
-      : await fetch("./api/live-status", { cache: "no-store" });
+      ? await auth.fetch("./api/live-status", opts)
+      : await fetch("./api/live-status", opts);
     if (res.ok) {
       const data = await res.json();
       if (data && data.success && data.settings) {
@@ -6631,7 +6885,10 @@ async function fetchLiveStatus() {
         updateLiveBannerUI();
       }
     }
-  } catch {}
+  } catch {} finally {
+    if (timer) clearTimeout(timer);
+    liveStatusInFlight = false;
+  }
 }
 
 function updateLiveBannerUI() {
@@ -6908,10 +7165,14 @@ function initLiveBroadcastFeature() {
 
   if (liveTickerInterval) clearInterval(liveTickerInterval);
   liveTickerInterval = setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    const homeView = document.getElementById("home");
+    if (!homeView || !homeView.classList.contains("active")) return;
     updateLiveBannerUI();
   }, 1000);
 
-  setInterval(() => {
+  if (liveStatusPollInterval) clearInterval(liveStatusPollInterval);
+  liveStatusPollInterval = setInterval(() => {
     fetchLiveStatus();
   }, 60000);
 }
@@ -7199,56 +7460,113 @@ function initPastorAdmin() {
       const idx = sorted.findIndex(s => s.ID === id);
       const swapIdx = action === "move-up" ? idx - 1 : idx + 1;
       if (idx === -1 || swapIdx < 0 || swapIdx >= sorted.length) return;
+
+      // Capture last server-confirmed order once before a rapid click burst.
+      if (!window.__shalomSectionReorderBaseline) {
+        window.__shalomSectionReorderBaseline = new Map(
+          sorted.map((s, i) => [s.ID, Number(s.Order) || (i + 1)])
+        );
+        window.__shalomSectionReorderBackup = sorted.map(s => ({ ...s }));
+      }
+
       [sorted[idx], sorted[swapIdx]] = [sorted[swapIdx], sorted[idx]];
+      sorted.forEach((s, i) => { s.Order = i + 1; });
+
+      const applySectionOrderEverywhere = (nextSections) => {
+        adminLibraryState.sections = nextSections;
+        if (libraryData && typeof libraryData === "object") {
+          const orderMap = new Map(nextSections.map((s) => [String(s.ID || ""), Number(s.Order) || 0]));
+          const existing = Array.isArray(libraryData.sections) ? libraryData.sections : [];
+          const updatedHomeSections = existing.length
+            ? existing.map((s) => orderMap.has(String(s.ID || "")) ? { ...s, Order: orderMap.get(String(s.ID || "")) } : s)
+            : nextSections.filter((s) => s.Visible !== false && String(s.Visible).toLowerCase() !== "false");
+          updatedHomeSections.sort((a, b) => (Number(a.Order) || 0) - (Number(b.Order) || 0));
+          libraryData.sections = updatedHomeSections;
+          renderHomeCustomSections(libraryData.sections, libraryData.videos || []);
+          try {
+            localStorage.setItem(CACHE_KEY, JSON.stringify({ data: libraryData, time: Date.now() }));
+          } catch {}
+        }
+        renderAdminItems();
+      };
+
+      // Update Admin AND Home screen IMMEDIATELY (0ms) so arrow clicks feel instant.
+      applySectionOrderEverywhere(sorted);
+
+      if (window.__shalomSectionReorderTimer) {
+        clearTimeout(window.__shalomSectionReorderTimer);
+      }
 
       if (isUnifiedAuthActive()) {
-        (async () => {
-          let allOk = true;
-          for (let i = 0; i < sorted.length; i++) {
-            const sec = sorted[i];
-            const res = await window.shalomAuth.gasPost("upsertSection", {
-              id: sec.ID,
-              item: {
-                ID: sec.ID,
-                Title: sec.Title || "",
-                Subtitle: sec.Subtitle || "",
-                Description: sec.Description || "",
-                Video_IDs: JSON.stringify(Array.isArray(sec.Video_IDs) ? sec.Video_IDs : []),
-                Category_Filter: sec.Category_Filter || "",
-                Layout: sec.Layout === "grid" ? "grid" : "row",
-                Order: i + 1,
-                Date_Added: sec.Date_Added || new Date().toISOString().slice(0, 10),
-                Visible: sec.Visible !== false
-              }
-            });
-            if (!res.ok) {
-              allOk = false;
-              showToast(res.data?.message || "Could not reorder sections");
-              break;
+        window.__shalomSectionReorderTimer = setTimeout(async () => {
+          const baseline = window.__shalomSectionReorderBaseline || new Map();
+          const backup = window.__shalomSectionReorderBackup || null;
+          const current = (adminLibraryState.sections || [])
+            .slice()
+            .sort((a, b) => (Number(a.Order) || 0) - (Number(b.Order) || 0));
+          const changed = current.filter((sec, i) => (baseline.get(sec.ID) ?? -1) !== (i + 1));
+          window.__shalomSectionReorderBaseline = null;
+          window.__shalomSectionReorderBackup = null;
+
+          if (!changed.length) return;
+          const results = await Promise.all(
+            changed.map((sec) =>
+              window.shalomAuth.gasPost("upsertSection", {
+                id: sec.ID,
+                item: {
+                  ID: sec.ID,
+                  Title: sec.Title || "",
+                  Subtitle: sec.Subtitle || "",
+                  Description: sec.Description || "",
+                  Video_IDs: JSON.stringify(Array.isArray(sec.Video_IDs) ? sec.Video_IDs : []),
+                  Category_Filter: sec.Category_Filter || "",
+                  Layout: sec.Layout === "grid" ? "grid" : "row",
+                  Order: Number(sec.Order) || 1,
+                  Date_Added: sec.Date_Added || new Date().toISOString().slice(0, 10),
+                  Visible: sec.Visible !== false
+                }
+              })
+            )
+          );
+          const failed = results.find(r => !r.ok);
+          if (failed) {
+            if (backup && !window.__shalomSectionReorderBaseline) {
+              applySectionOrderEverywhere(backup);
             }
+            showToast(failed.data?.message || "Could not reorder sections");
+            return;
           }
-          if (allOk) {
-            showToast("Section order updated & saved to Google Sheet");
-            await loadAdminLibrary();
+          showToast("Section order saved");
+          if (typeof loadLibrary === "function") {
             loadLibrary(true);
           }
-        })();
+        }, 400);
         return;
       }
 
-      const orderIds = sorted.map(s => s.ID);
-      adminApiFetch("./api/admin/sections/reorder", {
-        method: "POST",
-        body: JSON.stringify({ orderIds })
-      }).then(async ({ ok, data }) => {
-        if (ok && data.success) {
-          showToast("Section order updated");
-          await loadAdminLibrary();
-          loadLibrary(true);
-        } else {
-          showToast(data.message || "Could not reorder sections");
-        }
-      });
+      window.__shalomSectionReorderTimer = setTimeout(() => {
+        const backup = window.__shalomSectionReorderBackup || null;
+        const orderIds = (adminLibraryState.sections || [])
+          .slice()
+          .sort((a, b) => (Number(a.Order) || 0) - (Number(b.Order) || 0))
+          .map(s => s.ID);
+        window.__shalomSectionReorderBaseline = null;
+        window.__shalomSectionReorderBackup = null;
+        adminApiFetch("./api/admin/sections/reorder", {
+          method: "POST",
+          body: JSON.stringify({ orderIds })
+        }).then(({ ok, data }) => {
+          if (ok && data.success) {
+            showToast("Section order updated");
+            loadLibrary(true);
+          } else {
+            if (backup) {
+              applySectionOrderEverywhere(backup);
+            }
+            showToast(data.message || "Could not reorder sections");
+          }
+        });
+      }, 300);
     } else if (action === "toggle-visible") {
       const list =
         adminActiveTab === "sections"
@@ -7775,6 +8093,9 @@ function initPastorAdmin() {
   });
 
   document.getElementById("adminVideoUrl")?.addEventListener("input", updateAdminVideoPreview);
+  document.getElementById("adminFetchVideoDetailsBtn")?.addEventListener("click", () => {
+    autoFetchAdminVideoDetails({ forceOverwrite: true });
+  });
   document.getElementById("adminPlaylistUrl")?.addEventListener("input", updateAdminPlaylistPreview);
   document.getElementById("adminPlaylistFirstVideo")?.addEventListener("input", updateAdminPlaylistPreview);
   document.getElementById("adminPlaylistThumb")?.addEventListener("input", updateAdminPlaylistPreview);
@@ -8254,14 +8575,29 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Refresh protected data silently if returning to tab after CACHE_TIME has elapsed.
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && getCacheAgeMs() >= CACHE_TIME) {
-      if (!window.shalomAuth || window.shalomAuth.isAuthenticated()) {
-        loadLibrary();
-      }
+  // Unfreeze guard + clean timer pause/resume across backgrounding & sleep (prevents 10–20 min hangs)
+  const recoverAppInteractivity = () => {
+    const intro = document.getElementById("introOverlay");
+    if ((!intro || intro.hidden) && !document.body.classList.contains("auth-locked")) {
+      document.body.style.overflow = "";
     }
-  });
+    if (document.visibilityState === "visible") {
+      if (typeof startHeroAutoplay === "function") startHeroAutoplay();
+      if (typeof updateLiveBannerUI === "function") {
+        const homeView = document.getElementById("home");
+        if (homeView && homeView.classList.contains("active")) updateLiveBannerUI();
+      }
+      if (getCacheAgeMs() >= CACHE_TIME) {
+        if (!window.shalomAuth || window.shalomAuth.isAuthenticated()) {
+          loadLibrary();
+        }
+      }
+    } else {
+      if (typeof stopHeroAutoplay === "function") stopHeroAutoplay();
+    }
+  };
+  document.addEventListener("visibilitychange", recoverAppInteractivity);
+  window.addEventListener("pageshow", recoverAppInteractivity);
 });
 
 /* ==========================================

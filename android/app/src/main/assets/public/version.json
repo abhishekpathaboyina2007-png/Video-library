@@ -1,5 +1,5 @@
 {
-  "version": "1.0.63",
-  "build": 63,
-  "notes": "Faster verification and Admin login by routing hosted requests straight through /api/gas-proxy, eliminating double-timeout retries, and avoiding duplicate device fetches."
+  "version": "1.0.73",
+  "build": 73,
+  "notes": "Added Scan from QR Photo / Gallery option plus camera Flashlight & Flip Camera controls (when supported) in QR Access unlock."
 }

@@ -527,44 +527,89 @@ function renderSectionsList() {
     const actions = document.createElement("div");
     actions.className = "item-actions";
 
+    const triggerSectionMove = (direction) => {
+      const sorted = [...(cachedAdminLibrary.sections || [])]
+        .sort((a, b) => (Number(a.Order) || 999) - (Number(b.Order) || 999));
+      const curIdx = sorted.findIndex((s) => s.ID === sec.ID);
+      const swapIdx = direction === "up" ? curIdx - 1 : curIdx + 1;
+      if (curIdx === -1 || swapIdx < 0 || swapIdx >= sorted.length) return;
+
+      if (!window.__adminSecBaseline) {
+        window.__adminSecBaseline = new Map(
+          sorted.map((s, i) => [s.ID, Number(s.Order) || (i + 1)])
+        );
+        window.__adminSecBackup = sorted.map((s) => ({ ...s }));
+      }
+
+      [sorted[curIdx], sorted[swapIdx]] = [sorted[swapIdx], sorted[curIdx]];
+      sorted.forEach((s, i) => { s.Order = i + 1; });
+      cachedAdminLibrary.sections = sorted;
+      renderSectionsList();
+      statusText.textContent = "Saving order...";
+
+      if (window.__adminSecReorderTimer) clearTimeout(window.__adminSecReorderTimer);
+
+      if (hasUnifiedApi()) {
+        window.__adminSecReorderTimer = setTimeout(async () => {
+          const baseline = window.__adminSecBaseline || new Map();
+          const backup = window.__adminSecBackup || null;
+          const current = [...(cachedAdminLibrary.sections || [])]
+            .sort((a, b) => (Number(a.Order) || 999) - (Number(b.Order) || 999));
+          const changed = current.filter((s, i) => (baseline.get(s.ID) ?? -1) !== (i + 1));
+          window.__adminSecBaseline = null;
+          window.__adminSecBackup = null;
+          if (!changed.length) {
+            statusText.textContent = "Section order updated.";
+            return;
+          }
+          const results = await Promise.all(
+            changed.map((s) =>
+              gasPost("upsertSection", {
+                id: s.ID,
+                item: { ...s, Video_IDs: JSON.stringify(Array.isArray(s.Video_IDs) ? s.Video_IDs : []), Order: Number(s.Order) || 1 }
+              })
+            )
+          );
+          const failed = results.find((r) => !r.ok);
+          if (failed) {
+            if (backup && !window.__adminSecBaseline) {
+              cachedAdminLibrary.sections = backup;
+              renderSectionsList();
+            }
+            statusText.textContent = failed.data?.message || "Reorder failed.";
+            return;
+          }
+          statusText.textContent = "Section order saved.";
+        }, 400);
+        return;
+      }
+
+      window.__adminSecReorderTimer = setTimeout(async () => {
+        const backup = window.__adminSecBackup || null;
+        const orderIds = [...(cachedAdminLibrary.sections || [])]
+          .sort((a, b) => (Number(a.Order) || 999) - (Number(b.Order) || 999))
+          .map((s) => s.ID);
+        window.__adminSecBaseline = null;
+        window.__adminSecBackup = null;
+        const { ok, data } = await apiRequest("./api/admin/sections/reorder", {
+          method: "POST",
+          body: JSON.stringify({ orderIds })
+        });
+        if (!ok && backup) {
+          cachedAdminLibrary.sections = backup;
+          renderSectionsList();
+        }
+        statusText.textContent = ok ? "Section order updated." : (data.message || "Reorder failed.");
+      }, 300);
+    };
+
     const upBtn = document.createElement("button");
     upBtn.type = "button";
     upBtn.className = "secondary";
     upBtn.textContent = "↑";
     upBtn.disabled = idx === 0;
     upBtn.title = "Move section up";
-    upBtn.addEventListener("click", async () => {
-      if (idx === 0) return;
-      if (hasUnifiedApi()) {
-        const reordered = sections.slice();
-        [reordered[idx - 1], reordered[idx]] = [reordered[idx], reordered[idx - 1]];
-        let allOk = true;
-        for (let i = 0; i < reordered.length; i++) {
-          const s = reordered[i];
-          const res = await gasPost("upsertSection", {
-            id: s.ID,
-            item: { ...s, Video_IDs: JSON.stringify(Array.isArray(s.Video_IDs) ? s.Video_IDs : []), Order: i + 1 }
-          });
-          if (!res.ok) { allOk = false; statusText.textContent = res.data.message || "Reorder failed."; break; }
-        }
-        if (allOk) {
-          statusText.textContent = "Section order updated & synced.";
-          await loadAdminItems();
-        }
-        return;
-      }
-      const orderIds = sections.map((s) => s.ID);
-      [orderIds[idx - 1], orderIds[idx]] = [orderIds[idx], orderIds[idx - 1]];
-      const { ok, data } = await apiRequest("./api/admin/sections/reorder", {
-        method: "POST",
-        body: JSON.stringify({ orderIds })
-      });
-      statusText.textContent = ok ? "Section order updated." : (data.message || "Reorder failed.");
-      if (ok && Array.isArray(data.sections)) {
-        cachedAdminLibrary.sections = data.sections;
-        renderSectionsList();
-      }
-    });
+    upBtn.addEventListener("click", () => triggerSectionMove("up"));
 
     const downBtn = document.createElement("button");
     downBtn.type = "button";
@@ -572,38 +617,7 @@ function renderSectionsList() {
     downBtn.textContent = "↓";
     downBtn.disabled = idx === sections.length - 1;
     downBtn.title = "Move section down";
-    downBtn.addEventListener("click", async () => {
-      if (idx >= sections.length - 1) return;
-      if (hasUnifiedApi()) {
-        const reordered = sections.slice();
-        [reordered[idx], reordered[idx + 1]] = [reordered[idx + 1], reordered[idx]];
-        let allOk = true;
-        for (let i = 0; i < reordered.length; i++) {
-          const s = reordered[i];
-          const res = await gasPost("upsertSection", {
-            id: s.ID,
-            item: { ...s, Video_IDs: JSON.stringify(Array.isArray(s.Video_IDs) ? s.Video_IDs : []), Order: i + 1 }
-          });
-          if (!res.ok) { allOk = false; statusText.textContent = res.data.message || "Reorder failed."; break; }
-        }
-        if (allOk) {
-          statusText.textContent = "Section order updated & synced.";
-          await loadAdminItems();
-        }
-        return;
-      }
-      const orderIds = sections.map((s) => s.ID);
-      [orderIds[idx], orderIds[idx + 1]] = [orderIds[idx + 1], orderIds[idx]];
-      const { ok, data } = await apiRequest("./api/admin/sections/reorder", {
-        method: "POST",
-        body: JSON.stringify({ orderIds })
-      });
-      statusText.textContent = ok ? "Section order updated." : (data.message || "Reorder failed.");
-      if (ok && Array.isArray(data.sections)) {
-        cachedAdminLibrary.sections = data.sections;
-        renderSectionsList();
-      }
-    });
+    downBtn.addEventListener("click", () => triggerSectionMove("down"));
 
     const editBtn = document.createElement("button");
     editBtn.type = "button";
@@ -781,14 +795,19 @@ function renderDevicesList() {
 
     const titleEl = document.createElement("div");
     titleEl.className = "item-title";
-    titleEl.textContent = d.Device_Name || "Member Device";
+    const memberName = String(d.Member_Name || "").trim();
+    const deviceLabel = String(d.Device_Name || "Member Device").trim();
+    titleEl.textContent = memberName || deviceLabel;
 
     const subEl = document.createElement("div");
     subEl.className = "item-sub";
+    const memberPhone = String(d.Member_Phone || "").trim();
     const createdStr = d.Created_At ? new Date(d.Created_At).toLocaleString() : "";
     const lastSeenStr = d.Last_Seen ? new Date(d.Last_Seen).toLocaleString() : "Never";
     subEl.textContent = [
       String(d.Status || "Active"),
+      memberPhone ? memberPhone : "",
+      memberName && deviceLabel ? deviceLabel : "",
       createdStr ? `Authorized ${createdStr}` : "",
       `Last seen: ${lastSeenStr}`
     ].filter(Boolean).join(" · ");
@@ -902,6 +921,205 @@ async function loadAdminItems(forceRefresh = false) {
   renderDevicesList();
 }
 
+let adminStandaloneLastFetchedId = "";
+let adminStandaloneAutoFetchTimer = null;
+let adminStandaloneFetchSeq = 0;
+let adminStandaloneFetchedDate = "";
+
+function formatDurationShortAdmin(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  if (!s) return "";
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) return `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+function setVideoFetchStatusAdmin(message, tone = "muted") {
+  const el = document.getElementById("videoFetchStatus");
+  if (!el) return;
+  if (!message) {
+    el.style.display = "none";
+    el.textContent = "";
+    return;
+  }
+  el.style.display = "block";
+  el.textContent = message;
+  el.style.color = tone === "error" ? "#ff9b9b" : tone === "success" ? "#8ee6a8" : "#cfcfcf";
+}
+
+function guessPreacherFromTitleAdmin(title) {
+  const t = String(title || "");
+  const match = t.match(/\b((?:Pas(?:tor)?|Bro(?:ther)?|Rev|Evang(?:elist)?|Dr)\.?\s+[A-Z][A-Za-z.\s]{1,35}?)(?=\s*(?:\||-|—|–|,|\(|\[|$))/);
+  return match && match[1] ? match[1].trim() : "";
+}
+
+function guessCategoryFromTextAdmin(title, description) {
+  const hay = `${title || ""} ${description || ""}`.toLowerCase();
+  if (/\bbible study\b/.test(hay)) return "Bible Study";
+  if (/\byouth\b/.test(hay)) return "Youth";
+  if (/\bworship\b|\bsong\b|\bchoir\b|\bpraise\b/.test(hay)) return "Worship";
+  if (/\bspecial meeting\b|\bconference\b|\brevival\b|\bconvention\b/.test(hay)) return "Special Meeting";
+  if (/\bsunday\b/.test(hay)) return "Sunday Message";
+  return "";
+}
+
+async function fetchYouTubeMetaAdmin(videoId) {
+  const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
+  if (!isStaticAdminHost()) {
+    try {
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 9000) : null;
+      const res = await fetch(resolveAdminApiUrl(`/api/video-metadata?id=${encodeURIComponent(videoId)}`), {
+        signal: controller ? controller.signal : undefined
+      });
+      if (timer) clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.success) return data;
+      }
+    } catch {}
+  }
+  const fallbacks = [
+    `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`,
+    `https://noembed.com/embed?url=${encodeURIComponent(canonicalUrl)}`
+  ];
+  for (const endpoint of fallbacks) {
+    try {
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 7000) : null;
+      const res = await fetch(endpoint, { mode: "cors", credentials: "omit", signal: controller ? controller.signal : undefined });
+      if (timer) clearTimeout(timer);
+      if (!res.ok) continue;
+      const d = await res.json();
+      if (d && (d.title || d.author_name)) {
+        return {
+          success: true,
+          videoId,
+          title: String(d.title || "").trim().slice(0, 200),
+          author: String(d.author_name || "").trim().slice(0, 120),
+          description: "",
+          publishDate: "",
+          lengthSeconds: 0,
+          thumbnailUrl: d.thumbnail_url && /^https:\/\//i.test(String(d.thumbnail_url))
+            ? String(d.thumbnail_url)
+            : `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          source: "youtube-oembed"
+        };
+      }
+    } catch {}
+  }
+  return { success: false, message: "Could not fetch details for this YouTube video. Make sure it is public or unlisted." };
+}
+
+function updateStandaloneVideoPreview() {
+  const urlVal = document.getElementById("youtubeUrl")?.value.trim() || "";
+  const wrap = document.getElementById("videoThumbPreview");
+  const img = document.getElementById("videoThumbPreviewImg");
+  const text = document.getElementById("videoThumbPreviewText");
+  const vid = extractYouTubeVideoIdLocal(urlVal);
+  if (wrap && img && text) {
+    if (vid) {
+      img.src = `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+      text.textContent = `YouTube Video ID: ${vid}`;
+      wrap.style.display = "flex";
+    } else {
+      wrap.style.display = "none";
+    }
+  }
+  const isAddingNew = !String(document.getElementById("videoEditId")?.value || "").trim();
+  if (vid && isAddingNew && vid !== adminStandaloneLastFetchedId) {
+    if (adminStandaloneAutoFetchTimer) clearTimeout(adminStandaloneAutoFetchTimer);
+    adminStandaloneAutoFetchTimer = setTimeout(() => {
+      autoFetchStandaloneVideoDetails({ forceOverwrite: false });
+    }, 550);
+  } else if (!vid) {
+    if (adminStandaloneAutoFetchTimer) clearTimeout(adminStandaloneAutoFetchTimer);
+    setVideoFetchStatusAdmin("");
+  }
+}
+
+async function autoFetchStandaloneVideoDetails(options = {}) {
+  const forceOverwrite = Boolean(options.forceOverwrite);
+  const urlVal = document.getElementById("youtubeUrl")?.value.trim() || "";
+  const btn = document.getElementById("fetchVideoDetailsBtn");
+  const vid = extractYouTubeVideoIdLocal(urlVal);
+  if (!vid) {
+    if (forceOverwrite) setVideoFetchStatusAdmin("Please paste a valid YouTube URL first.", "error");
+    return;
+  }
+  const seq = ++adminStandaloneFetchSeq;
+  adminStandaloneLastFetchedId = vid;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Fetching...";
+  }
+  setVideoFetchStatusAdmin("Fetching video details from YouTube...", "muted");
+  try {
+    const meta = await fetchYouTubeMetaAdmin(vid);
+    if (seq !== adminStandaloneFetchSeq) return;
+    if (!meta || !meta.success) {
+      setVideoFetchStatusAdmin(meta?.message || "Could not fetch video details.", "error");
+      return;
+    }
+    const titleEl = document.getElementById("title");
+    const descEl = document.getElementById("description");
+    const preacherEl = document.getElementById("preacher");
+    const catEl = document.getElementById("category");
+    const filled = [];
+    if (titleEl && meta.title && (forceOverwrite || !titleEl.value.trim())) {
+      titleEl.value = meta.title;
+      filled.push("Title");
+    }
+    if (descEl && meta.description && (forceOverwrite || !descEl.value.trim())) {
+      descEl.value = meta.description;
+      filled.push("Description");
+    }
+    if (meta.publishDate) {
+      adminStandaloneFetchedDate = meta.publishDate;
+      filled.push("Date");
+    }
+    const guessedPreacher = guessPreacherFromTitleAdmin(meta.title);
+    if (preacherEl && guessedPreacher && (forceOverwrite || !preacherEl.value.trim())) {
+      preacherEl.value = guessedPreacher;
+      filled.push("Preacher");
+    }
+    const guessedCat = guessCategoryFromTextAdmin(meta.title, meta.description);
+    if (catEl && guessedCat && (forceOverwrite || !catEl.value.trim())) {
+      catEl.value = guessedCat;
+      filled.push("Category");
+    }
+    const wrap = document.getElementById("videoThumbPreview");
+    const img = document.getElementById("videoThumbPreviewImg");
+    const text = document.getElementById("videoThumbPreviewText");
+    if (wrap && img && text) {
+      img.src = meta.thumbnailUrl || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+      const parts = [`ID: ${vid}`];
+      const dur = formatDurationShortAdmin(meta.lengthSeconds);
+      if (dur) parts.push(dur);
+      if (meta.author) parts.push(meta.author);
+      text.textContent = parts.join(" · ");
+      wrap.style.display = "flex";
+    }
+    const note = meta.source === "youtube-oembed" ? " (basic info only)" : "";
+    setVideoFetchStatusAdmin(
+      (filled.length ? `Auto-filled: ${filled.join(", ")}` : "Video verified (existing fields kept).") + note,
+      "success"
+    );
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Fetch Details";
+    }
+  }
+}
+
+document.getElementById("youtubeUrl")?.addEventListener("input", updateStandaloneVideoPreview);
+document.getElementById("fetchVideoDetailsBtn")?.addEventListener("click", () => {
+  autoFetchStandaloneVideoDetails({ forceOverwrite: true });
+});
+
 function startVideoEdit(video) {
   document.getElementById("videoEditId").value = video.ID || "";
   document.getElementById("title").value = video.Title || "";
@@ -915,6 +1133,10 @@ function startVideoEdit(video) {
   document.getElementById("videoFeatured").checked = Boolean(video.Featured);
   document.getElementById("videoFormHeading").textContent = "Edit Video";
   document.getElementById("videoCancelBtn").classList.remove("hidden");
+  adminStandaloneLastFetchedId = extractYouTubeVideoIdLocal(video.YouTube_URL || "");
+  adminStandaloneFetchedDate = video.Date_Added ? String(video.Date_Added).slice(0, 10) : "";
+  setVideoFetchStatusAdmin("");
+  updateStandaloneVideoPreview();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -925,6 +1147,11 @@ function resetVideoForm() {
   document.getElementById("videoFeatured").checked = false;
   document.getElementById("videoFormHeading").textContent = "Add New Video";
   document.getElementById("videoCancelBtn").classList.add("hidden");
+  adminStandaloneLastFetchedId = "";
+  adminStandaloneFetchedDate = "";
+  setVideoFetchStatusAdmin("");
+  const wrap = document.getElementById("videoThumbPreview");
+  if (wrap) wrap.style.display = "none";
 }
 
 async function initAdminPage() {
@@ -1042,7 +1269,7 @@ document.getElementById("videoForm").addEventListener("submit", async event => {
       ...payload,
       ID: editId || undefined,
       YouTube_ID: extractYouTubeVideoIdLocal(payload.YouTube_URL),
-      Date_Added: new Date().toISOString().slice(0, 10)
+      Date_Added: adminStandaloneFetchedDate || new Date().toISOString().slice(0, 10)
     };
     const { ok, data } = await gasPost("upsertVideo", { id: editId || undefined, item: gasItem });
     if (ok && data.success) {

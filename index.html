@@ -6,7 +6,7 @@
 
   <title>Shalom Tabernacle | Visakhapatnam</title>
   <meta name="description" content="Watch messages and explore playlists from Shalom Tabernacle, Visakhapatnam.">
-  <meta name="theme-color" content="#F4F8FD" id="metaThemeColor">
+  <meta name="theme-color" content="#F5F7FA" id="metaThemeColor">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default" id="metaAppleStatusBar">
@@ -20,7 +20,7 @@
       try {
         var savedTheme = localStorage.getItem("shalomTheme") || "light";
         var resolvedTheme = savedTheme === "dark" ? "dark" : "light";
-        if (savedTheme === "crimson") {
+        if (savedTheme === "crimson" || savedTheme === "sunrise") {
           localStorage.setItem("shalomTheme", "light");
         }
         var meta = document.getElementById("metaThemeColor");
@@ -28,12 +28,12 @@
         if (resolvedTheme === "dark") {
           document.documentElement.removeAttribute("data-theme");
           document.documentElement.setAttribute("data-theme-mode", "dark");
-          if (meta) meta.setAttribute("content", "#06101D");
+          if (meta) meta.setAttribute("content", "#14171D");
           if (appleMeta) appleMeta.setAttribute("content", "black");
         } else {
           document.documentElement.setAttribute("data-theme", "light");
           document.documentElement.setAttribute("data-theme-mode", "light");
-          if (meta) meta.setAttribute("content", "#F4F8FD");
+          if (meta) meta.setAttribute("content", "#F5F7FA");
           if (appleMeta) appleMeta.setAttribute("content", "default");
         }
         var savedScale = localStorage.getItem("shalomTextSize");
@@ -150,83 +150,99 @@
   --sar:max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
   --sab:max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
   --sal:max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
-  --bg:#06101D;
-  --body-bg:radial-gradient(ellipse at 85% 0%,rgba(14,165,233,.20),transparent 48%),radial-gradient(ellipse at 8% 45%,rgba(37,99,235,.16),transparent 46%),linear-gradient(180deg,#09172A 0%,#06101D 58%,#040A14 100%);
-  --surface:rgba(15,28,46,.78);
-  --surface-alt:rgba(24,42,66,.78);
-  --header-bg:linear-gradient(180deg,rgba(12,26,46,.84) 0%,rgba(6,16,29,.76) 100%);
-  --bottom-nav-bg:rgba(8,19,35,.84);
-  --accent-rgb:14,165,233;
-  --gold:#38BDF8;
-  --gold-light:#7DD3FC;
-  --white:#F8FBFF;
-  --text:#F8FBFF;
-  --text-main:#F8FBFF;
-  --text-soft:#CDE0F5;
-  --text-quote:#A8C2DD;
-  --muted:#7FA0C0;
-  --border:rgba(125,211,252,.18);
-  --card-border:rgba(125,211,252,.16);
-  --input-bg:rgba(8,19,35,.82);
-  --input-border:rgba(125,211,252,.26);
-  --btn-grad:linear-gradient(180deg,#38BDF8 0%,#0284C7 100%);
-  --btn-gloss:inset 0 1px 0 rgba(255,255,255,.50), 0 6px 20px rgba(2,132,199,.34);
+  --bg:#14171D;
+  --body-bg:none;
+  --surface:#1C2029;
+  --surface-alt:#252A36;
+  --header-bg:#14171D;
+  --bottom-nav-bg:#14171D;
+  --accent-rgb:59,130,246;
+  --gold:#60A5FA;
+  --gold-light:#93C5FD;
+  --white:#F9FAFB;
+  --text:#F9FAFB;
+  --text-main:#F9FAFB;
+  --text-soft:#D1D5DB;
+  --text-quote:#B4BCC8;
+  --muted:#9CA3AF;
+  --border:#2A303C;
+  --card-border:#2A303C;
+  --input-bg:#1C2029;
+  --input-border:#374151;
+  --btn-grad:#3B82F6;
+  --btn-gloss:none;
   --button-text:#FFFFFF;
   --view-all-hover-text:#FFFFFF;
-  --glass-card-bg:linear-gradient(165deg,rgba(24,44,72,.76) 0%,rgba(11,23,40,.82) 100%);
-  --glass-sheen:inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(56,189,248,.06);
-  --glass-shadow:0 12px 32px rgba(2,8,20,.42), 0 2px 8px rgba(14,165,233,.08);
-  --glass-hover-shadow:0 18px 40px rgba(2,8,20,.50), 0 0 0 1px rgba(56,189,248,.35);
-  --outline-bg:rgba(24,44,72,.56);
-  --audio-panel-bg:radial-gradient(circle at top right, rgba(56,189,248,.22), transparent 60%), linear-gradient(160deg,rgba(16,34,58,.86) 0%,rgba(8,19,34,.92) 100%);
-  --code-bg:#06101D;
-  --code-text:#D8EEFF;
-  --danger-border:#6E383C;
-  --danger-text:#F29B9E;
-  --banner-bg:linear-gradient(145deg,rgba(22,43,72,.88),rgba(9,20,36,.92));
-  --about-bg:radial-gradient(ellipse at 92% 0%,rgba(56,189,248,.22),transparent 54%),linear-gradient(160deg,rgba(20,38,64,.82) 0%,rgba(10,22,38,.88) 100%);
-  --hero-bg:radial-gradient(ellipse at 82% 20%,rgba(14,165,233,.28),transparent 48%),radial-gradient(ellipse at 10% 100%,rgba(37,99,235,.18),transparent 44%),linear-gradient(180deg,#0A2240 0%,#06101D 100%);
+  --glass-card-bg:#1C2029;
+  --glass-sheen:none;
+  --glass-shadow:none;
+  --glass-hover-shadow:0 0 0 1px #3B82F6;
+  --outline-bg:#252A36;
+  --audio-panel-bg:#1C2029;
+  --code-bg:#0F1218;
+  --code-text:#E5E7EB;
+  --danger-border:#7F3338;
+  --danger-text:#FCA5A5;
+  --banner-bg:#1C2029;
+  --about-bg:#1C2029;
+  --hero-bg:#1C2029;
+  --nav-pill-bg:#1E293B;
+  --liquid-glass-bg:#1C2029;
+  --liquid-glass-strong:#1C2029;
+  --liquid-glass-border:#2A303C;
+  --liquid-glass-rim:none;
+  --liquid-glass-shadow:none;
+  --liquid-pill-bg:#1E293B;
+  --liquid-pill-rim:none;
   --heading:'Plus Jakarta Sans','Noto Sans Telugu',Arial,sans-serif;
   --body:'Plus Jakarta Sans','Noto Sans Telugu',Arial,sans-serif;
 }
 
 :root[data-theme="light"] {
-  --accent-rgb:2,132,199;
-  --bg:#F4F8FD;
-  --body-bg:radial-gradient(ellipse at 88% 0%,rgba(56,189,248,.24),transparent 46%),radial-gradient(ellipse at 6% 36%,rgba(59,130,246,.14),transparent 48%),linear-gradient(180deg,#FFFFFF 0%,#F2F7FD 50%,#E7F0FA 100%);
-  --surface:rgba(255,255,255,.82);
-  --surface-alt:rgba(232,242,253,.82);
-  --header-bg:linear-gradient(180deg,rgba(255,255,255,.95) 0%,rgba(241,247,255,.90) 100%);
-  --bottom-nav-bg:rgba(255,255,255,.86);
-  --gold:#0284C7;
-  --gold-light:#0369A1;
-  --white:#0B1F38;
-  --text:#0B1F38;
-  --text-main:#0B1F38;
-  --text-soft:#25405C;
-  --text-quote:#365371;
-  --muted:#56728F;
-  --border:rgba(14,116,184,.18);
-  --card-border:rgba(14,116,184,.16);
-  --input-bg:rgba(255,255,255,.92);
-  --input-border:rgba(2,132,199,.24);
-  --btn-grad:linear-gradient(180deg,#25A8F5 0%,#0284C7 56%,#0369A1 100%);
-  --btn-gloss:inset 0 1px 0 rgba(255,255,255,.65), 0 8px 20px rgba(2,132,199,.28);
+  --accent-rgb:37,99,235;
+  --bg:#F5F7FA;
+  --body-bg:none;
+  --surface:#FFFFFF;
+  --surface-alt:#EDF1F7;
+  --header-bg:#FFFFFF;
+  --bottom-nav-bg:#FFFFFF;
+  --gold:#2563EB;
+  --gold-light:#1D4ED8;
+  --white:#111827;
+  --text:#111827;
+  --text-main:#111827;
+  --text-soft:#374151;
+  --text-quote:#4B5563;
+  --muted:#6B7280;
+  --border:#E5E7EB;
+  --card-border:#E5E7EB;
+  --input-bg:#FFFFFF;
+  --input-border:#D1D5DB;
+  --btn-grad:#2563EB;
+  --btn-gloss:none;
   --button-text:#FFFFFF;
   --view-all-hover-text:#FFFFFF;
-  --glass-card-bg:linear-gradient(165deg,rgba(255,255,255,.92) 0%,rgba(240,247,255,.78) 100%);
-  --glass-sheen:inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(2,132,199,.07);
-  --glass-shadow:0 10px 28px rgba(14,68,125,.09), 0 2px 6px rgba(2,132,199,.06);
-  --glass-hover-shadow:0 16px 36px rgba(14,68,125,.15), 0 0 0 1px rgba(2,132,199,.32);
-  --outline-bg:rgba(255,255,255,.78);
-  --audio-panel-bg:radial-gradient(circle at top right, rgba(56,189,248,.22), transparent 60%), linear-gradient(160deg,rgba(255,255,255,.92) 0%,rgba(232,243,253,.88) 100%);
-  --code-bg:#0B1F38;
-  --code-text:#E2F1FC;
-  --danger-border:#C97C82;
-  --danger-text:#A02C34;
-  --banner-bg:linear-gradient(145deg,rgba(255,255,255,.95),rgba(230,242,253,.9));
-  --about-bg:radial-gradient(ellipse at 92% 0%,rgba(56,189,248,.20),transparent 54%),linear-gradient(160deg,rgba(255,255,255,.94) 0%,rgba(236,245,255,.86) 100%);
-  --hero-bg:radial-gradient(ellipse at 82% 18%,rgba(56,189,248,.26),transparent 48%),radial-gradient(ellipse at 10% 90%,rgba(37,99,235,.12),transparent 46%),linear-gradient(180deg,#E6F2FC 0%,#F4F8FD 100%);
+  --glass-card-bg:#FFFFFF;
+  --glass-sheen:none;
+  --glass-shadow:0 1px 3px rgba(17,24,39,0.05);
+  --glass-hover-shadow:0 4px 12px rgba(37,99,235,0.08);
+  --outline-bg:#EDF1F7;
+  --audio-panel-bg:#FFFFFF;
+  --code-bg:#111827;
+  --code-text:#F9FAFB;
+  --danger-border:#FECACA;
+  --danger-text:#DC2626;
+  --banner-bg:#FFFFFF;
+  --about-bg:#FFFFFF;
+  --hero-bg:#FFFFFF;
+  --nav-pill-bg:#EFF6FF;
+  --liquid-glass-bg:#FFFFFF;
+  --liquid-glass-strong:#FFFFFF;
+  --liquid-glass-border:#E5E7EB;
+  --liquid-glass-rim:none;
+  --liquid-glass-shadow:0 1px 3px rgba(17,24,39,0.05);
+  --liquid-pill-bg:#EFF6FF;
+  --liquid-pill-rim:none;
 }
 
 :root[data-text-size="compact"] {
@@ -542,18 +558,10 @@ header {
 .gold-button {
   position:relative;
   overflow:hidden;
-  border:1px solid rgba(var(--accent-rgb),.7);
+  border:0;
   background:var(--btn-grad);
   color:var(--button-text);
-  box-shadow:var(--btn-gloss);
-}
-
-.gold-button::before {
-  content:"";
-  position:absolute;
-  inset:0 0 50% 0;
-  background:linear-gradient(180deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,.04) 100%);
-  pointer-events:none;
+  box-shadow:none;
 }
 
 .gold-button:hover {
@@ -2472,81 +2480,6 @@ header {
   font-size:calc(11px * var(--text-scale));
   color:var(--muted);
   font-weight:600;
-}
-
-.theme-swatch-grid {
-  display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(160px,1fr));
-  gap:12px;
-}
-
-.theme-swatch-card {
-  display:flex;
-  flex-direction:column;
-  align-items:flex-start;
-  gap:10px;
-  padding:13px 14px;
-  border-radius:14px;
-  border:1.5px solid var(--border);
-  background:var(--surface-alt);
-  color:var(--white);
-  text-align:left;
-  transition:border-color .2s,transform .15s,background .2s;
-}
-
-.theme-swatch-card:hover {
-  border-color:var(--gold);
-  transform:translateY(-1px);
-}
-
-.theme-swatch-card.active {
-  border-color:var(--gold);
-  box-shadow:0 0 0 1px var(--gold);
-  background:var(--surface);
-}
-
-.theme-swatch-preview {
-  display:flex;
-  align-items:center;
-  gap:6px;
-  width:100%;
-  justify-content:space-between;
-}
-
-.theme-swatch-dots {
-  display:flex;
-  align-items:center;
-  gap:5px;
-}
-
-.theme-swatch-dot {
-  width:18px;
-  height:18px;
-  border-radius:50%;
-  border:1px solid rgba(128,128,128,.35);
-}
-
-.theme-swatch-check {
-  font-size:11px;
-  font-weight:800;
-  color:var(--gold-light);
-  opacity:0;
-}
-
-.theme-swatch-card.active .theme-swatch-check {
-  opacity:1;
-}
-
-.theme-swatch-name {
-  font-size:calc(13px * var(--text-scale));
-  font-weight:700;
-  color:var(--white);
-}
-
-.theme-swatch-sub {
-  font-size:calc(11px * var(--text-scale));
-  color:var(--muted);
-  margin-top:2px;
 }
 
 .settings-row {
@@ -5468,109 +5401,14 @@ body.auth-locked {
   }
 }
 /* =====================================================================
-   LIQUID GLASS DESIGN SYSTEM (v1.0.55)
-   Lag-free refractive glass + crisp specular rims + lightweight chrome blur
-   Tuned for 60fps on web browsers & Android WebView
+   LEAN NAVIGATION CAPSULE & MOBILE BOTTOM DOCK LAYOUT
    ===================================================================== */
 
-:root {
-  --liquid-glass-bg:linear-gradient(148deg, rgba(32,64,108,.86) 0%, rgba(16,38,68,.90) 52%, rgba(8,21,40,.94) 100%);
-  --liquid-glass-strong:linear-gradient(152deg, rgba(36,70,116,.90) 0%, rgba(16,38,68,.94) 52%, rgba(7,19,36,.96) 100%);
-  --liquid-glass-border:rgba(165,220,255,.30);
-  --liquid-glass-rim:inset 0 1.5px 0 rgba(255,255,255,.30), inset 0 -1px 0 rgba(56,189,248,.16), inset 1px 0 0 rgba(255,255,255,.12);
-  --liquid-glass-shadow:0 14px 34px rgba(2,10,24,.44), 0 2px 10px rgba(14,165,233,.14);
-  --liquid-pill-bg:linear-gradient(180deg, rgba(125,211,252,.38) 0%, rgba(2,132,199,.26) 100%);
-  --liquid-pill-rim:inset 0 1.5px 0 rgba(255,255,255,.55), inset 0 -1px 0 rgba(56,189,248,.28), 0 6px 16px rgba(14,165,233,.30);
-  --liquid-orb-1:rgba(56,189,248,.26);
-  --liquid-orb-2:rgba(37,99,235,.22);
-  --liquid-orb-3:rgba(14,165,233,.14);
-  --liquid-spring:cubic-bezier(.22,1.15,.36,1);
-}
-
-:root[data-theme="light"] {
-  --liquid-glass-bg:linear-gradient(148deg, rgba(255,255,255,.94) 0%, rgba(238,247,255,.88) 52%, rgba(224,241,254,.92) 100%);
-  --liquid-glass-strong:linear-gradient(152deg, rgba(255,255,255,.96) 0%, rgba(236,246,255,.92) 52%, rgba(222,240,254,.94) 100%);
-  --liquid-glass-border:rgba(255,255,255,.95);
-  --liquid-glass-rim:inset 0 1.5px 0 #FFFFFF, inset 0 -1px 0 rgba(2,132,199,.16), inset 1px 0 0 rgba(255,255,255,.85);
-  --liquid-glass-shadow:0 12px 28px rgba(14,74,136,.10), 0 2px 10px rgba(2,132,199,.08), 0 0 0 1px rgba(2,132,199,.12);
-  --liquid-pill-bg:linear-gradient(180deg, #FFFFFF 0%, rgba(214,237,254,.92) 100%);
-  --liquid-pill-rim:inset 0 1.5px 0 #FFFFFF, inset 0 -1.5px 0 rgba(2,132,199,.20), 0 6px 16px rgba(2,132,199,.18);
-  --liquid-orb-1:rgba(56,189,248,.28);
-  --liquid-orb-2:rgba(59,130,246,.20);
-  --liquid-orb-3:rgba(125,211,252,.28);
-}
-
-/* Static Ambient Aurora Backdrop (zero background repaint cost while scrolling) */
-.liquid-aurora {
-  position:fixed;
-  inset:0;
-  z-index:-1;
-  pointer-events:none;
-  overflow:hidden;
-  background-color:var(--bg);
-}
-
-.liquid-aurora span {
-  position:absolute;
-  border-radius:50%;
-}
-
-.liquid-aurora span:nth-child(1) {
-  top:-18vmax;
-  right:-12vmax;
-  width:62vmax;
-  height:62vmax;
-  background:radial-gradient(circle, var(--liquid-orb-1) 0%, transparent 66%);
-}
-
-.liquid-aurora span:nth-child(2) {
-  bottom:-20vmax;
-  left:-14vmax;
-  width:66vmax;
-  height:66vmax;
-  background:radial-gradient(circle, var(--liquid-orb-2) 0%, transparent 68%);
-}
-
-.liquid-aurora span:nth-child(3) {
-  top:28%;
-  left:24%;
-  width:48vmax;
-  height:48vmax;
-  background:radial-gradient(circle, var(--liquid-orb-3) 0%, transparent 65%);
-}
-
-body {
-  background-color:var(--bg);
-  background-image:none;
-}
-
-/* Liquid Glass Top Header */
-header {
-  background:var(--liquid-glass-strong);
-  border-bottom:1px solid var(--liquid-glass-border);
-  box-shadow:var(--liquid-glass-rim), 0 8px 24px rgba(14,74,136,.08);
-  backdrop-filter:blur(10px);
-  -webkit-backdrop-filter:blur(10px);
-}
-
-:root[data-theme-mode="dark"] header {
-  box-shadow:var(--liquid-glass-rim), 0 10px 28px rgba(2,8,20,.42);
-}
-
-/* Desktop Nav — Frosted Capsule with Sliding Liquid Glass Bubble */
 .desktop-nav {
   position:relative;
   padding:4px;
   gap:2px;
   border-radius:999px;
-  background:rgba(var(--accent-rgb),.08);
-  border:1px solid var(--liquid-glass-border);
-  box-shadow:inset 0 1px 2px rgba(14,74,136,.08), inset 0 1px 0 rgba(255,255,255,.16);
-}
-
-:root[data-theme="light"] .desktop-nav {
-  background:rgba(255,255,255,.68);
-  border-color:rgba(2,132,199,.14);
 }
 
 .nav-liquid-pill {
@@ -5579,13 +5417,11 @@ header {
   left:0;
   height:calc(100% - 8px);
   border-radius:999px;
-  background:var(--liquid-pill-bg);
-  box-shadow:var(--liquid-pill-rim);
   pointer-events:none;
   z-index:0;
   opacity:0;
   transform:translate3d(0,0,0);
-  transition:transform .28s var(--liquid-spring), width .24s var(--liquid-spring), opacity .16s ease;
+  transition:transform .22s ease, width .2s ease, opacity .14s ease;
 }
 
 .nav-liquid-pill.is-ready {
@@ -5595,160 +5431,41 @@ header {
 .nav-link {
   position:relative;
   z-index:1;
-  overflow:hidden;
   border-bottom:0 !important;
   border-radius:999px !important;
   padding:8px 14px;
   background:transparent !important;
-  transition:color .16s ease, transform .14s ease;
 }
 
-.nav-link.active {
-  color:var(--gold-light);
-}
-
-:root[data-theme="light"] .nav-link.active {
-  color:#0369A1;
-}
-
-/* Header Utility Controls as Liquid Capsules */
 .theme-toggle,
 .lang-toggle,
 .settings-header-btn {
   border-radius:999px;
-  background:var(--liquid-glass-bg);
-  border:1px solid var(--liquid-glass-border);
-  box-shadow:var(--liquid-glass-rim), 0 4px 12px rgba(14,74,136,.08);
-}
-
-.settings-header-btn {
-  position:relative;
-  overflow:hidden;
-  background:linear-gradient(155deg, rgba(56,189,248,.22) 0%, rgba(2,132,199,.12) 100%);
-  border-color:rgba(var(--accent-rgb),.34);
-}
-
-/* Liquid Glass Cards, Panels, Hero & Surfaces (compositor-friendly, zero per-card blur overdraw) */
-.hero {
-  border-radius:30px;
-  border:1px solid var(--liquid-glass-border);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255,255,255,.88),
-    inset 0 -1px 0 rgba(2,132,199,.16),
-    inset 1px 0 0 rgba(255,255,255,.35),
-    0 20px 44px rgba(14,68,125,.14),
-    0 4px 16px rgba(2,132,199,.10);
-}
-
-:root[data-theme-mode="dark"] .hero {
-  border-color:rgba(165,220,255,.28);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255,255,255,.22),
-    inset 0 -1px 0 rgba(56,189,248,.16),
-    0 22px 50px rgba(2,8,20,.56),
-    0 6px 20px rgba(14,165,233,.14);
 }
 
 .card,
 .skeleton-card {
   contain:layout style;
-  background:var(--liquid-glass-bg);
-  border:1px solid var(--liquid-glass-border);
-  border-radius:20px;
-  box-shadow:var(--liquid-glass-rim), var(--liquid-glass-shadow);
-  transition:transform .16s ease, border-color .16s ease;
+  border-radius:16px;
 }
 
 .card .thumb-wrap,
 .skeleton-card .skeleton-thumb {
-  border-radius:19px 19px 0 0;
-}
-
-.card:hover {
-  transform:translate3d(0,-3px,0);
-  border-color:rgba(var(--accent-rgb),.48);
-}
-
-.horizontal-row .card:hover {
-  transform:translate3d(0,-3px,0);
-}
-
-.about-panel,
-.about-division-card,
-.settings-card,
-.settings-panel,
-.playlist-detail-hero,
-.playlist-track-list,
-.watch-playlist-queue,
-.modal-card,
-.player-card,
-.auth-gate-card,
-.pwa-banner,
-.live-card-inner:not(.is-live) {
-  background:var(--liquid-glass-strong) !important;
-  border:1px solid var(--liquid-glass-border);
-  border-radius:24px;
-  box-shadow:var(--liquid-glass-rim), var(--liquid-glass-shadow);
-}
-
-.floating-mini-player {
-  background:var(--liquid-glass-strong) !important;
-  border:1px solid var(--liquid-glass-border);
-  border-radius:24px;
-  box-shadow:var(--liquid-glass-rim), var(--liquid-glass-shadow);
-  backdrop-filter:blur(10px);
-  -webkit-backdrop-filter:blur(10px);
-}
-
-.about-meta-item,
-.font-preview-box,
-.playlist-notice-banner,
-.settings-option-summary,
-.theme-swatch-card,
-.admin-stat-card,
-.admin-item-row {
-  background:var(--liquid-glass-bg);
-  border-color:var(--liquid-glass-border);
-  box-shadow:var(--liquid-glass-rim);
-  border-radius:16px;
-}
-
-/* Watch Page Player */
-.watch-player-layout {
-  position:relative;
-  background:var(--liquid-glass-strong);
-  border:1px solid var(--liquid-glass-border);
-  border-radius:26px;
-  box-shadow:
-    var(--liquid-glass-rim),
-    0 18px 46px rgba(2,132,199,.14),
-    0 8px 22px rgba(2,8,20,.22);
+  border-radius:15px 15px 0 0;
 }
 
 .watch-frame-wrap {
-  border-radius:25px 25px 0 0;
+  border-radius:15px 15px 0 0;
 }
 
-.watch-back-btn {
-  border-radius:999px;
-  background:var(--liquid-glass-bg);
-  border:1px solid var(--liquid-glass-border);
-  box-shadow:var(--liquid-glass-rim), 0 4px 12px rgba(14,74,136,.08);
-}
-
-/* Liquid Glass Inputs, Filter Chips & Buttons */
 .search,
 .sort-select,
-.playlist-filter-input,
-.settings-select {
+.playlist-filter-input {
   border-radius:999px;
-  background:var(--liquid-glass-bg);
-  border:1px solid var(--liquid-glass-border);
-  box-shadow:var(--liquid-glass-rim), 0 4px 12px rgba(14,74,136,.06);
 }
 
 .settings-select {
-  border-radius:14px;
+  border-radius:10px;
 }
 
 .filter,
@@ -5759,92 +5476,17 @@ header {
 .hero-watch-btn,
 .hero-save-btn {
   border-radius:999px;
-  position:relative;
-  overflow:hidden;
 }
 
-.filter {
-  background:var(--liquid-glass-bg);
-  border:1px solid var(--liquid-glass-border);
-  box-shadow:var(--liquid-glass-rim), 0 4px 10px rgba(14,74,136,.06);
-  transition:transform .16s ease, background .16s ease, color .16s ease, border-color .16s ease;
-}
-
-.filter.active,
-.filter:hover {
-  background:var(--btn-grad);
-  border-color:rgba(var(--accent-rgb),.65);
-  color:#FFFFFF;
-  box-shadow:var(--btn-gloss);
-  transform:translate3d(0,-1px,0);
-}
-
-.card-icon-btn {
-  background:var(--liquid-glass-bg);
-  border:1px solid var(--liquid-glass-border);
-  box-shadow:var(--liquid-glass-rim);
-}
-
-.outline-button {
-  background:var(--liquid-glass-bg);
-  border:1px solid var(--liquid-glass-border);
-  box-shadow:var(--liquid-glass-rim), 0 4px 12px rgba(14,74,136,.07);
-}
-
-/* Liquid Glass Toast */
-.toast {
-  background:var(--liquid-glass-strong);
-  border:1px solid var(--liquid-glass-border);
-  box-shadow:var(--liquid-glass-rim), 0 12px 30px rgba(2,132,199,.18);
-}
-
-/* Keep Pastor Admin crisp rectangular overrides */
 #admin .gold-button,
 #admin .outline-button,
 #aboutAdminBtn {
   border-radius:10px;
 }
 
-/* Mobile Floating Liquid Glass Bottom Dock */
 @media(max-width:680px) {
   body {
     padding-bottom:calc(96px + var(--sab));
-  }
-
-  header {
-    backdrop-filter:blur(10px);
-    -webkit-backdrop-filter:blur(10px);
-  }
-
-  .card,
-  .skeleton-card {
-    border-radius:16px;
-  }
-
-  .card .thumb-wrap,
-  .skeleton-card .skeleton-thumb {
-    border-radius:15px 15px 0 0;
-  }
-
-  .about-panel,
-  .about-division-card,
-  .settings-card,
-  .settings-panel,
-  .playlist-detail-hero,
-  .playlist-track-list,
-  .watch-playlist-queue,
-  .watch-player-layout,
-  .modal-card,
-  .player-card,
-  .auth-gate-card,
-  .pwa-banner,
-  .floating-mini-player,
-  .live-card-inner:not(.is-live) {
-    border-radius:20px;
-  }
-
-  .watch-frame-wrap {
-    border-radius:19px 19px 0 0;
   }
 
   .bottom-nav {
@@ -5856,16 +5498,7 @@ header {
     min-height:60px;
     padding:5px;
     border-radius:999px;
-    background:var(--liquid-glass-strong);
-    border:1px solid var(--liquid-glass-border);
-    box-shadow:var(--liquid-glass-rim), 0 14px 34px rgba(14,74,136,.18);
-    backdrop-filter:blur(10px);
-    -webkit-backdrop-filter:blur(10px);
     overflow:hidden;
-  }
-
-  :root[data-theme-mode="dark"] .bottom-nav {
-    box-shadow:var(--liquid-glass-rim), 0 16px 38px rgba(2,8,20,.58);
   }
 
   .bottom-nav-liquid-pill {
@@ -5874,13 +5507,11 @@ header {
     left:0;
     height:calc(100% - 10px);
     border-radius:999px;
-    background:var(--liquid-pill-bg);
-    box-shadow:var(--liquid-pill-rim);
     pointer-events:none;
     z-index:0;
     opacity:0;
     transform:translate3d(0,0,0);
-    transition:transform .28s var(--liquid-spring), width .24s var(--liquid-spring), opacity .16s ease;
+    transition:transform .22s ease, width .2s ease, opacity .14s ease;
   }
 
   .bottom-nav-liquid-pill.is-ready {
@@ -5890,20 +5521,9 @@ header {
   .bottom-nav button {
     position:relative;
     z-index:1;
-    overflow:hidden;
     min-height:48px;
     border-radius:999px;
     padding:5px 2px;
-    transition:color .16s ease, transform .14s ease;
-  }
-
-  .bottom-nav button.active {
-    color:var(--gold-light);
-    transform:translate3d(0,-1px,0);
-  }
-
-  :root[data-theme="light"] .bottom-nav button.active {
-    color:#0369A1;
   }
 
   .floating-mini-player {
@@ -5920,13 +5540,8 @@ header {
 }
 
 @media(prefers-reduced-motion:reduce) {
-  .liquid-aurora span,
-  .liquid-ripple,
   .nav-liquid-pill,
-  .bottom-nav-liquid-pill,
-  .gold-button::after,
-  .hero-watch-btn::after,
-  .play::after {
+  .bottom-nav-liquid-pill {
     animation:none !important;
     transition:none !important;
   }
@@ -6034,6 +5649,31 @@ body {
   font-size:15px;
   font-weight:800;
 }
+.qr-scan-secondary-btn {
+  width:100%;
+  margin-top:10px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-height:44px;
+  padding:10px 14px;
+  border-radius:var(--radius-sm);
+  border:1px solid var(--border);
+  background:var(--surface-alt);
+  color:var(--text);
+  font-size:13.5px;
+  font-weight:700;
+  cursor:pointer;
+}
+.qr-scan-secondary-btn:hover {
+  border-color:var(--gold);
+  color:var(--gold);
+}
+.qr-scan-secondary-btn:disabled {
+  opacity:0.6;
+  cursor:not-allowed;
+}
 .qr-scanner-overlay {
   position:fixed;
   inset:0;
@@ -6042,9 +5682,7 @@ body {
   align-items:center;
   justify-content:center;
   padding:20px;
-  background:rgba(0,5,13,0.84);
-  backdrop-filter:blur(14px);
-  -webkit-backdrop-filter:blur(14px);
+  background:rgba(0,0,0,0.78);
 }
 .qr-scanner-overlay[hidden] {
   display:none !important;
@@ -6052,12 +5690,11 @@ body {
 .qr-scanner-modal {
   width:100%;
   max-width:420px;
-  background:rgba(15,23,30,0.96);
-  border:1px solid rgba(53,194,247,0.3);
-  border-radius:18px;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:16px;
   padding:18px;
-  box-shadow:0 24px 60px rgba(0,0,0,0.6);
-  color:#fff;
+  color:var(--text);
 }
 .qr-scanner-head {
   display:flex;
@@ -6070,16 +5707,16 @@ body {
   margin:0;
   font-size:16px;
   font-weight:800;
-  color:#35C2F7;
+  color:var(--text);
 }
 .qr-scanner-stage {
   position:relative;
   width:100%;
   aspect-ratio:1/1;
   overflow:hidden;
-  border-radius:14px;
-  background:#00050D;
-  border:1px solid rgba(255,255,255,0.12);
+  border-radius:12px;
+  background:#0B0E14;
+  border:1px solid var(--border);
 }
 .qr-scanner-stage video {
   width:100%;
@@ -6090,20 +5727,50 @@ body {
 .qr-scanner-reticle {
   position:absolute;
   inset:16%;
-  border:2px solid rgba(53,194,247,0.9);
-  border-radius:14px;
-  box-shadow:0 0 0 999px rgba(0,5,13,0.42);
+  border:2px solid var(--gold);
+  border-radius:12px;
+  box-shadow:0 0 0 999px rgba(0,0,0,0.42);
   pointer-events:none;
+}
+.qr-scanner-controls {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:12px;
+}
+.qr-scanner-ctrl-btn {
+  flex:1 1 auto;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-height:38px;
+  padding:8px 12px;
+  border-radius:var(--radius-sm);
+  border:1px solid var(--border);
+  background:var(--surface-alt);
+  color:var(--text);
+  font-size:12.5px;
+  font-weight:700;
+  cursor:pointer;
+}
+.qr-scanner-ctrl-btn[hidden] {
+  display:none !important;
+}
+.qr-scanner-ctrl-btn.is-active {
+  background:var(--gold);
+  border-color:var(--gold);
+  color:#FFFFFF;
 }
 .qr-scanner-status {
   margin:12px 0 0;
   font-size:13px;
   line-height:1.45;
-  color:#C4D4DF;
+  color:var(--muted);
   text-align:center;
 }
 .qr-scanner-status.is-error {
-  color:#FF9E9E;
+  color:#EF4444;
 }
 
 /* ---------- Admin Universal QR & Authorized Devices ---------- */
@@ -6196,11 +5863,304 @@ body {
     width:100%;
   }
 }
+/* ============================================================================
+   CLEAN FLAT LIGHT / DARK UI OVERRIDE (Minimal, fast, zero heavy effects)
+   ============================================================================ */
+html, body {
+  background:var(--bg) !important;
+  background-image:none !important;
+  background-attachment:scroll !important;
+  color:var(--text) !important;
+}
+header {
+  background:var(--header-bg) !important;
+  border-bottom:1px solid var(--border) !important;
+  box-shadow:none !important;
+}
+.desktop-nav {
+  background:var(--surface-alt) !important;
+  border:1px solid var(--border) !important;
+  border-radius:999px !important;
+  box-shadow:none !important;
+  padding:4px !important;
+}
+.nav-liquid-pill,
+.bottom-nav-liquid-pill {
+  background:var(--surface) !important;
+  border:1px solid var(--border) !important;
+  box-shadow:0 1px 2px rgba(0,0,0,0.06) !important;
+}
+.nav-link {
+  color:var(--muted) !important;
+  border-radius:999px !important;
+  box-shadow:none !important;
+  transition:color .15s ease !important;
+}
+.nav-link:hover {
+  color:var(--text) !important;
+}
+.nav-link.active {
+  background:var(--nav-pill-bg) !important;
+  color:var(--gold) !important;
+  border:1px solid transparent !important;
+  box-shadow:none !important;
+}
+.theme-toggle,
+.lang-toggle,
+.settings-header-btn {
+  background:var(--surface-alt) !important;
+  color:var(--text) !important;
+  border:1px solid var(--border) !important;
+  box-shadow:none !important;
+}
+.card,
+.skeleton-card,
+.video-card,
+.playlist-card,
+.settings-card,
+.settings-panel,
+.about-panel,
+.about-division-card,
+.about-meta-item,
+.live-sched-card,
+.live-card-inner,
+.playlist-detail-hero,
+.playlist-track-list,
+.watch-playlist-queue,
+.watch-player-layout,
+.modal-card,
+.player-card,
+.admin-item-row,
+.admin-stat-card,
+.auth-gate-card,
+.qr-scanner-modal,
+.floating-mini-player,
+.pwa-banner,
+.font-preview-box,
+.playlist-notice-banner,
+.settings-option-summary {
+  background:var(--surface) !important;
+  border:1px solid var(--border) !important;
+  border-radius:16px !important;
+  box-shadow:var(--glass-shadow) !important;
+}
+.toast {
+  background:var(--surface) !important;
+  color:var(--text) !important;
+  border:1px solid var(--border) !important;
+  box-shadow:0 8px 24px rgba(0,0,0,0.14) !important;
+}
+.card:hover,
+.video-card:hover,
+.playlist-card:hover {
+  transform:none !important;
+  border-color:rgba(var(--accent-rgb),0.45) !important;
+  box-shadow:var(--glass-hover-shadow) !important;
+}
+.gold-button,
+.primary-btn,
+.play,
+.hero-watch-btn {
+  background:var(--btn-grad) !important;
+  color:var(--button-text) !important;
+  border:0 !important;
+  border-radius:12px !important;
+  box-shadow:none !important;
+  font-weight:700 !important;
+}
+.gold-button:hover,
+.primary-btn:hover,
+.play:hover,
+.hero-watch-btn:hover {
+  filter:brightness(1.06);
+  box-shadow:none !important;
+}
+.gold-button::before,
+.gold-button::after,
+.hero-watch-btn::after,
+.play::after {
+  display:none !important;
+}
+.outline-button,
+.secondary-btn,
+.icon-btn,
+.theme-toggle-btn,
+.watch-back-btn,
+.card-icon-btn {
+  background:var(--surface-alt) !important;
+  color:var(--text) !important;
+  border:1px solid var(--border) !important;
+  box-shadow:none !important;
+}
+.search,
+.sort-select,
+.playlist-filter-input {
+  background:var(--surface) !important;
+  color:var(--text) !important;
+  border:1px solid var(--input-border) !important;
+  box-shadow:none !important;
+}
+.filter {
+  background:var(--surface) !important;
+  color:var(--text-soft) !important;
+  border:1px solid var(--border) !important;
+  box-shadow:none !important;
+}
+.filter:hover,
+.filter.active {
+  background:var(--btn-grad) !important;
+  color:#FFFFFF !important;
+  border-color:transparent !important;
+  box-shadow:none !important;
+  transform:none !important;
+}
+.admin-qr-countdown {
+  background:var(--nav-pill-bg) !important;
+  border-color:rgba(var(--accent-rgb),0.32) !important;
+  color:var(--gold) !important;
+}
+.qr-scanner-reticle {
+  border-color:var(--gold) !important;
+}
+.segmented-control {
+  background:var(--surface-alt) !important;
+  border:1px solid var(--border) !important;
+  border-radius:12px !important;
+  padding:3px !important;
+  box-shadow:none !important;
+}
+.segment-btn {
+  color:var(--muted) !important;
+  border-radius:9px !important;
+  box-shadow:none !important;
+}
+.segment-btn.active {
+  background:var(--surface) !important;
+  color:var(--gold) !important;
+  border:1px solid var(--border) !important;
+  box-shadow:none !important;
+}
+.admin-input,
+.settings-select {
+  background:var(--input-bg) !important;
+  border:1px solid var(--input-border) !important;
+  color:var(--text) !important;
+  border-radius:10px !important;
+  box-shadow:none !important;
+}
+.bottom-nav {
+  background:var(--bottom-nav-bg) !important;
+  border:1px solid var(--border) !important;
+  box-shadow:0 6px 20px rgba(0,0,0,0.08) !important;
+}
+.bottom-nav button {
+  color:var(--muted) !important;
+  border-radius:999px !important;
+  padding:6px 10px !important;
+  background:transparent !important;
+  box-shadow:none !important;
+}
+.bottom-nav button.active {
+  color:var(--gold) !important;
+  background:var(--nav-pill-bg) !important;
+  transform:none !important;
+}
+.bottom-nav button.active svg,
+.bottom-nav button.active span:first-child {
+  color:var(--gold) !important;
+}
+.hero {
+  border:1px solid var(--border) !important;
+  box-shadow:var(--glass-shadow) !important;
+}
+.hero-slide-title {
+  color:var(--text) !important;
+  text-shadow:none !important;
+}
+.hero-save-btn {
+  background:var(--surface) !important;
+  color:var(--text) !important;
+  border:1px solid var(--border) !important;
+  box-shadow:none !important;
+}
+.hero-dots {
+  background:var(--surface-alt) !important;
+  box-shadow:none !important;
+}
+.hero-dot {
+  background:var(--muted) !important;
+  opacity:0.45 !important;
+}
+.hero-dot.active {
+  background:var(--gold) !important;
+  opacity:1 !important;
+}
+.live-digit-plate {
+  background:var(--surface-alt) !important;
+  border:1px solid var(--border) !important;
+  box-shadow:none !important;
+}
+.live-digit-val {
+  color:var(--text) !important;
+}
+.auth-gate {
+  background:var(--bg) !important;
+}
+.auth-brand-sub,
+.auth-desc,
+.qr-access-note {
+  color:var(--muted) !important;
+}
+.qr-scanner-overlay {
+  background:rgba(0,0,0,0.78) !important;
+}
+.qr-scanner-head h3 {
+  color:var(--text) !important;
+}
+.qr-member-fields {
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  margin:14px 0 12px;
+}
+.qr-member-fields .admin-field {
+  margin:0;
+}
+.qr-member-fields label {
+  display:block;
+  font-size:12px;
+  font-weight:600;
+  color:var(--text-soft);
+  margin-bottom:5px;
+}
+.qr-member-fields input {
+  width:100%;
+  padding:11px 12px;
+  font-size:14px;
+}
+.hero-card,
+.hero-carousel,
+.hero-slide-inner {
+  background:var(--hero-bg) !important;
+  box-shadow:none !important;
+}
+.about-hero,
+.about-banner,
+.audio-panel,
+.update-banner {
+  background:var(--surface-alt) !important;
+  border-color:var(--border) !important;
+  box-shadow:none !important;
+}
+.eyebrow,
+.section-eyebrow,
+.brand-name span {
+  color:var(--gold) !important;
+}
 </style>
 </head>
 
 <body>
-<div class="liquid-aurora" aria-hidden="true"><span></span><span></span><span></span></div>
 
 <!-- UNIVERSAL PASSWORD LOGIN GATE -->
 <div class="auth-gate" id="authGate" role="dialog" aria-modal="true" aria-label="Shalom Tabernacle Sign In">
@@ -6228,8 +6188,18 @@ body {
     <!-- SHARED UNIVERSAL QR DEVICE ACCESS -->
     <div id="authScreenLogin" hidden>
       <h2>Access Video Library</h2>
-      <p class="auth-desc">Tap the button below and scan the shared Shalom Tabernacle Access QR code from the Admin screen to authorize this device.</p>
+      <p class="auth-desc">Enter your name below, then scan the Shalom Tabernacle Access QR code from the Admin screen to unlock this device.</p>
       <div class="admin-error-box" id="authLoginError" hidden></div>
+      <div class="qr-member-fields">
+        <div class="admin-field">
+          <label for="qrMemberNameInput">Your Name *</label>
+          <input type="text" id="qrMemberNameInput" class="admin-input" required maxlength="60" autocomplete="name" placeholder="Enter your full name">
+        </div>
+        <div class="admin-field">
+          <label for="qrMemberPhoneInput">Phone Number (optional)</label>
+          <input type="tel" id="qrMemberPhoneInput" class="admin-input" maxlength="24" autocomplete="tel" inputmode="tel" placeholder="Enter phone number (optional)">
+        </div>
+      </div>
       <button type="button" class="gold-button qr-scan-btn" id="scanAccessQrBtn">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
@@ -6243,7 +6213,16 @@ body {
         </svg>
         Scan Access QR
       </button>
-      <p class="qr-access-note">Each Access QR code stays valid for 2 minutes for everyone. Once authorized, this device enters automatically on future visits.</p>
+      <button type="button" class="qr-scan-secondary-btn" id="scanQrImageBtn">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+          <circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21 15 16 10 5 21"/>
+        </svg>
+        Scan from QR Photo / Gallery
+      </button>
+      <input type="file" id="qrImageFileInput" accept="image/*" hidden>
+      <p class="qr-access-note">Your name is saved with this device in the Admin list so we know who has access. Each QR code stays valid for 2 minutes.</p>
       <div class="auth-link-row">
         <button type="button" class="auth-link-btn" data-auth-nav="adminLogin">Admin Login</button>
       </div>
@@ -6313,6 +6292,11 @@ body {
       <video id="qrScannerVideo" playsinline muted autoplay></video>
       <div class="qr-scanner-reticle" aria-hidden="true"></div>
       <canvas id="qrScannerCanvas" hidden></canvas>
+    </div>
+    <div class="qr-scanner-controls">
+      <button type="button" class="qr-scanner-ctrl-btn" id="qrScannerTorchBtn" hidden aria-pressed="false">Flashlight</button>
+      <button type="button" class="qr-scanner-ctrl-btn" id="qrScannerSwitchCamBtn" hidden>Flip Camera</button>
+      <button type="button" class="qr-scanner-ctrl-btn" id="qrScannerPickImageBtn">QR Photo</button>
     </div>
     <p class="qr-scanner-status" id="qrScannerStatus">Point your camera at the Shalom Tabernacle Access QR code.</p>
   </div>
@@ -6771,7 +6755,7 @@ body {
         <div class="about-division-eyebrow">App Info</div>
         <h3 class="about-division-title">App Info &amp; Updates</h3>
         <p class="about-division-desc">
-          View your installed Shalom Tabernacle version, check for updates, install the app, or replay the welcome intro.
+          View your installed Shalom Tabernacle version, refresh the video library, check for updates, or replay the welcome intro.
         </p>
 
         <div class="about-meta-list">
@@ -6790,7 +6774,8 @@ body {
         </div>
 
         <div class="settings-actions">
-          <button type="button" class="gold-button" id="aboutCheckUpdateBtn">Check for Updates</button>
+          <button type="button" class="gold-button" id="aboutRefreshLibraryBtn" data-i18n="settingsRefreshBtn">↻ Refresh Library Now</button>
+          <button type="button" class="outline-button" id="aboutCheckUpdateBtn">Check for Updates</button>
           <a class="outline-button" id="aboutDownloadUpdateBtn" href="#" target="_blank" rel="noopener noreferrer" hidden style="text-decoration:none;display:inline-flex;align-items:center;">Download Update</a>
           <button type="button" class="outline-button" id="aboutIntroBtn" hidden data-i18n="introReplayBtn">
             Watch Intro
@@ -6816,16 +6801,16 @@ body {
     </div>
 
     <div class="settings-grid">
-      <!-- APPEARANCE: SINGLE THEME WITH DARK & LIGHT MODE -->
+      <!-- APPEARANCE: CLEAN LIGHT / DARK -->
       <div class="settings-card" id="settingsThemesGroupCard">
-        <div class="settings-row" style="border-top:0;padding-top:0;padding-bottom:0;margin-top:0;">
+        <div class="settings-row" style="border-top:0;padding-top:0;padding-bottom:0;margin-top:0;flex-wrap:wrap;gap:12px;">
           <div class="settings-row-info">
-            <h2 class="settings-card-title" data-i18n="settingsThemeTitle" style="margin-bottom:4px;">Appearance</h2>
-            <p class="settings-card-desc" data-i18n="settingsThemeDesc" style="margin-bottom:0;">Switch between White &amp; Blue and Dark Blue modes.</p>
+            <h2 class="settings-card-title" data-i18n="settingsThemeTitle" style="margin-bottom:4px;">Theme</h2>
+            <p class="settings-card-desc" data-i18n="settingsThemeDesc" style="margin-bottom:0;">Switch between clean Light and Dark modes.</p>
           </div>
           <div class="segmented-control" id="themeModeControl" role="group" aria-label="Theme Mode">
-            <button type="button" class="segment-btn active" data-theme-choice="light" data-i18n="themeGroupWhite">☀️ White &amp; Blue</button>
-            <button type="button" class="segment-btn" data-theme-choice="dark" data-i18n="themeGroupDark">🌙 Dark Blue</button>
+            <button type="button" class="segment-btn active" data-theme-choice="light" data-i18n="themeGroupWhite">Light</button>
+            <button type="button" class="segment-btn" data-theme-choice="dark" data-i18n="themeGroupDark">Dark</button>
           </div>
         </div>
       </div>
@@ -7506,7 +7491,11 @@ function doPost(e) {
 
           <div class="admin-field admin-form-full">
             <label for="adminVideoUrl">YouTube Video URL *</label>
-            <input type="url" id="adminVideoUrl" class="admin-input" required placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/...">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <input type="url" id="adminVideoUrl" class="admin-input" style="flex:1 1 240px;" required placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/...">
+              <button type="button" class="admin-btn-sm" id="adminFetchVideoDetailsBtn" style="white-space:nowrap;padding:10px 14px;border-color:rgba(212,175,55,0.55);color:var(--gold,#f5d061);">Fetch Details</button>
+            </div>
+            <p class="admin-help-note" id="adminVideoFetchStatus" style="margin:6px 0 0;font-size:12px;color:var(--text-muted,#b8b8b8);" hidden></p>
             <div class="admin-thumb-preview" id="adminVideoPreview" hidden>
               <img id="adminVideoPreviewImg" src="./logo.png" alt="Thumbnail preview">
               <span id="adminVideoPreviewText">Valid YouTube video detected</span>
@@ -7867,11 +7856,11 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- API CONFIG, QR LIBRARIES, AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./app-config.js?v=63"></script>
-<script src="./vendor/qrcode.js?v=63"></script>
-<script src="./vendor/jsQR.js?v=63"></script>
-<script src="./auth-ui.js?v=63"></script>
-<script src="./app.js?v=63"></script>
+<script src="./app-config.js?v=73"></script>
+<script src="./vendor/qrcode.js?v=73"></script>
+<script src="./vendor/jsQR.js?v=73"></script>
+<script src="./auth-ui.js?v=73"></script>
+<script src="./app.js?v=73"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 
