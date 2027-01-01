@@ -242,6 +242,58 @@
       color: #8197A4;
     }
 
+    .qr-grid {
+      display: grid;
+      grid-template-columns: minmax(210px, 260px) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+      margin-bottom: 22px;
+    }
+    .qr-box {
+      background: #FFFFFF;
+      color: #0F171E;
+      border-radius: 12px;
+      padding: 14px;
+      min-height: 230px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qr-box svg {
+      width: 100%;
+      max-width: 220px;
+      height: auto;
+      display: block;
+    }
+    .qr-empty {
+      text-align: center;
+      font-size: 13px;
+      color: #4A5D6A;
+      line-height: 1.5;
+      padding: 16px 8px;
+    }
+    .qr-countdown {
+      display: inline-flex;
+      padding: 7px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      background: rgba(53, 194, 247, 0.14);
+      border: 1px solid rgba(53, 194, 247, 0.4);
+      color: #35C2F7;
+      margin-bottom: 10px;
+    }
+    .qr-countdown.is-expired {
+      background: rgba(255, 107, 107, 0.14);
+      border-color: rgba(255, 107, 107, 0.4);
+      color: #FF9E9E;
+    }
+    @media(max-width: 700px) {
+      .qr-grid { grid-template-columns: 1fr; }
+      .qr-box { max-width: 260px; margin: 0 auto; width: 100%; }
+    }
+
     @media(max-width: 700px) {
       body { padding: 14px; }
       .panel { padding: 16px 14px; }
@@ -300,8 +352,10 @@
   <!-- LOGIN -->
   <section class="panel hidden" id="loginPanel">
     <h2>Pastor / Admin Sign In</h2>
-    <p class="subtitle">Enter the protected Admin password to manage videos and live services.</p>
+    <p class="subtitle">Enter your Admin username and password to manage the universal Access QR code, devices, videos, and custom sections.</p>
     <form id="loginForm">
+      <label for="adminUsername">Admin Username</label>
+      <input type="text" id="adminUsername" required maxlength="40" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Enter admin username">
       <label for="password">Admin Password</label>
       <input type="password" id="password" required autocomplete="current-password">
       <button type="submit">Unlock Dashboard</button>
@@ -314,6 +368,7 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" id="tabVideosBtn">Videos</button>
         <button type="button" class="secondary" id="tabSectionsBtn">Custom Sections</button>
+        <button type="button" class="secondary" id="tabQrBtn">Access QR &amp; Devices</button>
         <button type="button" class="secondary" id="tabLiveBtn">🔴 Live Stream</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -525,11 +580,47 @@
 
       <div id="sectionsList" style="margin-top:24px;"></div>
     </section>
+
+    <!-- UNIVERSAL QR & AUTHORIZED DEVICES PANEL -->
+    <section class="panel hidden" id="qrPanel">
+      <div class="topbar" style="margin-bottom:14px;">
+        <div>
+          <h2 style="margin:0;">Universal Access QR Code</h2>
+          <p class="subtitle" style="margin:4px 0 0;">
+            One shared QR code valid for 2 minutes for all church members. Multiple devices can scan the same code.
+          </p>
+        </div>
+        <button type="button" class="secondary" id="qrRefreshBtn">↻ Refresh Status</button>
+      </div>
+
+      <div class="qr-grid">
+        <div class="qr-box" id="qrPreviewWrap">
+          <div class="qr-empty">No active QR code yet. Click <strong>Generate Access QR</strong> to display one for 2 minutes.</div>
+        </div>
+        <div>
+          <div class="qr-countdown is-expired" id="qrCountdown">No active QR</div>
+          <p class="subtitle" style="margin:0 0 16px;font-size:13.5px;line-height:1.55;">
+            Only one universal QR code is active at a time. Generating a new one replaces the previous code. Only SHA-256 hashes are stored in your private Google Sheet.
+          </p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="button" id="generateQrBtn">Generate Access QR</button>
+            <button type="button" class="secondary hidden" id="downloadQrBtn">Download QR PNG</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar" style="margin:18px 0 12px;padding-top:18px;border-top:1px solid #233040;">
+        <h3 style="margin:0;color:#35C2F7;">Authorized Devices (<span id="devicesCount">0</span>)</h3>
+        <button type="button" class="danger" id="revokeAllDevicesBtn">Revoke All Devices</button>
+      </div>
+      <div id="devicesList"></div>
+    </section>
   </section>
 </div>
 
-<script src="./app-config.js"></script>
-<script src="./admin.js"></script>
+<script src="./app-config.js?v=61"></script>
+<script src="./vendor/qrcode.js?v=61"></script>
+<script src="./admin.js?v=61"></script>
 
 </body>
 </html>

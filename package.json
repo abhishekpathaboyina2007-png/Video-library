@@ -14,6 +14,7 @@
     "ota:build": "node scripts/build-ota-bundle.mjs"
   },
   "dependencies": {
+    "@capacitor-mlkit/barcode-scanning": "8.2.2",
     "@capacitor/android": "8",
     "@capacitor/app": "8",
     "@capacitor/cli": "8",
@@ -21,6 +22,8 @@
     "@capacitor/splash-screen": "8",
     "@capacitor/status-bar": "8",
     "@capawesome/capacitor-live-update": "8.10.0",
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "jsqr": "1.4.0",
+    "qrcode-generator": "2.0.4"
   }
 }

@@ -1,25 +1,19 @@
 /* =====================================================================
    SHALOM TABERNACLE — FRONTEND CONFIGURATION
    ---------------------------------------------------------------------
-   1. UNIVERSAL VIEWER PASSWORD (for GitHub Pages & Android APK):
-      Change the value below to your chosen shared password before
-      pushing to GitHub Pages or building the Android APK.
+   1. UNIFIED GOOGLE APPS SCRIPT API (Shared QR Auth, Devices, Library):
+      All universal QR verification, device authorization/revocation,
+      admin login, and video/playlist/section API calls go directly to
+      the deployed Google Apps Script Web App below.
+      No secrets, QR tokens, or passwords are stored in frontend files.
 
-      NOTE: Because GitHub Pages and APKs run client-side, this value
-      is visible to anyone who inspects the app's frontend source code.
-      It is intended as a lightweight access gate for viewers, NOT
-      strong server-side security or Admin authorization.
-
-   2. OPTIONAL BACKEND URL (Admin Dashboard Only):
-      Leave SHALOM_API_BASE = "" when running without a hosted backend.
-      Regular viewers do NOT need a server or database.
-      If you host server.js separately for the Admin Dashboard, set:
-        window.SHALOM_API_BASE = "https://your-deployed-backend.example.com";
-      Do NOT use temporary AI Studio preview URLs (ais-dev-* / ais-pre-*).
+   2. OPTIONAL EXPRESS BACKEND URL (Leave empty for GitHub Pages / APK):
+      Leave SHALOM_API_BASE = "" when using the unified Google Apps
+      Script backend. Do NOT use temporary AI Studio preview URLs.
    ===================================================================== */
 
-window.UNIVERSAL_PASSWORD = "Shalom@2022";
+window.SHALOM_UNIFIED_API_URL = "https://script.google.com/macros/s/AKfycbxetdGuiYWCIaMlME-0wOp-bzeKtu9qy-UqG-yep0sEygxJKvB0aXKSxeAc3oHBiRh2/exec";
 window.SHALOM_API_BASE = "";
-window.SHALOM_APP_VERSION = "1.0.56";
-window.SHALOM_BUILD_NUMBER = 56;
+window.SHALOM_APP_VERSION = "1.0.61";
+window.SHALOM_BUILD_NUMBER = 61;
 

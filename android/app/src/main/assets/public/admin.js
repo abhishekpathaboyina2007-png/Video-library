@@ -1,6 +1,15 @@
 let adminToken = null;
-let cachedAdminLibrary = { videos: [], sections: [] };
+let cachedAdminLibrary = { videos: [], sections: [], devices: [] };
 let selectedSectionVideoIds = new Set();
+const STANDALONE_ADMIN_SESSION_KEY = "shalomDeviceAuth";
+const qrState = {
+  qrToken: "",
+  expiresAt: null,
+  active: false,
+  timerId: null,
+  revokeAllArmed: false,
+  revokeAllTimer: null
+};
 
 const setupPanel = document.getElementById("setupPanel");
 const loginPanel = document.getElementById("loginPanel");
@@ -8,10 +17,119 @@ const dashboard = document.getElementById("dashboard");
 const statusText = document.getElementById("status");
 const videoSection = document.getElementById("videoSection");
 const customSectionPanel = document.getElementById("customSectionPanel");
+const qrPanel = document.getElementById("qrPanel");
 const liveSection = document.getElementById("liveSection");
 const tabVideosBtn = document.getElementById("tabVideosBtn");
 const tabSectionsBtn = document.getElementById("tabSectionsBtn");
+const tabQrBtn = document.getElementById("tabQrBtn");
 const tabLiveBtn = document.getElementById("tabLiveBtn");
+
+function getUnifiedApiUrl() {
+  const raw = typeof window.SHALOM_UNIFIED_API_URL === "string"
+    ? window.SHALOM_UNIFIED_API_URL.trim()
+    : "";
+  return /^https:\/\/script\.google\.com\/macros\/s\//i.test(raw) ? raw : "";
+}
+
+function hasUnifiedApi() {
+  return getUnifiedApiUrl().length > 0;
+}
+
+function readSavedAdminSession() {
+  try {
+    const raw = localStorage.getItem(STANDALONE_ADMIN_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const exp = Date.parse(String(parsed?.expiresAt || ""));
+    if (!parsed?.token || !parsed?.user || parsed.user.role !== "admin" || !Number.isFinite(exp) || exp <= Date.now()) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveAdminSession(token, expiresAt, user) {
+  try {
+    localStorage.setItem(
+      STANDALONE_ADMIN_SESSION_KEY,
+      JSON.stringify({ token, expiresAt, user, savedAt: new Date().toISOString() })
+    );
+  } catch {}
+}
+
+function clearAdminSession() {
+  try {
+    localStorage.removeItem(STANDALONE_ADMIN_SESSION_KEY);
+  } catch {}
+}
+
+function isStaticAdminHost() {
+  const host = String(window.location.hostname || "").toLowerCase();
+  return (
+    host.endsWith(".github.io") ||
+    window.location.protocol === "file:" ||
+    window.location.protocol === "capacitor:" ||
+    (host === "localhost" && window.location.port === "")
+  );
+}
+
+async function gasPost(action, payload = {}, options = {}) {
+  const url = getUnifiedApiUrl();
+  if (!url) {
+    return { ok: false, data: { success: false, message: "Unified API URL is not configured." } };
+  }
+  const bodyObj = { ...payload, action };
+  if (!options.omitToken && !bodyObj.token && adminToken) {
+    bodyObj.token = adminToken;
+  }
+  try {
+    let res;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(bodyObj),
+        mode: "cors",
+        credentials: "omit",
+        redirect: "follow"
+      });
+    } catch (directErr) {
+      if (isStaticAdminHost()) throw directErr;
+      res = await fetch(resolveAdminApiUrl("/api/gas-proxy"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Requested-With": "ShalomTabernacle" },
+        body: JSON.stringify(bodyObj),
+        credentials: "same-origin"
+      });
+    }
+    const text = await res.text();
+    let data = {};
+    try { data = JSON.parse(text); } catch {}
+    if (
+      !options.skipAutoLogout &&
+      bodyObj.token &&
+      data &&
+      data.success === false &&
+      ["UNAUTHORIZED", "SESSION_EXPIRED", "ACCOUNT_INACTIVE", "DEVICE_REVOKED"].includes(String(data.code || ""))
+    ) {
+      adminToken = null;
+      clearAdminSession();
+      setPanel("login");
+      statusText.textContent = data.message || "Session expired. Please sign in again.";
+    }
+    return { ok: res.ok && Boolean(data && data.success), data };
+  } catch {
+    return { ok: false, data: { success: false, message: "Could not reach Google Apps Script API." } };
+  }
+}
+
+function extractYouTubeVideoIdLocal(url) {
+  const s = String(url || "").trim();
+  const match = s.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
+  return match ? match[1] : (/^[A-Za-z0-9_-]{11}$/.test(s) ? s : "");
+}
 
 function setPanel(mode) {
   setupPanel.classList.toggle("hidden", mode !== "setup");
@@ -20,12 +138,17 @@ function setPanel(mode) {
 }
 
 function showAdminTab(tab) {
-  const activeTab = tab === "sections" ? "sections" : (tab === "live" ? "live" : "videos");
+  const activeTab =
+    tab === "qr" ? "qr" :
+    tab === "sections" ? "sections" :
+    tab === "live" ? "live" : "videos";
   if (videoSection) videoSection.classList.toggle("hidden", activeTab !== "videos");
   if (customSectionPanel) customSectionPanel.classList.toggle("hidden", activeTab !== "sections");
+  if (qrPanel) qrPanel.classList.toggle("hidden", activeTab !== "qr");
   if (liveSection) liveSection.classList.toggle("hidden", activeTab !== "live");
   if (tabVideosBtn) tabVideosBtn.classList.toggle("secondary", activeTab !== "videos");
   if (tabSectionsBtn) tabSectionsBtn.classList.toggle("secondary", activeTab !== "sections");
+  if (tabQrBtn) tabQrBtn.classList.toggle("secondary", activeTab !== "qr");
   if (tabLiveBtn) tabLiveBtn.classList.toggle("secondary", activeTab !== "live");
   if (activeTab === "live") {
     loadLiveSettings();
@@ -33,6 +156,8 @@ function showAdminTab(tab) {
     populateSectionCategorySelect();
     renderSecVideoPicker();
     renderSectionsList();
+  } else if (activeTab === "qr") {
+    loadQrAndDevices();
   }
 }
 
@@ -111,6 +236,15 @@ function createActionRow(item, type) {
   toggleBtn.className = "secondary";
   toggleBtn.textContent = item.Visible === false ? "Show" : "Hide";
   toggleBtn.addEventListener("click", async () => {
+    if (hasUnifiedApi()) {
+      const { ok, data } = await gasPost("upsertVideo", {
+        id: item.ID,
+        item: { ...item, Visible: item.Visible === false }
+      });
+      statusText.textContent = ok ? "Updated visibility & synced." : (data.message || "Update failed.");
+      if (ok) await loadAdminItems();
+      return;
+    }
     const endpoint = `./api/admin/videos/${encodeURIComponent(item.ID)}`;
     const { ok, data } = await apiRequest(endpoint, {
       method: "PUT",
@@ -128,6 +262,12 @@ function createActionRow(item, type) {
     if (deleteBtn.dataset.armed !== "1") {
       deleteBtn.dataset.armed = "1";
       deleteBtn.textContent = "Confirm Delete";
+      return;
+    }
+    if (hasUnifiedApi()) {
+      const { ok, data } = await gasPost("deleteVideo", { id: item.ID });
+      statusText.textContent = ok ? "Deleted & synced." : (data.message || "Delete failed.");
+      if (ok) await loadAdminItems();
       return;
     }
     const endpoint = `./api/admin/videos/${encodeURIComponent(item.ID)}`;
@@ -354,6 +494,24 @@ function renderSectionsList() {
     upBtn.title = "Move section up";
     upBtn.addEventListener("click", async () => {
       if (idx === 0) return;
+      if (hasUnifiedApi()) {
+        const reordered = sections.slice();
+        [reordered[idx - 1], reordered[idx]] = [reordered[idx], reordered[idx - 1]];
+        let allOk = true;
+        for (let i = 0; i < reordered.length; i++) {
+          const s = reordered[i];
+          const res = await gasPost("upsertSection", {
+            id: s.ID,
+            item: { ...s, Video_IDs: JSON.stringify(Array.isArray(s.Video_IDs) ? s.Video_IDs : []), Order: i + 1 }
+          });
+          if (!res.ok) { allOk = false; statusText.textContent = res.data.message || "Reorder failed."; break; }
+        }
+        if (allOk) {
+          statusText.textContent = "Section order updated & synced.";
+          await loadAdminItems();
+        }
+        return;
+      }
       const orderIds = sections.map((s) => s.ID);
       [orderIds[idx - 1], orderIds[idx]] = [orderIds[idx], orderIds[idx - 1]];
       const { ok, data } = await apiRequest("./api/admin/sections/reorder", {
@@ -375,6 +533,24 @@ function renderSectionsList() {
     downBtn.title = "Move section down";
     downBtn.addEventListener("click", async () => {
       if (idx >= sections.length - 1) return;
+      if (hasUnifiedApi()) {
+        const reordered = sections.slice();
+        [reordered[idx], reordered[idx + 1]] = [reordered[idx + 1], reordered[idx]];
+        let allOk = true;
+        for (let i = 0; i < reordered.length; i++) {
+          const s = reordered[i];
+          const res = await gasPost("upsertSection", {
+            id: s.ID,
+            item: { ...s, Video_IDs: JSON.stringify(Array.isArray(s.Video_IDs) ? s.Video_IDs : []), Order: i + 1 }
+          });
+          if (!res.ok) { allOk = false; statusText.textContent = res.data.message || "Reorder failed."; break; }
+        }
+        if (allOk) {
+          statusText.textContent = "Section order updated & synced.";
+          await loadAdminItems();
+        }
+        return;
+      }
       const orderIds = sections.map((s) => s.ID);
       [orderIds[idx], orderIds[idx + 1]] = [orderIds[idx + 1], orderIds[idx]];
       const { ok, data } = await apiRequest("./api/admin/sections/reorder", {
@@ -399,6 +575,15 @@ function renderSectionsList() {
     toggleBtn.className = "secondary";
     toggleBtn.textContent = sec.Visible === false ? "Show" : "Hide";
     toggleBtn.addEventListener("click", async () => {
+      if (hasUnifiedApi()) {
+        const { ok, data } = await gasPost("upsertSection", {
+          id: sec.ID,
+          item: { ...sec, Video_IDs: JSON.stringify(Array.isArray(sec.Video_IDs) ? sec.Video_IDs : []), Visible: sec.Visible === false }
+        });
+        statusText.textContent = ok ? "Updated section visibility & synced." : (data.message || "Update failed.");
+        if (ok) await loadAdminItems();
+        return;
+      }
       const { ok, data } = await apiRequest(`./api/admin/sections/${encodeURIComponent(sec.ID)}`, {
         method: "PUT",
         body: JSON.stringify({ Visible: sec.Visible === false })
@@ -415,6 +600,15 @@ function renderSectionsList() {
       if (deleteBtn.dataset.armed !== "1") {
         deleteBtn.dataset.armed = "1";
         deleteBtn.textContent = "Confirm Delete";
+        return;
+      }
+      if (hasUnifiedApi()) {
+        const { ok, data } = await gasPost("deleteSection", { id: sec.ID });
+        statusText.textContent = ok ? "Custom section deleted & synced." : (data.message || "Delete failed.");
+        if (ok) {
+          if (document.getElementById("secEditId").value === sec.ID) resetSectionForm();
+          await loadAdminItems();
+        }
         return;
       }
       const { ok, data } = await apiRequest(`./api/admin/sections/${encodeURIComponent(sec.ID)}`, { method: "DELETE" });
@@ -437,17 +631,234 @@ function renderSectionsList() {
   });
 }
 
+function stopQrTimer() {
+  if (qrState.timerId) {
+    clearInterval(qrState.timerId);
+    qrState.timerId = null;
+  }
+}
+
+function clearQrState() {
+  stopQrTimer();
+  qrState.qrToken = "";
+  qrState.expiresAt = null;
+  qrState.active = false;
+  if (qrState.revokeAllTimer) {
+    clearTimeout(qrState.revokeAllTimer);
+    qrState.revokeAllTimer = null;
+  }
+  qrState.revokeAllArmed = false;
+  document.getElementById("downloadQrBtn")?.classList.add("hidden");
+}
+
+function formatMmSs(ms) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function renderLocalQr(container, text) {
+  if (!container) return false;
+  if (typeof window.qrcode !== "function" || !text) {
+    container.textContent = "QR generator unavailable. Reload the page.";
+    return false;
+  }
+  try {
+    const qr = window.qrcode(0, "M");
+    qr.addData(String(text));
+    qr.make();
+    container.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+    return true;
+  } catch {
+    container.textContent = "Could not render QR image.";
+    return false;
+  }
+}
+
+function updateQrCountdown() {
+  const badge = document.getElementById("qrCountdown");
+  const preview = document.getElementById("qrPreviewWrap");
+  const dlBtn = document.getElementById("downloadQrBtn");
+  if (!badge) return;
+  if (!qrState.active || !qrState.expiresAt) {
+    badge.textContent = "No active QR";
+    badge.classList.add("is-expired");
+    dlBtn?.classList.add("hidden");
+    return;
+  }
+  const remaining = Date.parse(String(qrState.expiresAt)) - Date.now();
+  if (!Number.isFinite(remaining) || remaining <= 0) {
+    stopQrTimer();
+    qrState.active = false;
+    qrState.qrToken = "";
+    badge.textContent = "Expired — generate a new QR";
+    badge.classList.add("is-expired");
+    dlBtn?.classList.add("hidden");
+    if (preview) {
+      preview.innerHTML = `<div class="qr-empty">This 2-minute QR code expired. Click <strong>Generate Access QR</strong> for a new one.</div>`;
+    }
+    return;
+  }
+  badge.textContent = `Valid · ${formatMmSs(remaining)} remaining`;
+  badge.classList.remove("is-expired");
+}
+
+function startQrTimer() {
+  stopQrTimer();
+  updateQrCountdown();
+  qrState.timerId = setInterval(updateQrCountdown, 1000);
+}
+
+function renderDevicesList() {
+  const listEl = document.getElementById("devicesList");
+  const countEl = document.getElementById("devicesCount");
+  const devices = Array.isArray(cachedAdminLibrary.devices) ? cachedAdminLibrary.devices : [];
+  const activeCount = devices.filter((d) => String(d.Status || "").toLowerCase() === "active").length;
+  if (countEl) countEl.textContent = String(activeCount);
+  const revokeAllBtn = document.getElementById("revokeAllDevicesBtn");
+  if (revokeAllBtn && !qrState.revokeAllArmed) revokeAllBtn.disabled = activeCount === 0;
+  if (!listEl) return;
+  listEl.innerHTML = "";
+  if (!devices.length) {
+    const empty = document.createElement("p");
+    empty.className = "item-sub";
+    empty.textContent = hasUnifiedApi()
+      ? "No authorized devices yet. Generate an Access QR above for members to scan."
+      : "Unified Apps Script API is not configured.";
+    listEl.appendChild(empty);
+    return;
+  }
+
+  devices.forEach((d) => {
+    const isActive = String(d.Status || "").toLowerCase() === "active";
+    const row = document.createElement("div");
+    row.className = "item-row";
+
+    const meta = document.createElement("div");
+    meta.className = "item-meta";
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "item-title";
+    titleEl.textContent = d.Device_Name || "Member Device";
+
+    const subEl = document.createElement("div");
+    subEl.className = "item-sub";
+    const createdStr = d.Created_At ? new Date(d.Created_At).toLocaleString() : "";
+    const lastSeenStr = d.Last_Seen ? new Date(d.Last_Seen).toLocaleString() : "Never";
+    subEl.textContent = [
+      String(d.Status || "Active"),
+      createdStr ? `Authorized ${createdStr}` : "",
+      `Last seen: ${lastSeenStr}`
+    ].filter(Boolean).join(" · ");
+
+    meta.appendChild(titleEl);
+    meta.appendChild(subEl);
+
+    const actions = document.createElement("div");
+    actions.className = "item-actions";
+
+    if (isActive) {
+      const revokeBtn = document.createElement("button");
+      revokeBtn.type = "button";
+      revokeBtn.className = "danger";
+      revokeBtn.textContent = "Revoke";
+      revokeBtn.addEventListener("click", async () => {
+        revokeBtn.disabled = true;
+        revokeBtn.textContent = "Revoking...";
+        const { ok, data } = await gasPost("revokeDevice", { deviceId: d.Device_ID });
+        statusText.textContent = ok ? "Device revoked — access removed." : (data.message || "Revoke failed.");
+        if (ok) await loadQrAndDevices();
+        else {
+          revokeBtn.disabled = false;
+          revokeBtn.textContent = "Revoke";
+        }
+      });
+      actions.appendChild(revokeBtn);
+    }
+
+    row.appendChild(meta);
+    row.appendChild(actions);
+    listEl.appendChild(row);
+  });
+}
+
+async function loadQrAndDevices() {
+  if (!hasUnifiedApi()) {
+    renderDevicesList();
+    return;
+  }
+  const [qrRes, devRes] = await Promise.all([
+    gasPost("getActiveQrStatus"),
+    gasPost("listDevices")
+  ]);
+  if (devRes.ok && Array.isArray(devRes.data?.devices)) {
+    cachedAdminLibrary.devices = devRes.data.devices;
+  }
+  if (qrRes.ok && qrRes.data?.success) {
+    const preview = document.getElementById("qrPreviewWrap");
+    const dlBtn = document.getElementById("downloadQrBtn");
+    if (qrRes.data.active && qrRes.data.qr?.expiresAt) {
+      qrState.active = true;
+      qrState.expiresAt = qrRes.data.qr.expiresAt;
+      if (qrState.qrToken) {
+        renderLocalQr(preview, qrState.qrToken);
+        dlBtn?.classList.remove("hidden");
+      } else if (preview) {
+        preview.innerHTML = `<div class="qr-empty">An Access QR is currently active. Generate a new one to display it on screen (replaces the old one).</div>`;
+        dlBtn?.classList.add("hidden");
+      }
+      startQrTimer();
+    } else {
+      qrState.active = false;
+      qrState.expiresAt = null;
+      qrState.qrToken = "";
+      stopQrTimer();
+      dlBtn?.classList.add("hidden");
+      if (preview) {
+        preview.innerHTML = `<div class="qr-empty">No active QR code yet. Click <strong>Generate Access QR</strong> to display one for 2 minutes.</div>`;
+      }
+      updateQrCountdown();
+    }
+  }
+  renderDevicesList();
+}
+
 async function loadAdminItems(forceRefresh = false) {
+  if (hasUnifiedApi()) {
+    const [libRes, devRes] = await Promise.all([
+      gasPost("getLibrary", { includeHidden: true }),
+      gasPost("listDevices")
+    ]);
+    if (libRes.ok && libRes.data?.success) {
+      cachedAdminLibrary = {
+        videos: Array.isArray(libRes.data.videos) ? libRes.data.videos : [],
+        sections: Array.isArray(libRes.data.sections) ? libRes.data.sections : [],
+        devices: (devRes.ok && Array.isArray(devRes.data?.devices)) ? devRes.data.devices : (cachedAdminLibrary.devices || [])
+      };
+    } else if (devRes.ok && Array.isArray(devRes.data?.devices)) {
+      cachedAdminLibrary.devices = devRes.data.devices;
+    }
+    renderLists();
+    populateSectionCategorySelect();
+    renderSecVideoPicker();
+    renderSectionsList();
+    renderDevicesList();
+    return;
+  }
+
   const { ok, data } = await apiRequest(forceRefresh ? "./api/admin/library?refresh=1" : "./api/admin/library");
   if (!ok || !data.success) return;
   cachedAdminLibrary = {
     videos: Array.isArray(data.videos) ? data.videos : [],
-    sections: Array.isArray(data.sections) ? data.sections : []
+    sections: Array.isArray(data.sections) ? data.sections : [],
+    devices: []
   };
   renderLists();
   populateSectionCategorySelect();
   renderSecVideoPicker();
   renderSectionsList();
+  renderDevicesList();
 }
 
 function startVideoEdit(video) {
@@ -476,6 +887,26 @@ function resetVideoForm() {
 }
 
 async function initAdminPage() {
+  if (hasUnifiedApi()) {
+    const saved = readSavedAdminSession();
+    if (!saved) {
+      setPanel("login");
+      return;
+    }
+    adminToken = saved.token;
+    const { ok, data } = await gasPost("verifySession", { token: saved.token }, { omitToken: true, skipAutoLogout: true });
+    if (ok && data.success && data.user?.role === "admin") {
+      saveAdminSession(saved.token, data.expiresAt || saved.expiresAt, data.user);
+      setPanel("dashboard");
+      await loadAdminItems();
+    } else {
+      adminToken = null;
+      clearAdminSession();
+      setPanel("login");
+    }
+    return;
+  }
+
   const { ok, data } = await apiRequest("./api/admin/status");
   if (!ok || !data.success) {
     setPanel("login");
@@ -517,10 +948,29 @@ document.getElementById("setupForm").addEventListener("submit", async event => {
 document.getElementById("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
   statusText.textContent = "Verifying...";
+  const usernameInput = document.getElementById("adminUsername");
   const pwInput = document.getElementById("password");
+  const username = String(usernameInput?.value || "").trim().toLowerCase();
+  const password = String(pwInput?.value || "");
+
+  if (hasUnifiedApi()) {
+    const { ok, data } = await gasPost("adminLogin", { username, password }, { omitToken: true, skipAutoLogout: true });
+    if (ok && data.success && data.token && data.user) {
+      adminToken = data.token;
+      saveAdminSession(data.token, data.expiresAt, data.user);
+      pwInput.value = "";
+      setPanel("dashboard");
+      statusText.textContent = "Welcome, Pastor.";
+      await loadAdminItems();
+    } else {
+      statusText.textContent = data.message || "Invalid username or password.";
+    }
+    return;
+  }
+
   const { ok, data } = await apiRequest("./api/admin/login", {
     method: "POST",
-    body: JSON.stringify({ password: pwInput.value })
+    body: JSON.stringify({ password })
   });
   if (ok && data.success && data.token) {
     adminToken = data.token;
@@ -546,6 +996,23 @@ document.getElementById("videoForm").addEventListener("submit", async event => {
     Visible: document.getElementById("videoVisible").checked,
     Featured: document.getElementById("videoFeatured").checked
   };
+  if (hasUnifiedApi()) {
+    const gasItem = {
+      ...payload,
+      ID: editId || undefined,
+      YouTube_ID: extractYouTubeVideoIdLocal(payload.YouTube_URL),
+      Date_Added: new Date().toISOString().slice(0, 10)
+    };
+    const { ok, data } = await gasPost("upsertVideo", { id: editId || undefined, item: gasItem });
+    if (ok && data.success) {
+      statusText.textContent = (editId ? "Video updated" : "Video added") + " & synced to Google Sheet!";
+      resetVideoForm();
+      await loadAdminItems();
+    } else {
+      statusText.textContent = data.message || "Could not save video.";
+    }
+    return;
+  }
   const endpoint = editId ? `./api/admin/videos/${encodeURIComponent(editId)}` : "./api/admin/videos";
   const { ok, data } = await apiRequest(endpoint, {
     method: editId ? "PUT" : "POST",
@@ -801,6 +1268,25 @@ document.getElementById("customSectionForm")?.addEventListener("submit", async (
     Video_IDs: Array.from(selectedSectionVideoIds),
     Visible: document.getElementById("secVisible").checked
   };
+  if (hasUnifiedApi()) {
+    const existing = editId ? (cachedAdminLibrary.sections || []).find(s => s.ID === editId) : null;
+    const gasItem = {
+      ...(existing || {}),
+      ...payload,
+      ID: editId || undefined,
+      Video_IDs: JSON.stringify(Array.from(selectedSectionVideoIds)),
+      Date_Added: existing?.Date_Added || new Date().toISOString().slice(0, 10)
+    };
+    const { ok, data } = await gasPost("upsertSection", { id: editId || undefined, item: gasItem });
+    if (ok && data.success) {
+      statusText.textContent = (editId ? "Custom section updated" : "Custom section added") + " & synced to Google Sheet!";
+      resetSectionForm();
+      await loadAdminItems();
+    } else {
+      statusText.textContent = data.message || "Could not save custom section.";
+    }
+    return;
+  }
   const endpoint = editId ? `./api/admin/sections/${encodeURIComponent(editId)}` : "./api/admin/sections";
   const { ok, data } = await apiRequest(endpoint, {
     method: editId ? "PUT" : "POST",
@@ -816,16 +1302,106 @@ document.getElementById("customSectionForm")?.addEventListener("submit", async (
   }
 });
 
+document.getElementById("generateQrBtn")?.addEventListener("click", async () => {
+  if (!hasUnifiedApi()) {
+    statusText.textContent = "Unified Apps Script API is not configured.";
+    return;
+  }
+  const btn = document.getElementById("generateQrBtn");
+  if (btn) btn.disabled = true;
+  statusText.textContent = "Generating universal Access QR...";
+  try {
+    const { ok, data } = await gasPost("generateAccessQr");
+    if (ok && data?.success && data.qrToken && data.expiresAt) {
+      qrState.qrToken = String(data.qrToken);
+      qrState.expiresAt = String(data.expiresAt);
+      qrState.active = true;
+      const rendered = renderLocalQr(document.getElementById("qrPreviewWrap"), qrState.qrToken);
+      document.getElementById("downloadQrBtn")?.classList.toggle("hidden", !rendered);
+      startQrTimer();
+      statusText.textContent = "Universal Access QR ready! Valid for 2 minutes for everyone.";
+    } else {
+      statusText.textContent = data?.message || "Could not generate Access QR.";
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+document.getElementById("qrRefreshBtn")?.addEventListener("click", loadQrAndDevices);
+
+document.getElementById("downloadQrBtn")?.addEventListener("click", () => {
+  if (!qrState.qrToken || typeof window.qrcode !== "function") return;
+  const qr = window.qrcode(0, "M");
+  qr.addData(String(qrState.qrToken));
+  qr.make();
+  const count = qr.getModuleCount();
+  const cell = 12;
+  const margin = 4;
+  const size = (count + margin * 2) * cell;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = "#0F171E";
+  for (let r = 0; r < count; r++) {
+    for (let c = 0; c < count; c++) {
+      if (qr.isDark(r, c)) ctx.fillRect((c + margin) * cell, (r + margin) * cell, cell, cell);
+    }
+  }
+  const link = document.createElement("a");
+  link.download = "shalom-access-qr.png";
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+});
+
+document.getElementById("revokeAllDevicesBtn")?.addEventListener("click", async (event) => {
+  const btn = event.currentTarget;
+  if (!qrState.revokeAllArmed) {
+    qrState.revokeAllArmed = true;
+    btn.textContent = "Confirm Revoke All?";
+    if (qrState.revokeAllTimer) clearTimeout(qrState.revokeAllTimer);
+    qrState.revokeAllTimer = setTimeout(() => {
+      qrState.revokeAllArmed = false;
+      btn.textContent = "Revoke All Devices";
+    }, 5000);
+    return;
+  }
+  qrState.revokeAllArmed = false;
+  if (qrState.revokeAllTimer) { clearTimeout(qrState.revokeAllTimer); qrState.revokeAllTimer = null; }
+  btn.disabled = true;
+  btn.textContent = "Revoking...";
+  try {
+    const { ok, data } = await gasPost("revokeAllDevices");
+    statusText.textContent = ok
+      ? `Revoked ${Number(data?.revokedCount || 0)} active device(s).`
+      : (data?.message || "Could not revoke devices.");
+    if (ok) await loadQrAndDevices();
+  } finally {
+    btn.textContent = "Revoke All Devices";
+    renderDevicesList();
+  }
+});
+
 document.getElementById("tabVideosBtn")?.addEventListener("click", () => showAdminTab("videos"));
 document.getElementById("tabSectionsBtn")?.addEventListener("click", () => showAdminTab("sections"));
+document.getElementById("tabQrBtn")?.addEventListener("click", () => showAdminTab("qr"));
 document.getElementById("tabLiveBtn")?.addEventListener("click", () => showAdminTab("live"));
 document.getElementById("videoCancelBtn").addEventListener("click", resetVideoForm);
 document.getElementById("refreshBtn").addEventListener("click", () => loadAdminItems(true));
 document.getElementById("logoutButton").addEventListener("click", async () => {
+  clearQrState();
   if (adminToken) {
-    await apiRequest("./api/admin/logout", { method: "POST" }).catch(() => {});
+    if (hasUnifiedApi()) {
+      await gasPost("logout", { token: adminToken }, { skipAutoLogout: true }).catch(() => {});
+    } else {
+      await apiRequest("./api/admin/logout", { method: "POST" }).catch(() => {});
+    }
   }
   adminToken = null;
+  clearAdminSession();
   setPanel("login");
   statusText.textContent = "Logged out.";
 });

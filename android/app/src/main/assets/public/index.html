@@ -6017,6 +6017,185 @@ body {
     height:24px;
   }
 }
+
+/* ---------- Shared Access QR & Camera Scanner ---------- */
+.qr-access-note {
+  margin:12px 0 0;
+  font-size:12.5px;
+  line-height:1.5;
+  color:var(--muted, #9FB2C0);
+  text-align:center;
+}
+.qr-scan-btn {
+  width:100%;
+  justify-content:center;
+  gap:10px;
+  min-height:50px;
+  font-size:15px;
+  font-weight:800;
+}
+.qr-scanner-overlay {
+  position:fixed;
+  inset:0;
+  z-index:12000;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  background:rgba(0,5,13,0.84);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+}
+.qr-scanner-overlay[hidden] {
+  display:none !important;
+}
+.qr-scanner-modal {
+  width:100%;
+  max-width:420px;
+  background:rgba(15,23,30,0.96);
+  border:1px solid rgba(53,194,247,0.3);
+  border-radius:18px;
+  padding:18px;
+  box-shadow:0 24px 60px rgba(0,0,0,0.6);
+  color:#fff;
+}
+.qr-scanner-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:12px;
+}
+.qr-scanner-head h3 {
+  margin:0;
+  font-size:16px;
+  font-weight:800;
+  color:#35C2F7;
+}
+.qr-scanner-stage {
+  position:relative;
+  width:100%;
+  aspect-ratio:1/1;
+  overflow:hidden;
+  border-radius:14px;
+  background:#00050D;
+  border:1px solid rgba(255,255,255,0.12);
+}
+.qr-scanner-stage video {
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+.qr-scanner-reticle {
+  position:absolute;
+  inset:16%;
+  border:2px solid rgba(53,194,247,0.9);
+  border-radius:14px;
+  box-shadow:0 0 0 999px rgba(0,5,13,0.42);
+  pointer-events:none;
+}
+.qr-scanner-status {
+  margin:12px 0 0;
+  font-size:13px;
+  line-height:1.45;
+  color:#C4D4DF;
+  text-align:center;
+}
+.qr-scanner-status.is-error {
+  color:#FF9E9E;
+}
+
+/* ---------- Admin Universal QR & Authorized Devices ---------- */
+.admin-qr-panel {
+  display:grid;
+  gap:18px;
+}
+.admin-qr-grid {
+  display:grid;
+  grid-template-columns:minmax(220px, 270px) minmax(0, 1fr);
+  gap:20px;
+  align-items:start;
+}
+.admin-qr-preview {
+  background:#FFFFFF;
+  color:#0F171E;
+  border-radius:14px;
+  padding:14px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  min-height:240px;
+  box-shadow:0 10px 30px rgba(0,0,0,0.35);
+}
+.admin-qr-preview svg,
+.admin-qr-preview img,
+.admin-qr-preview canvas {
+  width:100%;
+  max-width:220px;
+  height:auto;
+  display:block;
+}
+.admin-qr-empty {
+  text-align:center;
+  font-size:13px;
+  color:#4A5D6A;
+  padding:20px 10px;
+  line-height:1.5;
+}
+.admin-qr-meta {
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+.admin-qr-countdown {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  align-self:flex-start;
+  padding:7px 14px;
+  border-radius:10px;
+  font-size:13px;
+  font-weight:800;
+  font-variant-numeric:tabular-nums;
+  background:rgba(53,194,247,0.14);
+  border:1px solid rgba(53,194,247,0.38);
+  color:#35C2F7;
+}
+.admin-qr-countdown.is-expired {
+  background:rgba(255,107,107,0.14);
+  border-color:rgba(255,107,107,0.4);
+  color:#FF9E9E;
+}
+.admin-qr-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+}
+.admin-devices-head {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding-top:16px;
+  border-top:1px solid rgba(255,255,255,0.1);
+}
+.admin-devices-head h3 {
+  margin:0;
+  font-size:16px;
+}
+@media(max-width:720px) {
+  .admin-qr-grid {
+    grid-template-columns:1fr;
+  }
+  .admin-qr-preview {
+    max-width:260px;
+    margin:0 auto;
+    width:100%;
+  }
+}
 </style>
 </head>
 
@@ -6046,25 +6225,25 @@ body {
       <p class="auth-desc" id="authNotConfiguredMsg">Deploy server.js to a public HTTPS host and set window.SHALOM_API_BASE in app-config.js to connect this site to your backend.</p>
     </div>
 
-    <!-- UNIVERSAL PASSWORD VIEWER LOGIN -->
+    <!-- SHARED UNIVERSAL QR DEVICE ACCESS -->
     <div id="authScreenLogin" hidden>
-      <h2>Welcome</h2>
-      <p class="auth-desc">Enter your name and the universal password to watch messages and services.</p>
+      <h2>Access Video Library</h2>
+      <p class="auth-desc">Tap the button below and scan the shared Shalom Tabernacle Access QR code from the Admin screen to authorize this device.</p>
       <div class="admin-error-box" id="authLoginError" hidden></div>
-      <form id="authLoginForm">
-        <div class="admin-field">
-          <label for="authLoginName">Display Name</label>
-          <input type="text" id="authLoginName" class="admin-input" required maxlength="60" autocomplete="name" placeholder="e.g., Abhishek">
-        </div>
-        <div class="admin-field">
-          <label for="authLoginPassword">Universal Password</label>
-          <div class="admin-password-wrap">
-            <input type="password" id="authLoginPassword" class="admin-input" required maxlength="256" autocomplete="current-password" placeholder="Enter password">
-            <button type="button" class="admin-toggle-pw" data-pw-toggle="authLoginPassword">Show</button>
-          </div>
-        </div>
-        <button type="submit" class="gold-button" id="authLoginSubmitBtn" style="width:100%;justify-content:center;">Login</button>
-      </form>
+      <button type="button" class="gold-button qr-scan-btn" id="scanAccessQrBtn">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
+          <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
+          <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
+          <path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+          <rect x="7" y="7" width="3" height="3"/>
+          <rect x="14" y="7" width="3" height="3"/>
+          <rect x="7" y="14" width="3" height="3"/>
+          <path d="M14 14h3v3"/>
+        </svg>
+        Scan Access QR
+      </button>
+      <p class="qr-access-note">Each Access QR code stays valid for 2 minutes for everyone. Once authorized, this device enters automatically on future visits.</p>
       <div class="auth-link-row">
         <button type="button" class="auth-link-btn" data-auth-nav="adminLogin">Admin Login</button>
       </div>
@@ -6073,20 +6252,24 @@ body {
     <!-- SEPARATE ADMIN LOGIN -->
     <div id="authScreenAdminLogin" hidden>
       <h2>Admin Sign In</h2>
-      <p class="auth-desc">Pastor / Admin access only. Enter the separate Admin password to manage videos, live services, and viewer access.</p>
+      <p class="auth-desc">Pastor / Admin access only. Sign in to generate the universal Access QR code, manage authorized devices, and update videos.</p>
       <div class="admin-error-box" id="authAdminLoginError" hidden></div>
       <form id="authAdminLoginForm">
         <div class="admin-field">
+          <label for="authAdminLoginUsername">Admin Username</label>
+          <input type="text" id="authAdminLoginUsername" class="admin-input" required maxlength="40" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Enter admin username">
+        </div>
+        <div class="admin-field">
           <label for="authAdminLoginPassword">Admin Password</label>
           <div class="admin-password-wrap">
-            <input type="password" id="authAdminLoginPassword" class="admin-input" required maxlength="256" autocomplete="current-password">
+            <input type="password" id="authAdminLoginPassword" class="admin-input" required maxlength="256" autocomplete="current-password" placeholder="Enter admin password">
             <button type="button" class="admin-toggle-pw" data-pw-toggle="authAdminLoginPassword">Show</button>
           </div>
         </div>
         <button type="submit" class="gold-button" id="authAdminLoginSubmitBtn" style="width:100%;justify-content:center;">Sign In as Admin</button>
       </form>
       <div class="auth-link-row">
-        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Viewer Login</button>
+        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to QR Access</button>
       </div>
     </div>
 
@@ -6116,6 +6299,22 @@ body {
         <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Viewer Login</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- QR SCANNER OVERLAY (OPENS ONLY WHEN USER TAPS SCAN ACCESS QR) -->
+<div class="qr-scanner-overlay" id="qrScannerOverlay" hidden role="dialog" aria-modal="true" aria-label="Scan Access QR Code">
+  <div class="qr-scanner-modal">
+    <div class="qr-scanner-head">
+      <h3>Scan Access QR</h3>
+      <button type="button" class="admin-btn-sm" id="qrScannerCloseBtn">Close</button>
+    </div>
+    <div class="qr-scanner-stage">
+      <video id="qrScannerVideo" playsinline muted autoplay></video>
+      <div class="qr-scanner-reticle" aria-hidden="true"></div>
+      <canvas id="qrScannerCanvas" hidden></canvas>
+    </div>
+    <p class="qr-scanner-status" id="qrScannerStatus">Point your camera at the Shalom Tabernacle Access QR code.</p>
   </div>
 </div>
 
@@ -6837,6 +7036,10 @@ body {
       <div class="admin-error-box" id="adminLoginError" hidden></div>
       <form id="adminLoginForm">
         <div class="admin-field">
+          <label for="adminLoginUsername">Admin Username</label>
+          <input type="text" id="adminLoginUsername" class="admin-input" required maxlength="40" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Enter admin username">
+        </div>
+        <div class="admin-field">
           <label for="adminLoginPassword" data-i18n="adminPasswordLabel">Admin Password</label>
           <div class="admin-password-wrap">
             <input type="password" id="adminLoginPassword" class="admin-input" required autocomplete="current-password">
@@ -7228,6 +7431,10 @@ function doPost(e) {
           <div class="admin-stat-label">Custom Sections</div>
         </div>
         <div class="admin-stat-card">
+          <div class="admin-stat-value" id="adminStatDevices">0</div>
+          <div class="admin-stat-label">Active Devices</div>
+        </div>
+        <div class="admin-stat-card">
           <div class="admin-stat-value" id="adminStatHidden">0</div>
           <div class="admin-stat-label">Hidden from Members</div>
         </div>
@@ -7246,7 +7453,40 @@ function doPost(e) {
           <button type="button" class="admin-tab-btn" id="adminTabSectionsBtn" data-admin-tab="sections">
             Custom Sections (<span id="adminTabSectionsCount">0</span>)
           </button>
+          <button type="button" class="admin-tab-btn" id="adminTabQrBtn" data-admin-tab="qr">
+            Access QR &amp; Devices (<span id="adminTabDevicesCount">0</span>)
+          </button>
         </div>
+      </div>
+
+      <!-- UNIVERSAL QR & AUTHORIZED DEVICES PANEL -->
+      <div class="admin-editor-panel admin-qr-panel" id="adminQrDevicesPanel" hidden>
+        <div class="admin-editor-header">
+          <h3>Universal Access QR Code</h3>
+          <button type="button" class="admin-btn-sm" id="adminQrRefreshBtn">↻ Refresh</button>
+        </div>
+        <div class="admin-qr-grid">
+          <div class="admin-qr-preview" id="adminQrPreviewWrap">
+            <div class="admin-qr-empty">No active QR code yet. Tap <strong>Generate Access QR</strong> to display one for 2 minutes.</div>
+          </div>
+          <div class="admin-qr-meta">
+            <div class="admin-qr-countdown is-expired" id="adminQrCountdown">No active QR</div>
+            <p class="admin-desc" id="adminQrHint" style="margin:0;color:#9FB2C0;font-size:13.5px;line-height:1.55;">
+              Share this single QR code with all church members during service or on your screen. Multiple devices can scan the same code for the full 2 minutes. Only one QR code is active at a time.
+            </p>
+            <div class="admin-error-box" id="adminQrError" hidden></div>
+            <div class="admin-qr-actions">
+              <button type="button" class="gold-button" id="adminGenerateQrBtn">Generate Access QR</button>
+              <button type="button" class="outline-button" id="adminDownloadQrBtn" hidden>Download QR PNG</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-devices-head">
+          <h3>Authorized Devices (<span id="adminDevicesListCount">0</span>)</h3>
+          <button type="button" class="admin-btn-sm danger" id="adminRevokeAllDevicesBtn">Revoke All Devices</button>
+        </div>
+        <div class="admin-list" id="adminDevicesList"></div>
       </div>
 
       <!-- ADD / EDIT VIDEO FORM -->
@@ -7482,7 +7722,7 @@ function doPost(e) {
       </div>
 
       <!-- SEARCH & STATUS FILTER -->
-      <div class="admin-toolbar">
+      <div class="admin-toolbar" id="adminToolbar">
         <input type="search" id="adminSearchInput" class="admin-input admin-search-input" placeholder="Search library entries by title, category, or preacher...">
         <select id="adminStatusFilter" class="admin-select" style="width:auto;min-width:160px;">
           <option value="all">All Statuses</option>
@@ -7626,10 +7866,12 @@ function doPost(e) {
 
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
-<!-- API CONFIG, AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./app-config.js?v=56"></script>
-<script src="./auth-ui.js?v=56"></script>
-<script src="./app.js?v=56"></script>
+<!-- API CONFIG, QR LIBRARIES, AUTHENTICATION & LIBRARY CONNECTION -->
+<script src="./app-config.js?v=61"></script>
+<script src="./vendor/qrcode.js?v=61"></script>
+<script src="./vendor/jsQR.js?v=61"></script>
+<script src="./auth-ui.js?v=61"></script>
+<script src="./app.js?v=61"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 

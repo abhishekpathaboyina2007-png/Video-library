@@ -1509,7 +1509,7 @@ function getLibraryFingerprint(data) {
   const vHead = vids[0]?.YouTube_ID || vids[0]?.ID || "";
   const pHead = pls[0]?.Playlist_ID || pls[0]?.ID || "";
   const secHash = secs
-    .map(s => `${s.ID}:${s.Title}:${s.Layout}:${s.Order}:${s.Category_Filter}:${(s.Video_IDs || []).length}:${s.Visible}`)
+    .map(s => `${s.ID}:${s.Title}:${s.Subtitle || ""}:${s.Description || ""}:${s.Layout}:${s.Order}:${s.Category_Filter}:${(s.Video_IDs || []).join(",")}:${s.Visible}`)
     .join("|");
   return `${data.libraryVersion || ""}:${vids.length}:${pls.length}:${secs.length}:${vHead}:${pHead}:${secHash}`;
 }
@@ -1607,6 +1607,26 @@ function clearLibrarySkeletonAriaBusy() {
   });
 }
 
+function showLibraryLoadingSkeletons() {
+  ["homeRecentRow", "homeVideoRow"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.setAttribute("aria-busy", "true");
+      el.innerHTML = buildSkeletonCardsHtml(3);
+    }
+  });
+  const homePlaylists = document.getElementById("homePlaylistRow");
+  if (homePlaylists) {
+    homePlaylists.setAttribute("aria-busy", "true");
+    homePlaylists.innerHTML = buildSkeletonCardsHtml(3);
+  }
+  const grid = document.getElementById("videoGrid");
+  if (grid) {
+    grid.setAttribute("aria-busy", "true");
+    grid.innerHTML = buildSkeletonCardsHtml(4);
+  }
+}
+
 function loadLibrary(forceRefresh = false) {
   if (window.shalomAuth && !window.shalomAuth.isAuthenticated()) {
     return;
@@ -1634,7 +1654,52 @@ function loadLibrary(forceRefresh = false) {
   isFetchingLibrary = true;
   pendingForceRefresh = false;
 
+  if (!libraryData) {
+    showLibraryLoadingSkeletons();
+  }
+
   const auth = window.shalomAuth;
+  const useUnifiedApi = Boolean(
+    auth && typeof auth.hasUnifiedApi === "function" && auth.hasUnifiedApi() &&
+    typeof auth.gasPost === "function"
+  );
+
+  if (useUnifiedApi) {
+    auth.gasPost("getLibrary", { includeHidden: false }, { timeoutMs: 30000, retryOnTransient: true })
+      .then(({ ok, networkError, data }) => {
+        if (ok && data && data.success) {
+          auth.markVerified?.();
+          window.videoLibraryCallback(data);
+          return;
+        }
+        isFetchingLibrary = false;
+        pendingForceRefresh = false;
+        const code = String(data?.code || "");
+        if (code === "DEVICE_REVOKED" || code === "UNAUTHORIZED" || code === "SESSION_EXPIRED") {
+          // auth-ui.js automatically clears cache and shows Scan Access QR.
+          return;
+        }
+        if (networkError && libraryData) {
+          return;
+        }
+        if (!libraryData) {
+          const msg = data?.message || t("libraryError");
+          const codeSuffix = code ? ` (${code})` : "";
+          showError(data?.message ? `${msg}${codeSuffix}` : msg);
+        }
+      })
+      .catch((err) => {
+        console.error("getLibrary failed:", err);
+        isFetchingLibrary = false;
+        pendingForceRefresh = false;
+        if (!libraryData) {
+          const detail = err && err.message ? ` (${err.message})` : "";
+          showError(`${t("libraryError")}${detail}`);
+        }
+      });
+    return;
+  }
+
   const hasBackend = Boolean(
     auth && typeof auth.hasConfiguredBackend === "function" && auth.hasConfiguredBackend()
   );
@@ -1696,7 +1761,7 @@ window.videoLibraryCallback = function(data) {
   const nextData = compactLibraryForCache(data);
   if (!nextData.videos.length && !nextData.playlists.length && !nextData.sections.length) {
     if (!libraryData) {
-      showError(t("libraryError"));
+      showError("No videos were found in the library sheet. Check LIBRARY_SPREADSHEET_ID and sheet tab names in Apps Script.");
     }
     return;
   }
@@ -5177,9 +5242,298 @@ async function initIntroReveal() {
 let adminBearerToken = null;
 let adminEnvManaged = false;
 let adminActiveTab = "videos";
-let adminLibraryState = { videos: [], playlists: [], sections: [] };
+let adminLibraryState = { videos: [], playlists: [], sections: [], devices: [] };
 let adminConfirmDeleteKey = "";
 let adminSectionSelectedIds = [];
+let adminSheetSyncConfigured = false;
+const adminQrState = {
+  qrToken: "",
+  expiresAt: null,
+  active: false,
+  timerId: null,
+  revokeAllArmed: false,
+  revokeAllTimer: null
+};
+
+function isUnifiedAuthActive() {
+  return Boolean(
+    window.shalomAuth &&
+    typeof window.shalomAuth.hasUnifiedApi === "function" &&
+    window.shalomAuth.hasUnifiedApi() &&
+    typeof window.shalomAuth.gasPost === "function"
+  );
+}
+
+function formatAdminTimestamp(raw) {
+  if (!raw) return "Never";
+  const d = new Date(raw);
+  if (!Number.isFinite(d.getTime())) return String(raw);
+  try {
+    return d.toLocaleString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  } catch {
+    return d.toISOString().slice(0, 16).replace("T", " ");
+  }
+}
+
+function stopAdminQrCountdown() {
+  if (adminQrState.timerId) {
+    clearInterval(adminQrState.timerId);
+    adminQrState.timerId = null;
+  }
+}
+
+function clearAdminQrToken() {
+  stopAdminQrCountdown();
+  adminQrState.qrToken = "";
+  adminQrState.expiresAt = null;
+  adminQrState.active = false;
+  if (adminQrState.revokeAllTimer) {
+    clearTimeout(adminQrState.revokeAllTimer);
+    adminQrState.revokeAllTimer = null;
+  }
+  adminQrState.revokeAllArmed = false;
+  const dlBtn = document.getElementById("adminDownloadQrBtn");
+  if (dlBtn) dlBtn.hidden = true;
+}
+
+function formatCountdownMmSs(ms) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function renderLocalQrSvg(container, text) {
+  if (!container) return false;
+  if (typeof window.qrcode !== "function" || !text) {
+    container.innerHTML = `<div class="admin-qr-empty">QR generator is loading. Please try again.</div>`;
+    return false;
+  }
+  try {
+    const qr = window.qrcode(0, "M");
+    qr.addData(String(text));
+    qr.make();
+    const imgTag = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+    container.innerHTML = imgTag;
+    const svg = container.querySelector("svg");
+    if (svg) {
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", "Shalom Tabernacle Universal Access QR Code");
+    }
+    return true;
+  } catch {
+    container.innerHTML = `<div class="admin-qr-empty">Could not render QR image. Please regenerate.</div>`;
+    return false;
+  }
+}
+
+function downloadAdminQrPng() {
+  if (!adminQrState.qrToken || typeof window.qrcode !== "function") return;
+  try {
+    const qr = window.qrcode(0, "M");
+    qr.addData(String(adminQrState.qrToken));
+    qr.make();
+    const count = qr.getModuleCount();
+    const cell = 12;
+    const margin = 4;
+    const size = (count + margin * 2) * cell;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = "#0F171E";
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (qr.isDark(r, c)) {
+          ctx.fillRect((c + margin) * cell, (r + margin) * cell, cell, cell);
+        }
+      }
+    }
+    const link = document.createElement("a");
+    link.download = "shalom-access-qr.png";
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  } catch {
+    showToast("Could not download QR image");
+  }
+}
+
+function updateAdminQrCountdownUi() {
+  const badge = document.getElementById("adminQrCountdown");
+  const preview = document.getElementById("adminQrPreviewWrap");
+  const dlBtn = document.getElementById("adminDownloadQrBtn");
+  if (!badge) return;
+
+  if (!adminQrState.expiresAt || !adminQrState.active) {
+    badge.textContent = "No active QR";
+    badge.classList.add("is-expired");
+    if (dlBtn) dlBtn.hidden = true;
+    return;
+  }
+
+  const remainingMs = Date.parse(String(adminQrState.expiresAt)) - Date.now();
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+    stopAdminQrCountdown();
+    adminQrState.active = false;
+    adminQrState.qrToken = "";
+    badge.textContent = "Expired — generate a new QR";
+    badge.classList.add("is-expired");
+    if (dlBtn) dlBtn.hidden = true;
+    if (preview) {
+      preview.innerHTML = `<div class="admin-qr-empty">This 2-minute Access QR code has expired. Tap <strong>Generate Access QR</strong> for a fresh code.</div>`;
+    }
+    return;
+  }
+
+  badge.textContent = `Valid · ${formatCountdownMmSs(remainingMs)} remaining`;
+  badge.classList.remove("is-expired");
+}
+
+function startAdminQrCountdown() {
+  stopAdminQrCountdown();
+  updateAdminQrCountdownUi();
+  adminQrState.timerId = setInterval(updateAdminQrCountdownUi, 1000);
+}
+
+function renderAdminDevicesList() {
+  const listEl = document.getElementById("adminDevicesList");
+  const countEl = document.getElementById("adminDevicesListCount");
+  const devices = Array.isArray(adminLibraryState.devices) ? adminLibraryState.devices : [];
+  const activeCount = devices.filter((d) => String(d.Status || "").toLowerCase() === "active").length;
+  if (countEl) countEl.textContent = String(activeCount);
+  const revokeAllBtn = document.getElementById("adminRevokeAllDevicesBtn");
+  if (revokeAllBtn && !adminQrState.revokeAllArmed) {
+    revokeAllBtn.disabled = activeCount === 0;
+  }
+  if (!listEl) return;
+
+  if (!isUnifiedAuthActive()) {
+    listEl.innerHTML = `<p class="empty">Connect the unified Google Apps Script backend to manage authorized devices.</p>`;
+    return;
+  }
+
+  if (!devices.length) {
+    listEl.innerHTML = `<p class="empty">No devices have scanned the Access QR code yet. Generate a QR code above to let members join.</p>`;
+    return;
+  }
+
+  listEl.innerHTML = devices
+    .map((d) => {
+      const id = String(d.Device_ID || "");
+      const statusRaw = String(d.Status || "Active");
+      const isActive = statusRaw.toLowerCase() === "active";
+      const name = d.Device_Name || "Member Device";
+      const createdText = d.Created_At ? `Authorized ${formatAdminTimestamp(d.Created_At)}` : "";
+      const lastSeenText = d.Last_Seen ? `Last seen ${formatAdminTimestamp(d.Last_Seen)}` : "Not seen yet";
+      return `
+        <div class="admin-item-row${isActive ? "" : " is-hidden-item"}" data-device-id="${escapeHTML(id)}">
+          <div class="admin-item-meta">
+            <div class="admin-item-title">${escapeHTML(name)}</div>
+            <div class="admin-item-sub">
+              <span class="admin-badge ${isActive ? "visible" : "hidden-badge"}">${escapeHTML(statusRaw)}</span>
+              ${createdText ? `<span>${escapeHTML(createdText)}</span>` : ""}
+              <span>${escapeHTML(lastSeenText)}</span>
+            </div>
+          </div>
+          <div class="admin-item-actions">
+            ${isActive
+              ? `<button type="button" class="admin-btn-sm danger" data-admin-action="revoke-device" data-id="${escapeHTML(id)}">Revoke</button>`
+              : `<span class="admin-badge hidden-badge">Access Removed</span>`}
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+async function loadAdminQrAndDevices() {
+  if (!isUnifiedAuthActive()) {
+    renderAdminDevicesList();
+    return;
+  }
+  const [qrRes, devRes] = await Promise.all([
+    window.shalomAuth.gasPost("getActiveQrStatus", {}, { timeoutMs: 20000 }),
+    window.shalomAuth.gasPost("listDevices", {}, { timeoutMs: 20000 })
+  ]);
+
+  if (devRes.ok && Array.isArray(devRes.data?.devices)) {
+    adminLibraryState.devices = devRes.data.devices;
+  }
+
+  if (qrRes.ok && qrRes.data?.success) {
+    const preview = document.getElementById("adminQrPreviewWrap");
+    const dlBtn = document.getElementById("adminDownloadQrBtn");
+    if (qrRes.data.active && qrRes.data.qr?.expiresAt) {
+      adminQrState.active = true;
+      adminQrState.expiresAt = qrRes.data.qr.expiresAt;
+      if (adminQrState.qrToken) {
+        renderLocalQrSvg(preview, adminQrState.qrToken);
+        if (dlBtn) dlBtn.hidden = false;
+      } else if (preview) {
+        // Server stores only the SHA-256 hash, so a freshly reloaded admin page cannot re-display the old raw token.
+        preview.innerHTML = `<div class="admin-qr-empty">An Access QR is currently active. Generate a new one if you need to display it again on screen (replaces the previous one).</div>`;
+        if (dlBtn) dlBtn.hidden = true;
+      }
+      startAdminQrCountdown();
+    } else {
+      adminQrState.active = false;
+      adminQrState.expiresAt = null;
+      adminQrState.qrToken = "";
+      stopAdminQrCountdown();
+      if (dlBtn) dlBtn.hidden = true;
+      if (preview) {
+        preview.innerHTML = `<div class="admin-qr-empty">No active QR code yet. Tap <strong>Generate Access QR</strong> to display one for 2 minutes.</div>`;
+      }
+      updateAdminQrCountdownUi();
+    }
+  }
+
+  renderAdminStats();
+  renderAdminDevicesList();
+}
+
+async function generateNewUniversalQr() {
+  showAdminBoxError("adminQrError", "");
+  if (!isUnifiedAuthActive()) {
+    showAdminBoxError("adminQrError", "Unified Apps Script backend is not configured.");
+    return;
+  }
+  const btn = document.getElementById("adminGenerateQrBtn");
+  const prevText = btn ? btn.textContent : "Generate Access QR";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Generating...";
+  }
+  try {
+    const { ok, data } = await window.shalomAuth.gasPost("generateAccessQr", {}, { timeoutMs: 20000 });
+    if (ok && data?.success && data.qrToken && data.expiresAt) {
+      adminQrState.qrToken = String(data.qrToken);
+      adminQrState.expiresAt = String(data.expiresAt);
+      adminQrState.active = true;
+      const preview = document.getElementById("adminQrPreviewWrap");
+      const dlBtn = document.getElementById("adminDownloadQrBtn");
+      const rendered = renderLocalQrSvg(preview, adminQrState.qrToken);
+      if (dlBtn) dlBtn.hidden = !rendered;
+      startAdminQrCountdown();
+      showToast("Universal Access QR generated (valid for 2 minutes)");
+    } else {
+      showAdminBoxError("adminQrError", data?.message || "Could not generate Access QR code.");
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = prevText || "Generate Access QR";
+    }
+  }
+}
 
 function formatSheetSyncToast(baseMessage, sheetSync) {
   if (!sheetSync) return baseMessage;
@@ -5247,13 +5601,19 @@ async function refreshAdminViewOnEnter() {
   if (window.shalomAuth && window.shalomAuth.isAuthenticated()) {
     if (!window.shalomAuth.isAdmin()) {
       setAdminScreen("login");
-      showAdminBoxError("adminLoginError", "Admin password sign-in is required to manage the library.");
+      showAdminBoxError("adminLoginError", "Admin username and password sign-in is required to manage the library.");
       return;
     }
     adminBearerToken = window.shalomAuth.getToken();
     setAdminScreen("dashboard");
     await window.shalomAuth.syncAdminSecurityStatus?.();
     await loadAdminLibrary();
+    return;
+  }
+
+  if (isUnifiedAuthActive()) {
+    adminBearerToken = null;
+    setAdminScreen("login");
     return;
   }
 
@@ -5289,17 +5649,51 @@ async function refreshAdminViewOnEnter() {
 }
 
 async function loadAdminLibrary(forceRefresh = false) {
+  const syncStatusEl = document.getElementById("adminSheetSyncStatus");
+
+  if (isUnifiedAuthActive()) {
+    const [libRes, devRes] = await Promise.all([
+      window.shalomAuth.gasPost("getLibrary", { includeHidden: true }, { timeoutMs: 25000, retryOnTransient: true }),
+      window.shalomAuth.gasPost("listDevices", {}, { timeoutMs: 20000 })
+    ]);
+
+    adminSheetSyncConfigured = true;
+    if (syncStatusEl) {
+      syncStatusEl.textContent = "Unified Google Apps Script sync is ACTIVE. Every video, playlist, custom section, and device authorization updates directly in Google Sheets.";
+    }
+
+    if (libRes.ok && libRes.data?.success) {
+      adminLibraryState = {
+        videos: Array.isArray(libRes.data.videos) ? libRes.data.videos : [],
+        playlists: Array.isArray(libRes.data.playlists) ? libRes.data.playlists : [],
+        sections: Array.isArray(libRes.data.sections) ? libRes.data.sections : [],
+        devices: (devRes.ok && Array.isArray(devRes.data?.devices)) ? devRes.data.devices : (adminLibraryState.devices || [])
+      };
+    } else if (devRes.ok && Array.isArray(devRes.data?.devices)) {
+      adminLibraryState.devices = devRes.data.devices;
+    }
+    renderAdminStats();
+    renderAdminItems();
+    renderAdminDevicesList();
+    if (adminActiveTab === "qr") {
+      await loadAdminQrAndDevices();
+    }
+    return;
+  }
+
   const url = forceRefresh ? "./api/admin/library?refresh=1" : "./api/admin/library";
   const [{ ok, data }, syncRes] = await Promise.all([
     adminApiFetch(url),
     adminApiFetch("./api/admin/sheet-sync").catch(() => ({ ok: false, data: {} }))
   ]);
 
-  const syncStatusEl = document.getElementById("adminSheetSyncStatus");
-  if (syncStatusEl && syncRes && syncRes.ok && syncRes.data?.success) {
-    syncStatusEl.textContent = syncRes.data.configured
-      ? `Two-way Google Sheet write sync is ACTIVE (${syncRes.data.syncUrl}). Every add, edit, hide, or delete here writes directly back to your Google Sheet.`
-      : "Two-way Google Sheet write sync is NOT connected yet. Changes currently save on the app server. Follow the 3 steps below and set SHEETS_SYNC_TOKEN in Secrets to make every edit permanent in your Google Sheet.";
+  if (syncRes && syncRes.ok && syncRes.data?.success) {
+    adminSheetSyncConfigured = Boolean(syncRes.data.configured);
+    if (syncStatusEl) {
+      syncStatusEl.textContent = adminSheetSyncConfigured
+        ? `Two-way Google Sheet write sync is ACTIVE (${syncRes.data.syncUrl}). Every add, edit, hide, or delete here writes directly back to your Google Sheet.`
+        : "Two-way Google Sheet write sync is NOT connected yet. Changes currently save on the app server. Follow the 3 steps below and set SHEETS_SYNC_TOKEN in Secrets to make every edit permanent in your Google Sheet.";
+    }
   }
 
   if (!ok || !data.success) return;
@@ -5307,10 +5701,12 @@ async function loadAdminLibrary(forceRefresh = false) {
   adminLibraryState = {
     videos: Array.isArray(data.videos) ? data.videos : [],
     playlists: Array.isArray(data.playlists) ? data.playlists : [],
-    sections: Array.isArray(data.sections) ? data.sections : []
+    sections: Array.isArray(data.sections) ? data.sections : [],
+    devices: Array.isArray(adminLibraryState.devices) ? adminLibraryState.devices : []
   };
   renderAdminStats();
   renderAdminItems();
+  renderAdminDevicesList();
   loadAdminLiveSettingsInApp();
 }
 
@@ -5318,6 +5714,8 @@ function renderAdminStats() {
   const videos = adminLibraryState.videos;
   const playlists = adminLibraryState.playlists;
   const sections = adminLibraryState.sections || [];
+  const devices = adminLibraryState.devices || [];
+  const activeDevicesCount = devices.filter((d) => String(d.Status || "").toLowerCase() === "active").length;
   const hiddenCount =
     videos.filter(v => v.Visible === false).length +
     playlists.filter(p => p.Visible === false).length +
@@ -5334,25 +5732,44 @@ function renderAdminStats() {
   setStat("adminStatVideos", videos.length);
   setStat("adminStatPlaylists", playlists.length);
   setStat("adminStatSections", sections.length);
+  setStat("adminStatDevices", activeDevicesCount);
   setStat("adminStatHidden", hiddenCount);
   setStat("adminStatFeatured", featuredCount);
   setStat("adminTabVideosCount", videos.length);
   setStat("adminTabPlaylistsCount", playlists.length);
   setStat("adminTabSectionsCount", sections.length);
+  setStat("adminTabDevicesCount", activeDevicesCount);
 
   const newBtn = document.getElementById("adminNewItemBtn");
   if (newBtn) {
-    newBtn.textContent =
-      adminActiveTab === "sections"
-        ? "+ Add Custom Section"
-        : adminActiveTab === "playlists"
-        ? "+ Add New Playlist"
-        : "+ Add New Video";
+    newBtn.hidden = adminActiveTab === "qr";
+    if (adminActiveTab !== "qr") {
+      newBtn.textContent =
+        adminActiveTab === "sections"
+          ? "+ Add Custom Section"
+          : adminActiveTab === "playlists"
+          ? "+ Add New Playlist"
+          : "+ Add New Video";
+    }
   }
 }
 
 function renderAdminItems() {
   const listEl = document.getElementById("adminItemsList");
+  const toolbarEl = document.getElementById("adminToolbar");
+  const qrPanel = document.getElementById("adminQrDevicesPanel");
+
+  if (adminActiveTab === "qr") {
+    if (qrPanel) qrPanel.hidden = false;
+    if (toolbarEl) toolbarEl.hidden = true;
+    if (listEl) listEl.hidden = true;
+    renderAdminDevicesList();
+    return;
+  }
+
+  if (qrPanel) qrPanel.hidden = true;
+  if (toolbarEl) toolbarEl.hidden = false;
+  if (listEl) listEl.hidden = false;
   if (!listEl) return;
 
   const query = (document.getElementById("adminSearchInput")?.value || "").trim().toLowerCase();
@@ -5380,7 +5797,13 @@ function renderAdminItems() {
       return;
     }
 
-    listEl.innerHTML = filteredSections
+    const syncNotice = (adminSheetSyncConfigured || isUnifiedAuthActive())
+      ? ""
+      : `<div class="admin-info-box" style="margin-bottom:14px;">
+          <strong>Sync required for installed app:</strong> Google Sheet write-sync is not connected yet, so sections saved here only show in this preview until pasted into your Google Sheet's <code>Sections</code> tab (and your Apps Script is redeployed as a New version). Tap <strong>Copy for Sheet</strong> on any section below to copy its ready-made row.
+        </div>`;
+
+    listEl.innerHTML = syncNotice + filteredSections
       .map((sec, idx) => {
         const id = String(sec.ID || "");
         const visible = sec.Visible !== false;
@@ -5407,6 +5830,7 @@ function renderAdminItems() {
               </div>
             </div>
             <div class="admin-item-actions">
+              <button type="button" class="admin-btn-sm" data-admin-action="copy-sheet-row" data-id="${escapeHTML(id)}" title="Copy tab-separated row for Google Sheets Sections tab">Copy for Sheet</button>
               <button type="button" class="admin-btn-sm" data-admin-action="move-up" data-id="${escapeHTML(id)}" title="Move Up" ${idx === 0 ? "disabled" : ""}>↑</button>
               <button type="button" class="admin-btn-sm" data-admin-action="move-down" data-id="${escapeHTML(id)}" title="Move Down" ${idx === filteredSections.length - 1 ? "disabled" : ""}>↓</button>
               <button type="button" class="admin-btn-sm" data-admin-action="edit" data-id="${escapeHTML(id)}">Edit</button>
@@ -6671,10 +7095,11 @@ function initPastorAdmin() {
     const tabBtn = event.target.closest("[data-admin-tab]");
     if (tabBtn) {
       const targetTab = tabBtn.dataset.adminTab;
-      adminActiveTab = targetTab === "sections" ? "sections" : targetTab === "playlists" ? "playlists" : "videos";
+      adminActiveTab = targetTab === "qr" ? "qr" : targetTab === "sections" ? "sections" : targetTab === "playlists" ? "playlists" : "videos";
       document.getElementById("adminTabVideosBtn")?.classList.toggle("active", adminActiveTab === "videos");
       document.getElementById("adminTabPlaylistsBtn")?.classList.toggle("active", adminActiveTab === "playlists");
       document.getElementById("adminTabSectionsBtn")?.classList.toggle("active", adminActiveTab === "sections");
+      document.getElementById("adminTabQrBtn")?.classList.toggle("active", adminActiveTab === "qr");
       document.getElementById("adminVideoEditorPanel").hidden = true;
       document.getElementById("adminPlaylistEditorPanel").hidden = true;
       const secPanel = document.getElementById("adminSectionEditorPanel");
@@ -6682,6 +7107,9 @@ function initPastorAdmin() {
       adminConfirmDeleteKey = "";
       renderAdminStats();
       renderAdminItems();
+      if (adminActiveTab === "qr") {
+        loadAdminQrAndDevices();
+      }
       return;
     }
 
@@ -6690,7 +7118,21 @@ function initPastorAdmin() {
     const action = actionBtn.dataset.adminAction;
     const id = actionBtn.dataset.id || "";
 
-    if (action === "edit") {
+    if (action === "revoke-device") {
+      if (!isUnifiedAuthActive() || !id) return;
+      actionBtn.disabled = true;
+      actionBtn.textContent = "Revoking...";
+      window.shalomAuth.gasPost("revokeDevice", { deviceId: id }).then(async ({ ok, data }) => {
+        if (ok && data?.success) {
+          showToast("Device revoked — access removed");
+          await loadAdminQrAndDevices();
+        } else {
+          actionBtn.disabled = false;
+          actionBtn.textContent = "Revoke";
+          showToast(data?.message || "Could not revoke device");
+        }
+      });
+    } else if (action === "edit") {
       if (adminActiveTab === "sections") {
         const sec = (adminLibraryState.sections || []).find(s => s.ID === id);
         if (sec) openSectionEditor(sec);
@@ -6701,6 +7143,54 @@ function initPastorAdmin() {
         const playlist = adminLibraryState.playlists.find(p => p.ID === id);
         if (playlist) openPlaylistEditor(playlist);
       }
+    } else if (action === "copy-sheet-row") {
+      const sec = (adminLibraryState.sections || []).find(s => s.ID === id);
+      if (!sec) return;
+      const vidMap = new Map();
+      (adminLibraryState.videos || []).forEach(v => {
+        const yt = extractYouTubeID(v);
+        if (v.ID && yt) vidMap.set(String(v.ID), yt);
+      });
+      const resolvedRefs = (Array.isArray(sec.Video_IDs) ? sec.Video_IDs : [])
+        .map(ref => vidMap.get(String(ref)) || String(ref || "").trim())
+        .filter(Boolean);
+      const cleanCell = val => String(val ?? "").replace(/[\t\r\n]+/g, " ").trim();
+      const tsvRow = [
+        cleanCell(sec.ID),
+        cleanCell(sec.Title),
+        cleanCell(sec.Subtitle),
+        cleanCell(sec.Description),
+        cleanCell(resolvedRefs.join(",")),
+        cleanCell(sec.Category_Filter),
+        cleanCell(sec.Layout === "grid" ? "grid" : "row"),
+        cleanCell(Number(sec.Order) || 1),
+        cleanCell(sec.Date_Added || new Date().toISOString().slice(0, 10)),
+        sec.Visible === false ? "FALSE" : "TRUE"
+      ].join("\t");
+      const done = () => showToast("Row copied! Paste into row A of your Google Sheet Sections tab.");
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(tsvRow).then(done).catch(() => {
+          const ta = document.createElement("textarea");
+          ta.value = tsvRow;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          done();
+        });
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = tsvRow;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        done();
+      }
     } else if (action === "move-up" || action === "move-down") {
       const sorted = (adminLibraryState.sections || [])
         .slice()
@@ -6709,6 +7199,42 @@ function initPastorAdmin() {
       const swapIdx = action === "move-up" ? idx - 1 : idx + 1;
       if (idx === -1 || swapIdx < 0 || swapIdx >= sorted.length) return;
       [sorted[idx], sorted[swapIdx]] = [sorted[swapIdx], sorted[idx]];
+
+      if (isUnifiedAuthActive()) {
+        (async () => {
+          let allOk = true;
+          for (let i = 0; i < sorted.length; i++) {
+            const sec = sorted[i];
+            const res = await window.shalomAuth.gasPost("upsertSection", {
+              id: sec.ID,
+              item: {
+                ID: sec.ID,
+                Title: sec.Title || "",
+                Subtitle: sec.Subtitle || "",
+                Description: sec.Description || "",
+                Video_IDs: JSON.stringify(Array.isArray(sec.Video_IDs) ? sec.Video_IDs : []),
+                Category_Filter: sec.Category_Filter || "",
+                Layout: sec.Layout === "grid" ? "grid" : "row",
+                Order: i + 1,
+                Date_Added: sec.Date_Added || new Date().toISOString().slice(0, 10),
+                Visible: sec.Visible !== false
+              }
+            });
+            if (!res.ok) {
+              allOk = false;
+              showToast(res.data?.message || "Could not reorder sections");
+              break;
+            }
+          }
+          if (allOk) {
+            showToast("Section order updated & saved to Google Sheet");
+            await loadAdminLibrary();
+            loadLibrary(true);
+          }
+        })();
+        return;
+      }
+
       const orderIds = sorted.map(s => s.ID);
       adminApiFetch("./api/admin/sections/reorder", {
         method: "POST",
@@ -6732,6 +7258,30 @@ function initPastorAdmin() {
       const item = list.find(entry => entry.ID === id);
       if (!item) return;
       const nextVisible = item.Visible === false;
+
+      if (isUnifiedAuthActive()) {
+        const gasAction =
+          adminActiveTab === "sections"
+            ? "upsertSection"
+            : adminActiveTab === "videos"
+            ? "upsertVideo"
+            : "upsertPlaylist";
+        const updatedItem = { ...item, Visible: nextVisible };
+        if (adminActiveTab === "sections") {
+          updatedItem.Video_IDs = JSON.stringify(Array.isArray(item.Video_IDs) ? item.Video_IDs : []);
+        }
+        window.shalomAuth.gasPost(gasAction, { id, item: updatedItem }).then(async ({ ok, data }) => {
+          if (ok && data?.success) {
+            showToast(nextVisible ? "Now visible & synced" : "Hidden from library & synced");
+            await loadAdminLibrary();
+            loadLibrary(true);
+          } else {
+            showToast(data?.message || "Could not update visibility");
+          }
+        });
+        return;
+      }
+
       const endpoint =
         adminActiveTab === "sections"
           ? `./api/admin/sections/${encodeURIComponent(id)}`
@@ -6757,6 +7307,33 @@ function initPastorAdmin() {
       adminConfirmDeleteKey = "";
       renderAdminItems();
     } else if (action === "confirm-delete") {
+      if (isUnifiedAuthActive()) {
+        const gasAction =
+          adminActiveTab === "sections"
+            ? "deleteSection"
+            : adminActiveTab === "videos"
+            ? "deleteVideo"
+            : "deletePlaylist";
+        window.shalomAuth.gasPost(gasAction, { id }).then(async ({ ok, data }) => {
+          adminConfirmDeleteKey = "";
+          if (ok && data?.success) {
+            const deletedLabel =
+              adminActiveTab === "sections"
+                ? "Custom section deleted"
+                : adminActiveTab === "videos"
+                ? "Video deleted"
+                : "Playlist deleted";
+            showToast(`${deletedLabel} & synced`);
+            await loadAdminLibrary();
+            loadLibrary(true);
+          } else {
+            showToast(data?.message || "Delete failed");
+            renderAdminItems();
+          }
+        });
+        return;
+      }
+
       const endpoint =
         adminActiveTab === "sections"
           ? `./api/admin/sections/${encodeURIComponent(id)}`
@@ -6818,8 +7395,36 @@ function initPastorAdmin() {
   document.getElementById("adminLoginForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     showAdminBoxError("adminLoginError", "");
+    const usernameInput = document.getElementById("adminLoginUsername");
     const pwInput = document.getElementById("adminLoginPassword");
-    const pw = pwInput.value;
+    const username = String(usernameInput?.value || "").trim().toLowerCase();
+    const pw = String(pwInput?.value || "");
+
+    if (isUnifiedAuthActive()) {
+      if (!username || !pw) {
+        showAdminBoxError("adminLoginError", "Please enter your Admin username and password.");
+        return;
+      }
+      const { ok, data } = await window.shalomAuth.gasPost(
+        "adminLogin",
+        { username, password: pw },
+        { omitToken: true, skipAutoLogout: true }
+      );
+      if (ok && data.success && data.token && data.user) {
+        if (pwInput) pwInput.value = "";
+        adminBearerToken = data.token;
+        if (typeof window.shalomAuth.applySession === "function") {
+          window.shalomAuth.applySession(data.user, data.token, data.expiresAt, { isFreshLogin: false });
+        }
+        showToast("Welcome, Pastor");
+        setAdminScreen("dashboard");
+        await loadAdminLibrary();
+        loadLibrary(true);
+      } else {
+        showAdminBoxError("adminLoginError", data.message || "Invalid Admin username or password.");
+      }
+      return;
+    }
 
     const { ok, data } = await adminApiFetch("./api/admin/login", {
       method: "POST",
@@ -6850,10 +7455,12 @@ function initPastorAdmin() {
     hideEl("adminVideoEditorPanel");
     hideEl("adminSectionEditorPanel");
     hideEl("adminPlaylistEditorPanel");
+    hideEl("adminQrDevicesPanel");
     hideEl("adminViewerPwPanel");
     hideEl("adminChangePwPanel");
     hideEl("adminSheetSyncPanel");
     hideEl("adminLivePanel");
+    clearAdminQrToken();
     if (window.shalomAuth && typeof window.shalomAuth.logout === "function") {
       await window.shalomAuth.logout();
       return;
@@ -6863,7 +7470,9 @@ function initPastorAdmin() {
   });
 
   document.getElementById("adminNewItemBtn")?.addEventListener("click", () => {
-    if (adminActiveTab === "sections") {
+    if (adminActiveTab === "qr") {
+      generateNewUniversalQr();
+    } else if (adminActiveTab === "sections") {
       openSectionEditor(null);
     } else if (adminActiveTab === "videos") {
       openVideoEditor(null);
@@ -7130,6 +7739,25 @@ function initPastorAdmin() {
     const currentPassword = document.getElementById("adminCurrentPwInput").value;
     const newPassword = document.getElementById("adminNewPwInput").value;
 
+    if (isUnifiedAuthActive()) {
+      const { ok, data } = await window.shalomAuth.gasPost("changeAdminPassword", {
+        currentPassword,
+        newPassword
+      });
+      if (ok && data.success) {
+        if (data.token && data.user && typeof window.shalomAuth.applySession === "function") {
+          adminBearerToken = data.token;
+          window.shalomAuth.applySession(data.user, data.token, data.expiresAt, { isFreshLogin: false });
+        }
+        e.target.reset();
+        document.getElementById("adminChangePwPanel").hidden = true;
+        showToast("Admin password updated & other sessions signed out");
+      } else {
+        showAdminBoxError("adminChangePwError", data.message || "Could not update password.");
+      }
+      return;
+    }
+
     const { ok, data } = await adminApiFetch("./api/admin/change-password", {
       method: "POST",
       body: JSON.stringify({ currentPassword, newPassword })
@@ -7200,6 +7828,56 @@ function initPastorAdmin() {
     }
   });
 
+  document.getElementById("adminGenerateQrBtn")?.addEventListener("click", () => {
+    generateNewUniversalQr();
+  });
+
+  document.getElementById("adminQrRefreshBtn")?.addEventListener("click", () => {
+    loadAdminQrAndDevices();
+  });
+
+  document.getElementById("adminDownloadQrBtn")?.addEventListener("click", () => {
+    downloadAdminQrPng();
+  });
+
+  document.getElementById("adminRevokeAllDevicesBtn")?.addEventListener("click", async (event) => {
+    const btn = event.currentTarget;
+    if (!isUnifiedAuthActive()) {
+      showAdminBoxError("adminQrError", "Unified Apps Script backend is not configured.");
+      return;
+    }
+    if (!adminQrState.revokeAllArmed) {
+      adminQrState.revokeAllArmed = true;
+      btn.textContent = "Confirm Revoke All?";
+      if (adminQrState.revokeAllTimer) clearTimeout(adminQrState.revokeAllTimer);
+      adminQrState.revokeAllTimer = setTimeout(() => {
+        adminQrState.revokeAllArmed = false;
+        btn.textContent = "Revoke All Devices";
+      }, 5000);
+      return;
+    }
+    adminQrState.revokeAllArmed = false;
+    if (adminQrState.revokeAllTimer) {
+      clearTimeout(adminQrState.revokeAllTimer);
+      adminQrState.revokeAllTimer = null;
+    }
+    btn.disabled = true;
+    btn.textContent = "Revoking...";
+    try {
+      const { ok, data } = await window.shalomAuth.gasPost("revokeAllDevices", {}, { timeoutMs: 20000 });
+      if (ok && data?.success) {
+        const count = Number(data.revokedCount || 0);
+        showToast(count ? `Revoked ${count} device${count === 1 ? "" : "s"}` : "No active devices to revoke");
+        await loadAdminQrAndDevices();
+      } else {
+        showAdminBoxError("adminQrError", data?.message || "Could not revoke devices.");
+      }
+    } finally {
+      btn.textContent = "Revoke All Devices";
+      renderAdminDevicesList();
+    }
+  });
+
   document.getElementById("adminSectionQuickAddBtn")?.addEventListener("click", async () => {
     showAdminBoxError("adminSectionFormError", "");
     const urlInput = document.getElementById("adminSectionQuickUrl");
@@ -7216,18 +7894,34 @@ function initPastorAdmin() {
     if (btn) btn.disabled = true;
     try {
       const cat = document.getElementById("adminSectionCategoryFilter")?.value.trim() || "Message";
-      const { ok, data } = await adminApiFetch("./api/admin/videos", {
-        method: "POST",
-        body: JSON.stringify({
+      let ok = false;
+      let data = {};
+      if (isUnifiedAuthActive()) {
+        const ytId = extractAnyYouTubeVideoId(ytUrl) || "";
+        const item = {
           Title: vidTitle,
           YouTube_URL: ytUrl,
+          YouTube_ID: ytId,
           Category: cat,
+          Date_Added: new Date().toISOString().slice(0, 10),
           Visible: true
-        })
-      });
-      if (ok && data?.success && data.video) {
-        adminLibraryState.videos.unshift(data.video);
-        const newId = String(data.video.ID || "");
+        };
+        ({ ok, data } = await window.shalomAuth.gasPost("upsertVideo", { item }));
+      } else {
+        ({ ok, data } = await adminApiFetch("./api/admin/videos", {
+          method: "POST",
+          body: JSON.stringify({
+            Title: vidTitle,
+            YouTube_URL: ytUrl,
+            Category: cat,
+            Visible: true
+          })
+        }));
+      }
+      const addedVideo = data?.video || data?.item;
+      if (ok && data?.success && addedVideo) {
+        adminLibraryState.videos.unshift(addedVideo);
+        const newId = String(addedVideo.ID || "");
         if (newId && !adminSectionSelectedIds.includes(newId)) {
           adminSectionSelectedIds.unshift(newId);
         }
@@ -7261,21 +7955,36 @@ function initPastorAdmin() {
       Visible: document.getElementById("adminSectionVisible").checked
     };
 
-    const endpoint = editId
-      ? `./api/admin/sections/${encodeURIComponent(editId)}`
-      : "./api/admin/sections";
-    const method = editId ? "PUT" : "POST";
-
     if (saveBtn) saveBtn.disabled = true;
     try {
-      const { ok, data } = await adminApiFetch(endpoint, {
-        method,
-        body: JSON.stringify(payload)
-      });
+      let ok = false;
+      let data = {};
+      if (isUnifiedAuthActive()) {
+        const existing = editId ? (adminLibraryState.sections || []).find(s => s.ID === editId) : null;
+        const gasItem = {
+          ...(existing || {}),
+          ...payload,
+          ID: editId || undefined,
+          Video_IDs: JSON.stringify(adminSectionSelectedIds),
+          Date_Added: existing?.Date_Added || new Date().toISOString().slice(0, 10)
+        };
+        ({ ok, data } = await window.shalomAuth.gasPost("upsertSection", { id: editId || undefined, item: gasItem }));
+      } else {
+        const endpoint = editId
+          ? `./api/admin/sections/${encodeURIComponent(editId)}`
+          : "./api/admin/sections";
+        const method = editId ? "PUT" : "POST";
+        ({ ok, data } = await adminApiFetch(endpoint, {
+          method,
+          body: JSON.stringify(payload)
+        }));
+      }
 
       if (ok && data.success) {
         document.getElementById("adminSectionEditorPanel").hidden = true;
-        showToast(formatSheetSyncToast(editId ? "Custom section updated" : "Custom section added", data.sheetSync));
+        showToast(isUnifiedAuthActive()
+          ? (editId ? "Custom section updated & synced" : "Custom section added & synced")
+          : formatSheetSyncToast(editId ? "Custom section updated" : "Custom section added", data.sheetSync));
         await loadAdminLibrary();
         loadLibrary(true);
       } else {
@@ -7310,51 +8019,75 @@ function initPastorAdmin() {
         .filter(Boolean)
     );
 
-    const endpoint = editId ? `./api/admin/videos/${encodeURIComponent(editId)}` : "./api/admin/videos";
-    const method = editId ? "PUT" : "POST";
-
     if (saveBtn) saveBtn.disabled = true;
     try {
-      const { ok, data } = await adminApiFetch(endpoint, {
-        method,
-        body: JSON.stringify(payload)
-      });
+      let ok = false;
+      let data = {};
+      if (isUnifiedAuthActive()) {
+        const ytId = extractAnyYouTubeVideoId(payload.YouTube_URL) || "";
+        const gasItem = {
+          ...payload,
+          ID: editId || undefined,
+          YouTube_ID: ytId,
+          Date_Added: payload.Date_Added || new Date().toISOString().slice(0, 10)
+        };
+        ({ ok, data } = await window.shalomAuth.gasPost("upsertVideo", { id: editId || undefined, item: gasItem }));
+      } else {
+        const endpoint = editId ? `./api/admin/videos/${encodeURIComponent(editId)}` : "./api/admin/videos";
+        const method = editId ? "PUT" : "POST";
+        ({ ok, data } = await adminApiFetch(endpoint, {
+          method,
+          body: JSON.stringify(payload)
+        }));
+      }
 
       if (ok && data.success) {
-        const savedVideoId = String(data.video?.ID || editId || "").trim();
-        const savedYtId = String(data.video?.YouTube_ID || "").trim();
+        const savedVideo = data.video || data.item;
+        const savedVideoId = String(savedVideo?.ID || editId || "").trim();
+        const savedYtId = String(savedVideo?.YouTube_ID || extractAnyYouTubeVideoId(payload.YouTube_URL) || "").trim();
 
         if (savedVideoId && (adminLibraryState.sections || []).length) {
-          const updates = [];
           for (const sec of adminLibraryState.sections) {
             const currentIds = Array.isArray(sec.Video_IDs) ? [...sec.Video_IDs] : [];
             const currentlyHas =
               currentIds.includes(savedVideoId) || (savedYtId && currentIds.includes(savedYtId));
             const wantsHave = selectedSecIds.has(String(sec.ID || ""));
             if (wantsHave && !currentlyHas) {
-              updates.push(
-                adminApiFetch(`./api/admin/sections/${encodeURIComponent(sec.ID)}`, {
+              const nextIds = [savedVideoId, ...currentIds];
+              if (isUnifiedAuthActive()) {
+                await window.shalomAuth.gasPost("upsertSection", {
+                  id: sec.ID,
+                  item: { ...sec, Video_IDs: JSON.stringify(nextIds) }
+                }).catch(() => {});
+              } else {
+                await adminApiFetch(`./api/admin/sections/${encodeURIComponent(sec.ID)}`, {
                   method: "PUT",
-                  body: JSON.stringify({ Video_IDs: [savedVideoId, ...currentIds] })
-                })
-              );
+                  body: JSON.stringify({ Video_IDs: nextIds })
+                }).catch(() => {});
+              }
             } else if (!wantsHave && currentlyHas) {
               const nextIds = currentIds.filter(x => x !== savedVideoId && x !== savedYtId);
               if (nextIds.length || sec.Category_Filter) {
-                updates.push(
-                  adminApiFetch(`./api/admin/sections/${encodeURIComponent(sec.ID)}`, {
+                if (isUnifiedAuthActive()) {
+                  await window.shalomAuth.gasPost("upsertSection", {
+                    id: sec.ID,
+                    item: { ...sec, Video_IDs: JSON.stringify(nextIds) }
+                  }).catch(() => {});
+                } else {
+                  await adminApiFetch(`./api/admin/sections/${encodeURIComponent(sec.ID)}`, {
                     method: "PUT",
                     body: JSON.stringify({ Video_IDs: nextIds })
-                  })
-                );
+                  }).catch(() => {});
+                }
               }
             }
           }
-          if (updates.length) await Promise.allSettled(updates);
         }
 
         document.getElementById("adminVideoEditorPanel").hidden = true;
-        showToast(formatSheetSyncToast(editId ? "Video updated" : "Video added", data.sheetSync));
+        showToast(isUnifiedAuthActive()
+          ? (editId ? "Video updated & synced" : "Video added & synced")
+          : formatSheetSyncToast(editId ? "Video updated" : "Video added", data.sheetSync));
         await loadAdminLibrary();
         loadLibrary(true);
       } else {
@@ -7384,21 +8117,33 @@ function initPastorAdmin() {
       Featured: document.getElementById("adminPlaylistFeatured").checked
     };
 
-    const endpoint = editId
-      ? `./api/admin/playlists/${encodeURIComponent(editId)}`
-      : "./api/admin/playlists";
-    const method = editId ? "PUT" : "POST";
-
     if (saveBtn) saveBtn.disabled = true;
     try {
-      const { ok, data } = await adminApiFetch(endpoint, {
-        method,
-        body: JSON.stringify(payload)
-      });
+      let ok = false;
+      let data = {};
+      if (isUnifiedAuthActive()) {
+        const gasItem = {
+          ...payload,
+          ID: editId || undefined,
+          Date_Added: payload.Date_Added || new Date().toISOString().slice(0, 10)
+        };
+        ({ ok, data } = await window.shalomAuth.gasPost("upsertPlaylist", { id: editId || undefined, item: gasItem }));
+      } else {
+        const endpoint = editId
+          ? `./api/admin/playlists/${encodeURIComponent(editId)}`
+          : "./api/admin/playlists";
+        const method = editId ? "PUT" : "POST";
+        ({ ok, data } = await adminApiFetch(endpoint, {
+          method,
+          body: JSON.stringify(payload)
+        }));
+      }
 
       if (ok && data.success) {
         document.getElementById("adminPlaylistEditorPanel").hidden = true;
-        showToast(formatSheetSyncToast(editId ? "Playlist updated" : "Playlist added", data.sheetSync));
+        showToast(isUnifiedAuthActive()
+          ? (editId ? "Playlist updated & synced" : "Playlist added & synced")
+          : formatSheetSyncToast(editId ? "Playlist updated" : "Playlist added", data.sheetSync));
         await loadAdminLibrary();
         loadLibrary(true);
       } else {
@@ -7484,8 +8229,14 @@ document.addEventListener("DOMContentLoaded", () => {
       },
       onLogout: () => {
         adminBearerToken = null;
+        isFetchingLibrary = false;
+        pendingForceRefresh = false;
+        clearTimeout(requestTimeout);
+        clearAdminQrToken();
         libraryData = null;
-        adminLibraryState = { videos: [], playlists: [] };
+        adminLibraryState = { videos: [], playlists: [], sections: [], devices: [] };
+        const homeCustomSections = document.getElementById("homeCustomSections");
+        if (homeCustomSections) homeCustomSections.innerHTML = "";
         if (typeof showView === "function") showView("home");
       }
     });
@@ -7607,7 +8358,7 @@ async function getInstalledAppVersion() {
   }
   if (configured && !/^__.*__$/.test(configured)) return configured;
   if (webConfigured) return webConfigured;
-  return "1.0.56";
+  return "1.0.60";
 }
 
 function setUpdateStatus(message, hasUpdate = false) {

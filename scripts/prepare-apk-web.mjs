@@ -17,7 +17,9 @@ const REQUIRED_FILES = [
   "version.json",
   "logo.png",
   "app-icon-192.png",
-  "app-icon-512.png"
+  "app-icon-512.png",
+  "vendor/jsQR.js",
+  "vendor/qrcode.js"
 ];
 
 const OPTIONAL_FILES = [
@@ -35,7 +37,9 @@ for (const file of REQUIRED_FILES) {
   if (!fs.existsSync(src)) {
     throw new Error(`Required web asset missing: ${file}`);
   }
-  fs.copyFileSync(src, path.join(OUT_DIR, file));
+  const dest = path.join(OUT_DIR, file);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(src, dest);
 }
 
 const copiedOptional = [];

@@ -92,7 +92,7 @@ app.use(express.json({ limit: "256kb" }));
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
 
   const requestOrigin = normalizeOrigin(req.headers.origin);
   if (requestOrigin && ALLOWED_ORIGINS.has(requestOrigin)) {
@@ -2059,6 +2059,185 @@ app.all(
     });
   }
 );
+
+const GAS_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/i;
+const ALLOWED_GAS_ACTIONS = new Set([
+  "health",
+  "adminLogin",
+  "authorizeDeviceWithQr",
+  "verifySession",
+  "verifyDevice",
+  "logout",
+  "getLibrary",
+  "generateAccessQr",
+  "getActiveQrStatus",
+  "listDevices",
+  "revokeDevice",
+  "revokeAllDevices",
+  "changeAdminPassword",
+  "upsertVideo",
+  "deleteVideo",
+  "upsertPlaylist",
+  "deletePlaylist",
+  "upsertSection",
+  "deleteSection"
+]);
+
+function getConfiguredUnifiedGasUrl() {
+  const fromEnv = String(process.env.UNIFIED_API_URL || "").trim();
+  if (GAS_URL_RE.test(fromEnv)) return fromEnv;
+  try {
+    const cfg = fs.readFileSync(path.join(__dirname, "app-config.js"), "utf8");
+    const match = cfg.match(/SHALOM_UNIFIED_API_URL\s*=\s*["']([^"']+)["']/);
+    if (match && GAS_URL_RE.test(match[1].trim())) {
+      return match[1].trim();
+    }
+  } catch {}
+  return "";
+}
+
+function extractGasHtmlError(html, status) {
+  const raw = String(html || "");
+  if (/accounts\.google\.com|ServiceLogin|Sign in - Google Accounts/i.test(raw)) {
+    return "Google Apps Script returned a Sign-In page. Redeploy Code.gs with Execute as: Me and Who has access: Anyone.";
+  }
+  const exMatch = raw.match(/((?:Exception|TypeError|ReferenceError|SyntaxError|Error)\s*:\s*[^<\n]{3,200})/i);
+  if (exMatch && exMatch[1]) {
+    return `Apps Script error: ${exMatch[1].replace(/\s+/g, " ").trim()}`;
+  }
+  if (/Script function not found/i.test(raw)) {
+    return "Apps Script error: doPost function not found. Paste /google-apps-script/Code.gs and deploy a New version.";
+  }
+  if (/You do not have permission|access denied|Authorization required/i.test(raw)) {
+    return "Apps Script permission error. Open Apps Script editor, run seedInitialAdmin() or any function to grant sheet permissions, then deploy a New version.";
+  }
+  const titleMatch = raw.match(/<title[^>]*>([^<]{1,120})<\/title>/i);
+  const titleText = titleMatch ? titleMatch[1].replace(/\s+/g, " ").trim() : "";
+  if (titleText && !/^Google$/i.test(titleText)) {
+    return `Apps Script returned HTML (HTTP ${status}): ${titleText}. Ensure Code.gs is deployed as a New version with access set to Anyone.`;
+  }
+  return `Apps Script returned a non-JSON response (HTTP ${status}). Ensure Code.gs is deployed as a New version with access set to Anyone.`;
+}
+
+async function verifyGasToken(targetUrl, token) {
+  const cleanToken = String(token || "").trim();
+  if (!cleanToken) return { ok: false, response: { success: false, code: "UNAUTHORIZED", message: "Authorization required." } };
+  const verifyAction = cleanToken.startsWith("dev_tok_") ? "verifyDevice" : "verifySession";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(targetUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8",
+        "Accept": "application/json, text/plain, */*"
+      },
+      body: JSON.stringify({ action: verifyAction, token: cleanToken }),
+      redirect: "follow",
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    const data = JSON.parse(await res.text());
+    if (res.ok && data && data.success && data.user) {
+      return { ok: true, user: data.user, role: data.user.role || data.role || "device" };
+    }
+    return {
+      ok: false,
+      response: data && typeof data === "object"
+        ? data
+        : { success: false, code: "UNAUTHORIZED", message: "Session expired or device revoked." }
+    };
+  } catch {
+    clearTimeout(timer);
+    return { ok: false, transient: true, response: { success: false, code: "UPSTREAM_ERROR", message: "Could not verify authorization with Apps Script." } };
+  }
+}
+
+app.post("/api/gas-proxy", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const targetUrl = getConfiguredUnifiedGasUrl();
+  if (!targetUrl) {
+    return res.status(503).json({
+      success: false,
+      code: "NO_API_URL",
+      message: "Unified Apps Script URL is not configured."
+    });
+  }
+
+  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : null;
+  const action = body ? String(body.action || "").trim() : "";
+  if (!body || !ALLOWED_GAS_ACTIONS.has(action)) {
+    return res.status(400).json({
+      success: false,
+      code: "INVALID_ACTION",
+      message: "Unsupported API action."
+    });
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 28000);
+  try {
+    const upstream = await fetch(targetUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8",
+        "Accept": "application/json, text/plain, */*"
+      },
+      body: JSON.stringify(body),
+      redirect: "follow",
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    const text = await upstream.text();
+    try {
+      const data = JSON.parse(text);
+      return res.status(upstream.ok ? 200 : upstream.status).json(data);
+    } catch {
+      const diag = extractGasHtmlError(text, upstream.status);
+
+      // Recovery path: when Apps Script v2.0 has not yet been re-authorized for cross-sheet
+      // openById(LIBRARY_SPREADSHEET_ID), verify the caller's token strictly with Apps Script
+      // first, then serve the real Video Library spreadsheet only if verified.
+      if (action === "getLibrary" && body.token) {
+        const verified = await verifyGasToken(targetUrl, body.token);
+        if (!verified.ok) {
+          return res.status(verified.transient ? 502 : 401).json(verified.response);
+        }
+        const allowHidden = Boolean(body.includeHidden) && verified.role === "admin";
+        try {
+          const lib = await getMergedLibrary({ includeHidden: allowHidden, forceRefresh: false });
+          return res.status(200).json({
+            success: true,
+            updatedAt: new Date().toISOString(),
+            videos: lib.videos || [],
+            playlists: lib.playlists || [],
+            sections: lib.sections || []
+          });
+        } catch (libErr) {
+          console.warn("[gas-proxy] verified library fallback failed:", libErr && libErr.message ? libErr.message : libErr);
+        }
+      }
+
+      console.warn(`[gas-proxy] non-JSON for action=${action} status=${upstream.status} ct=${upstream.headers.get("content-type")} diag=${diag}`);
+      return res.status(502).json({
+        success: false,
+        code: "INVALID_RESPONSE",
+        upstreamStatus: upstream.status,
+        message: diag
+      });
+    }
+  } catch (err) {
+    clearTimeout(timer);
+    const timedOut = err && err.name === "AbortError";
+    return res.status(timedOut ? 504 : 502).json({
+      success: false,
+      code: timedOut ? "TIMEOUT" : "UPSTREAM_ERROR",
+      message: timedOut
+        ? "Google Apps Script took too long to respond. Please try again."
+        : "Could not reach Google Apps Script from the server."
+    });
+  }
+});
 
 app.use("/api", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
