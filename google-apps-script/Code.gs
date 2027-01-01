@@ -181,30 +181,41 @@ function doPost(e) {
 
 /* ==================== SPREADSHEET HELPERS ==================== */
 
-function extractSpreadsheetId_(raw) {
-  var s = String(raw || "").trim();
+function extractSpreadsheetId_(raw, propName) {
+  var label = propName || "SPREADSHEET_ID";
+  var s = String(raw || "").trim().replace(/^["']+|["']+$/g, "").trim();
   if (!s) return "";
+  if (s.indexOf("/spreadsheets/d/e/") !== -1) {
+    throw new Error(label + " looks like a Published URL (/d/e/...). Copy the ID from the normal Google Sheet editor URL: https://docs.google.com/spreadsheets/d/YOUR_ID/edit");
+  }
+  if (s.indexOf("script.google.com") !== -1) {
+    throw new Error(label + " looks like an Apps Script URL, not a Google Sheet ID. Copy the ID from the Google Sheet URL: https://docs.google.com/spreadsheets/d/YOUR_ID/edit");
+  }
   var match = s.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
   if (match && match[1]) return match[1];
-  return s;
+  return s.split(/[\/?#&\s]/)[0];
 }
 
 function getDbSpreadsheet_() {
-  var prop = extractSpreadsheetId_(PropertiesService.getScriptProperties().getProperty("DB_SPREADSHEET_ID"));
+  var prop = extractSpreadsheetId_(PropertiesService.getScriptProperties().getProperty("DB_SPREADSHEET_ID"), "DB_SPREADSHEET_ID");
   if (prop) return SpreadsheetApp.openById(prop);
   return SpreadsheetApp.getActiveSpreadsheet();
 }
 
 function getLibrarySpreadsheet_() {
   var raw = PropertiesService.getScriptProperties().getProperty("LIBRARY_SPREADSHEET_ID");
-  var id = extractSpreadsheetId_(raw);
+  var id = extractSpreadsheetId_(raw, "LIBRARY_SPREADSHEET_ID");
   if (!id) {
     throw new Error("LIBRARY_SPREADSHEET_ID is not configured in Apps Script Project Settings -> Script Properties.");
   }
   try {
     return SpreadsheetApp.openById(id);
   } catch (err) {
-    throw new Error("Cannot open Video Library spreadsheet (LIBRARY_SPREADSHEET_ID). Run authorizeAllSpreadsheets() in the Apps Script editor, allow access, and ensure this spreadsheet is shared with the script owner.");
+    var detail = (err && err.message) ? String(err.message) : String(err || "Unknown error");
+    var hint = id.length < 20
+      ? " (ID looks too short — check you copied the full spreadsheet ID.)"
+      : "";
+    throw new Error("Cannot open Video Library spreadsheet (id=" + id + "). Google error: " + detail + hint);
   }
 }
 

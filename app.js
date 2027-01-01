@@ -5652,9 +5652,10 @@ async function loadAdminLibrary(forceRefresh = false) {
   const syncStatusEl = document.getElementById("adminSheetSyncStatus");
 
   if (isUnifiedAuthActive()) {
+    const fetchDevicesHere = adminActiveTab !== "qr";
     const [libRes, devRes] = await Promise.all([
-      window.shalomAuth.gasPost("getLibrary", { includeHidden: true }, { timeoutMs: 25000, retryOnTransient: true }),
-      window.shalomAuth.gasPost("listDevices", {}, { timeoutMs: 20000 })
+      window.shalomAuth.gasPost("getLibrary", { includeHidden: true }, { timeoutMs: 20000, retryOnTransient: true }),
+      fetchDevicesHere ? window.shalomAuth.gasPost("listDevices", {}, { timeoutMs: 18000 }) : Promise.resolve({ ok: false, data: {} })
     ]);
 
     adminSheetSyncConfigured = true;

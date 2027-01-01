@@ -12,8 +12,8 @@
       Script backend. Do NOT use temporary AI Studio preview URLs.
    ===================================================================== */
 
-window.SHALOM_UNIFIED_API_URL = "https://script.google.com/macros/s/AKfycbxetdGuiYWCIaMlME-0wOp-bzeKtu9qy-UqG-yep0sEygxJKvB0aXKSxeAc3oHBiRh2/exec";
+window.SHALOM_UNIFIED_API_URL = "https://script.google.com/macros/s/AKfycbwDQNX5PColQOdTPpborPZjff8S7mAu8gawXXgpcgm2wLLUR_ip882C9IU_Iw934FJn/exec";
 window.SHALOM_API_BASE = "";
-window.SHALOM_APP_VERSION = "1.0.61";
-window.SHALOM_BUILD_NUMBER = 61;
+window.SHALOM_APP_VERSION = "1.0.63";
+window.SHALOM_BUILD_NUMBER = 63;
 

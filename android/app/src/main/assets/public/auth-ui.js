@@ -159,19 +159,23 @@
       bodyObj.token = state.accessToken;
     }
 
-    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 25000;
+    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 18000;
     const canUseProxy = !isStaticFrontendHost();
 
     try {
       let result;
-      try {
-        // Prefer direct GAS on static hosts (GitHub Pages / Android APK); try same-origin proxy first if hosted on Express?
-        // Always try direct GAS first unless it hits a browser network/CORS error on a hosted Express origin.
+      if (canUseProxy) {
+        try {
+          result = await postGasViaTransport(bodyObj, true, timeoutMs);
+          if (result.res.status === 404 || result.res.status === 405) {
+            result = await postGasViaTransport(bodyObj, false, timeoutMs);
+          }
+        } catch (proxyErr) {
+          if (proxyErr && proxyErr.name === "AbortError") throw proxyErr;
+          result = await postGasViaTransport(bodyObj, false, timeoutMs);
+        }
+      } else {
         result = await postGasViaTransport(bodyObj, false, timeoutMs);
-      } catch (directErr) {
-        if (directErr && directErr.name === "AbortError") throw directErr;
-        if (!canUseProxy) throw directErr;
-        result = await postGasViaTransport(bodyObj, true, timeoutMs);
       }
 
       const { res, text } = result;
@@ -213,7 +217,8 @@
       return {
         ok: false,
         networkError: true,
-        transient: true,
+        timedOut,
+        transient: !timedOut,
         data: {
           success: false,
           code: timedOut ? "TIMEOUT" : "NETWORK_ERROR",
@@ -227,10 +232,10 @@
 
   async function gasPost(action, payload = {}, options = {}) {
     const first = await gasPostOnce(action, payload, options);
-    if (first.ok || !options.retryOnTransient || !first.transient || navigator.onLine === false) {
+    if (first.ok || first.timedOut || !options.retryOnTransient || !first.transient || navigator.onLine === false) {
       return first;
     }
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await new Promise((resolve) => setTimeout(resolve, 450));
     return gasPostOnce(action, payload, options);
   }
 
@@ -645,7 +650,7 @@
       const { ok, data } = await gasPost(
         "authorizeDeviceWithQr",
         { qrToken, deviceName },
-        { omitToken: true, skipAutoLogout: true, timeoutMs: 25000, retryOnTransient: true }
+        { omitToken: true, skipAutoLogout: true, timeoutMs: 18000, retryOnTransient: true }
       );
 
       if (ok && data && data.success && (data.deviceToken || data.token)) {

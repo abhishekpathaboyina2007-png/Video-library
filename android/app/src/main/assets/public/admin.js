@@ -84,24 +84,55 @@ async function gasPost(action, payload = {}, options = {}) {
   if (!options.omitToken && !bodyObj.token && adminToken) {
     bodyObj.token = adminToken;
   }
+  const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 18000;
+  const fetchWithTimeout = async (target, init) => {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      return await fetch(target, { ...init, signal: controller ? controller.signal : undefined });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
   try {
     let res;
-    try {
-      res = await fetch(url, {
+    if (!isStaticAdminHost()) {
+      try {
+        res = await fetchWithTimeout(resolveAdminApiUrl("/api/gas-proxy"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Requested-With": "ShalomTabernacle" },
+          body: JSON.stringify(bodyObj),
+          credentials: "same-origin"
+        });
+        if (res.status === 404 || res.status === 405) {
+          res = await fetchWithTimeout(url, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(bodyObj),
+            mode: "cors",
+            credentials: "omit",
+            redirect: "follow"
+          });
+        }
+      } catch (proxyErr) {
+        if (proxyErr && proxyErr.name === "AbortError") throw proxyErr;
+        res = await fetchWithTimeout(url, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(bodyObj),
+          mode: "cors",
+          credentials: "omit",
+          redirect: "follow"
+        });
+      }
+    } else {
+      res = await fetchWithTimeout(url, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(bodyObj),
         mode: "cors",
         credentials: "omit",
         redirect: "follow"
-      });
-    } catch (directErr) {
-      if (isStaticAdminHost()) throw directErr;
-      res = await fetch(resolveAdminApiUrl("/api/gas-proxy"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Requested-With": "ShalomTabernacle" },
-        body: JSON.stringify(bodyObj),
-        credentials: "same-origin"
       });
     }
     const text = await res.text();
@@ -120,8 +151,18 @@ async function gasPost(action, payload = {}, options = {}) {
       statusText.textContent = data.message || "Session expired. Please sign in again.";
     }
     return { ok: res.ok && Boolean(data && data.success), data };
-  } catch {
-    return { ok: false, data: { success: false, message: "Could not reach Google Apps Script API." } };
+  } catch (err) {
+    const timedOut = err && err.name === "AbortError";
+    return {
+      ok: false,
+      data: {
+        success: false,
+        code: timedOut ? "TIMEOUT" : "NETWORK_ERROR",
+        message: timedOut
+          ? "The church server took too long to respond. Please try again."
+          : "Could not reach Google Apps Script API."
+      }
+    };
   }
 }
 
