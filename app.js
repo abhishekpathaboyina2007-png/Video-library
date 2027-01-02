@@ -5269,17 +5269,22 @@ async function initIntroReveal() {
 let adminBearerToken = null;
 let adminEnvManaged = false;
 let adminActiveTab = "videos";
-let adminLibraryState = { videos: [], playlists: [], sections: [], devices: [] };
+let adminLibraryState = {
+  videos: [],
+  playlists: [],
+  sections: [],
+  devices: [],
+  members: [],
+  memberStats: { total: 0, pending: 0, approved: 0, rejected: 0 }
+};
 let adminConfirmDeleteKey = "";
 let adminSectionSelectedIds = [];
 let adminSheetSyncConfigured = false;
 const adminQrState = {
   qrToken: "",
-  expiresAt: null,
+  createdAt: null,
   active: false,
-  timerId: null,
-  revokeAllArmed: false,
-  revokeAllTimer: null
+  label: "Shalom Tabernacle Shared Church QR"
 };
 
 function isUnifiedAuthActive() {
@@ -5308,32 +5313,14 @@ function formatAdminTimestamp(raw) {
   }
 }
 
-function stopAdminQrCountdown() {
-  if (adminQrState.timerId) {
-    clearInterval(adminQrState.timerId);
-    adminQrState.timerId = null;
-  }
-}
+function stopAdminQrCountdown() {}
 
 function clearAdminQrToken() {
-  stopAdminQrCountdown();
   adminQrState.qrToken = "";
-  adminQrState.expiresAt = null;
+  adminQrState.createdAt = null;
   adminQrState.active = false;
-  if (adminQrState.revokeAllTimer) {
-    clearTimeout(adminQrState.revokeAllTimer);
-    adminQrState.revokeAllTimer = null;
-  }
-  adminQrState.revokeAllArmed = false;
   const dlBtn = document.getElementById("adminDownloadQrBtn");
   if (dlBtn) dlBtn.hidden = true;
-}
-
-function formatCountdownMmSs(ms) {
-  const totalSec = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(totalSec / 60);
-  const s = totalSec % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 function renderLocalQrSvg(container, text) {
@@ -5351,7 +5338,7 @@ function renderLocalQrSvg(container, text) {
     const svg = container.querySelector("svg");
     if (svg) {
       svg.setAttribute("role", "img");
-      svg.setAttribute("aria-label", "Shalom Tabernacle Universal Access QR Code");
+      svg.setAttribute("aria-label", "Shalom Tabernacle Shared Church QR Code");
     }
     return true;
   } catch {
@@ -5385,7 +5372,7 @@ function downloadAdminQrPng() {
       }
     }
     const link = document.createElement("a");
-    link.download = "shalom-access-qr.png";
+    link.download = "shalom-church-shared-qr.png";
     link.href = canvas.toDataURL("image/png");
     link.click();
   } catch {
@@ -5395,95 +5382,141 @@ function downloadAdminQrPng() {
 
 function updateAdminQrCountdownUi() {
   const badge = document.getElementById("adminQrCountdown");
-  const preview = document.getElementById("adminQrPreviewWrap");
   const dlBtn = document.getElementById("adminDownloadQrBtn");
   if (!badge) return;
 
-  if (!adminQrState.expiresAt || !adminQrState.active) {
-    badge.textContent = "No active QR";
+  if (!adminQrState.active) {
+    badge.textContent = "No Shared QR Configured";
     badge.classList.add("is-expired");
     if (dlBtn) dlBtn.hidden = true;
     return;
   }
 
-  const remainingMs = Date.parse(String(adminQrState.expiresAt)) - Date.now();
-  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
-    stopAdminQrCountdown();
-    adminQrState.active = false;
-    adminQrState.qrToken = "";
-    badge.textContent = "Expired — generate a new QR";
-    badge.classList.add("is-expired");
-    if (dlBtn) dlBtn.hidden = true;
-    if (preview) {
-      preview.innerHTML = `<div class="admin-qr-empty">This 2-minute Access QR code has expired. Tap <strong>Generate Access QR</strong> for a fresh code.</div>`;
-    }
-    return;
-  }
-
-  badge.textContent = `Valid · ${formatCountdownMmSs(remainingMs)} remaining`;
+  badge.textContent = adminQrState.createdAt
+    ? `Active Shared QR · Set ${formatAdminTimestamp(adminQrState.createdAt)}`
+    : "Shared Church QR Active (Permanent for all members)";
   badge.classList.remove("is-expired");
+  if (dlBtn) dlBtn.hidden = !adminQrState.qrToken;
 }
 
-function startAdminQrCountdown() {
-  stopAdminQrCountdown();
-  updateAdminQrCountdownUi();
-  adminQrState.timerId = setInterval(updateAdminQrCountdownUi, 1000);
+function computeMemberStats(members) {
+  const list = Array.isArray(members) ? members : [];
+  let pending = 0;
+  let approved = 0;
+  let rejected = 0;
+  list.forEach((m) => {
+    const st = String(m.Approval_Status || "PENDING").toUpperCase();
+    if (st === "APPROVED") approved++;
+    else if (st === "REJECTED") rejected++;
+    else pending++;
+  });
+  return { total: list.length, pending, approved, rejected };
+}
+
+function renderAdminMemberRowHtml(m) {
+  const id = String(m.Member_ID || "");
+  const fullName = String(m.Full_Name || "Member").trim();
+  const statusRaw = String(m.Approval_Status || "PENDING").toUpperCase();
+  const method = String(m.Registration_Method || "Request Access");
+  const regDate = m.Registration_Date ? `Registered ${formatAdminTimestamp(m.Registration_Date)}` : "";
+  const approvalDate = m.Approval_Date ? `${statusRaw === "REJECTED" ? "Declined" : "Approved"} ${formatAdminTimestamp(m.Approval_Date)}` : "";
+  const lastLogin = m.Last_Login ? `Last login ${formatAdminTimestamp(m.Last_Login)}` : "";
+  const deviceInfo = String(m.Device_Info || "").trim();
+
+  const badgeClass =
+    statusRaw === "APPROVED"
+      ? "visible"
+      : statusRaw === "REJECTED"
+      ? "hidden-badge"
+      : "pending-badge";
+
+  let actionsHtml = "";
+  if (statusRaw === "PENDING") {
+    actionsHtml = `
+      <button type="button" class="admin-btn-sm approve" data-admin-action="approve-member" data-id="${escapeHTML(id)}">Approve</button>
+      <button type="button" class="admin-btn-sm danger" data-admin-action="reject-member" data-id="${escapeHTML(id)}">Reject</button>
+    `;
+  } else if (statusRaw === "APPROVED") {
+    actionsHtml = `
+      <button type="button" class="admin-btn-sm danger" data-admin-action="reject-member" data-id="${escapeHTML(id)}">Revoke</button>
+    `;
+  } else {
+    actionsHtml = `
+      <button type="button" class="admin-btn-sm approve" data-admin-action="approve-member" data-id="${escapeHTML(id)}">Re-Approve</button>
+    `;
+  }
+
+  return `
+    <div class="admin-item-row${statusRaw === "REJECTED" ? " is-hidden-item" : ""}" data-member-id="${escapeHTML(id)}">
+      <div class="admin-item-meta">
+        <div class="item-title admin-item-title">${escapeHTML(fullName)}</div>
+        <div class="admin-item-sub">
+          <span class="admin-badge ${badgeClass}">${escapeHTML(statusRaw)}</span>
+          <span>Method: ${escapeHTML(method)}</span>
+          <span>ID: ${escapeHTML(id)}</span>
+          ${regDate ? `<span>${escapeHTML(regDate)}</span>` : ""}
+          ${approvalDate ? `<span>${escapeHTML(approvalDate)}</span>` : ""}
+          ${lastLogin ? `<span>${escapeHTML(lastLogin)}</span>` : ""}
+          ${deviceInfo ? `<span>${escapeHTML(deviceInfo)}</span>` : ""}
+        </div>
+      </div>
+      <div class="admin-item-actions">
+        ${actionsHtml}
+      </div>
+    </div>
+  `;
 }
 
 function renderAdminDevicesList() {
-  const listEl = document.getElementById("adminDevicesList");
-  const countEl = document.getElementById("adminDevicesListCount");
-  const devices = Array.isArray(adminLibraryState.devices) ? adminLibraryState.devices : [];
-  const activeCount = devices.filter((d) => String(d.Status || "").toLowerCase() === "active").length;
-  if (countEl) countEl.textContent = String(activeCount);
-  const revokeAllBtn = document.getElementById("adminRevokeAllDevicesBtn");
-  if (revokeAllBtn && !adminQrState.revokeAllArmed) {
-    revokeAllBtn.disabled = activeCount === 0;
+  const pendingListEl = document.getElementById("adminPendingMembersList");
+  const pendingCountEl = document.getElementById("adminPendingMembersCount");
+  const dirListEl = document.getElementById("adminDevicesList");
+  const dirCountEl = document.getElementById("adminDevicesListCount");
+
+  const members = Array.isArray(adminLibraryState.members) ? adminLibraryState.members : [];
+  const pendingMembers = members.filter((m) => String(m.Approval_Status || "PENDING").toUpperCase() === "PENDING");
+  if (pendingCountEl) pendingCountEl.textContent = String(pendingMembers.length);
+
+  if (pendingListEl) {
+    if (!isUnifiedAuthActive()) {
+      pendingListEl.innerHTML = `<p class="empty">Connect the Google Apps Script backend to review pending requests.</p>`;
+    } else if (!pendingMembers.length) {
+      pendingListEl.innerHTML = `<p class="empty">No pending registration requests right now.</p>`;
+    } else {
+      pendingListEl.innerHTML = pendingMembers.map(renderAdminMemberRowHtml).join("");
+    }
   }
-  if (!listEl) return;
+
+  const searchQ = String(document.getElementById("adminMemberSearchInput")?.value || "").trim().toLowerCase();
+  const statusFilter = String(document.getElementById("adminMemberStatusFilter")?.value || "all").toUpperCase();
+
+  const filtered = members.filter((m) => {
+    const st = String(m.Approval_Status || "PENDING").toUpperCase();
+    if (statusFilter !== "ALL" && st !== statusFilter) return false;
+    if (!searchQ) return true;
+    const hay = `${m.Full_Name || ""} ${m.Member_ID || ""} ${m.Registration_Method || ""} ${m.Device_Info || ""}`.toLowerCase();
+    return hay.includes(searchQ);
+  });
+
+  if (dirCountEl) dirCountEl.textContent = String(filtered.length);
+  if (!dirListEl) return;
 
   if (!isUnifiedAuthActive()) {
-    listEl.innerHTML = `<p class="empty">Connect the unified Google Apps Script backend to manage authorized devices.</p>`;
+    dirListEl.innerHTML = `<p class="empty">Connect the unified Google Apps Script backend to manage members.</p>`;
     return;
   }
 
-  if (!devices.length) {
-    listEl.innerHTML = `<p class="empty">No devices have scanned the Access QR code yet. Generate a QR code above to let members join.</p>`;
+  if (!members.length) {
+    dirListEl.innerHTML = `<p class="empty">No members have registered yet. Share the church QR code above or let members tap Request Access.</p>`;
     return;
   }
 
-  listEl.innerHTML = devices
-    .map((d) => {
-      const id = String(d.Device_ID || "");
-      const statusRaw = String(d.Status || "Active");
-      const isActive = statusRaw.toLowerCase() === "active";
-      const memberName = String(d.Member_Name || "").trim();
-      const memberPhone = String(d.Member_Phone || "").trim();
-      const deviceLabel = String(d.Device_Name || "Member Device").trim();
-      const displayName = memberName || deviceLabel;
-      const createdText = d.Created_At ? `Authorized ${formatAdminTimestamp(d.Created_At)}` : "";
-      const lastSeenText = d.Last_Seen ? `Last seen ${formatAdminTimestamp(d.Last_Seen)}` : "Not seen yet";
-      return `
-        <div class="admin-item-row${isActive ? "" : " is-hidden-item"}" data-device-id="${escapeHTML(id)}">
-          <div class="admin-item-meta">
-            <div class="item-title admin-item-title">${escapeHTML(displayName)}</div>
-            <div class="admin-item-sub">
-              <span class="admin-badge ${isActive ? "visible" : "hidden-badge"}">${escapeHTML(statusRaw)}</span>
-              ${memberPhone ? `<span>${escapeHTML(memberPhone)}</span>` : ""}
-              ${memberName && deviceLabel ? `<span>${escapeHTML(deviceLabel)}</span>` : ""}
-              ${createdText ? `<span>${escapeHTML(createdText)}</span>` : ""}
-              <span>${escapeHTML(lastSeenText)}</span>
-            </div>
-          </div>
-          <div class="admin-item-actions">
-            ${isActive
-              ? `<button type="button" class="admin-btn-sm danger" data-admin-action="revoke-device" data-id="${escapeHTML(id)}">Revoke</button>`
-              : `<span class="admin-badge hidden-badge">Access Removed</span>`}
-          </div>
-        </div>
-      `;
-    })
-    .join("");
+  if (!filtered.length) {
+    dirListEl.innerHTML = `<p class="empty">No members match your search or status filter.</p>`;
+    return;
+  }
+
+  dirListEl.innerHTML = filtered.map(renderAdminMemberRowHtml).join("");
 }
 
 async function loadAdminQrAndDevices() {
@@ -5491,38 +5524,38 @@ async function loadAdminQrAndDevices() {
     renderAdminDevicesList();
     return;
   }
-  const [qrRes, devRes] = await Promise.all([
+  const [qrRes, memRes] = await Promise.all([
     window.shalomAuth.gasPost("getActiveQrStatus", {}, { timeoutMs: 20000 }),
-    window.shalomAuth.gasPost("listDevices", {}, { timeoutMs: 20000 })
+    window.shalomAuth.gasPost("listMembers", {}, { timeoutMs: 20000 })
   ]);
 
-  if (devRes.ok && Array.isArray(devRes.data?.devices)) {
-    adminLibraryState.devices = devRes.data.devices;
+  if (memRes.ok && Array.isArray(memRes.data?.members)) {
+    adminLibraryState.members = memRes.data.members;
+    adminLibraryState.memberStats = memRes.data.stats || computeMemberStats(memRes.data.members);
   }
 
   if (qrRes.ok && qrRes.data?.success) {
     const preview = document.getElementById("adminQrPreviewWrap");
     const dlBtn = document.getElementById("adminDownloadQrBtn");
-    if (qrRes.data.active && qrRes.data.qr?.expiresAt) {
+    if (qrRes.data.active && qrRes.data.qr) {
       adminQrState.active = true;
-      adminQrState.expiresAt = qrRes.data.qr.expiresAt;
+      adminQrState.createdAt = qrRes.data.qr.createdAt || qrRes.data.qr.updatedAt || null;
+      adminQrState.label = qrRes.data.qr.label || "Shalom Tabernacle Shared Church QR";
       if (adminQrState.qrToken) {
         renderLocalQrSvg(preview, adminQrState.qrToken);
         if (dlBtn) dlBtn.hidden = false;
       } else if (preview) {
-        // Server stores only the SHA-256 hash, so a freshly reloaded admin page cannot re-display the old raw token.
-        preview.innerHTML = `<div class="admin-qr-empty">An Access QR is currently active. Generate a new one if you need to display it again on screen (replaces the previous one).</div>`;
+        preview.innerHTML = `<div class="admin-qr-empty">The permanent <strong>Shared Church QR</strong> is active on the server. Because only its SHA-256 hash is stored, tap <strong>Generate Shared QR</strong> if you want to create &amp; download a new printable PNG.</div>`;
         if (dlBtn) dlBtn.hidden = true;
       }
-      startAdminQrCountdown();
+      updateAdminQrCountdownUi();
     } else {
       adminQrState.active = false;
-      adminQrState.expiresAt = null;
+      adminQrState.createdAt = null;
       adminQrState.qrToken = "";
-      stopAdminQrCountdown();
       if (dlBtn) dlBtn.hidden = true;
       if (preview) {
-        preview.innerHTML = `<div class="admin-qr-empty">No active QR code yet. Tap <strong>Generate Access QR</strong> to display one for 2 minutes.</div>`;
+        preview.innerHTML = `<div class="admin-qr-empty">No shared church QR set yet. Tap <strong>Generate Shared QR</strong> to create the permanent church QR code.</div>`;
       }
       updateAdminQrCountdownUi();
     }
@@ -5538,31 +5571,43 @@ async function generateNewUniversalQr() {
     showAdminBoxError("adminQrError", "Unified Apps Script backend is not configured.");
     return;
   }
+  const customInput = document.getElementById("adminCustomQrInput");
+  const customQrCode = String(customInput?.value || "").trim();
+  if (customQrCode && customQrCode.length < 16) {
+    showAdminBoxError("adminQrError", "Custom Shared QR value must be at least 16 characters (or leave blank to auto-generate).");
+    return;
+  }
+
   const btn = document.getElementById("adminGenerateQrBtn");
-  const prevText = btn ? btn.textContent : "Generate Access QR";
+  const prevText = btn ? btn.textContent : "Generate Shared QR";
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "Generating...";
+    btn.textContent = "Saving QR...";
   }
   try {
-    const { ok, data } = await window.shalomAuth.gasPost("generateAccessQr", {}, { timeoutMs: 20000 });
-    if (ok && data?.success && data.qrToken && data.expiresAt) {
+    const { ok, data } = await window.shalomAuth.gasPost(
+      "configureSharedQr",
+      customQrCode ? { customQrCode } : {},
+      { timeoutMs: 20000 }
+    );
+    if (ok && data?.success && data.qrToken) {
       adminQrState.qrToken = String(data.qrToken);
-      adminQrState.expiresAt = String(data.expiresAt);
+      adminQrState.createdAt = data.createdAt || new Date().toISOString();
       adminQrState.active = true;
+      if (customInput) customInput.value = "";
       const preview = document.getElementById("adminQrPreviewWrap");
       const dlBtn = document.getElementById("adminDownloadQrBtn");
       const rendered = renderLocalQrSvg(preview, adminQrState.qrToken);
       if (dlBtn) dlBtn.hidden = !rendered;
-      startAdminQrCountdown();
-      showToast("Universal Access QR generated (valid for 2 minutes)");
+      updateAdminQrCountdownUi();
+      showToast("Shared church QR ready — save/print PNG for members");
     } else {
-      showAdminBoxError("adminQrError", data?.message || "Could not generate Access QR code.");
+      showAdminBoxError("adminQrError", data?.message || "Could not configure Shared QR code.");
     }
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = prevText || "Generate Access QR";
+      btn.textContent = prevText || "Generate Shared QR";
     }
   }
 }
@@ -5684,26 +5729,31 @@ async function loadAdminLibrary(forceRefresh = false) {
   const syncStatusEl = document.getElementById("adminSheetSyncStatus");
 
   if (isUnifiedAuthActive()) {
-    const fetchDevicesHere = adminActiveTab !== "qr";
-    const [libRes, devRes] = await Promise.all([
-      window.shalomAuth.gasPost("getLibrary", { includeHidden: true }, { timeoutMs: 20000, retryOnTransient: true }),
-      fetchDevicesHere ? window.shalomAuth.gasPost("listDevices", {}, { timeoutMs: 18000 }) : Promise.resolve({ ok: false, data: {} })
+    const fetchMembersHere = adminActiveTab !== "qr";
+    const [libRes, memRes] = await Promise.all([
+      window.shalomAuth.gasPost("getLibrary", { includeHidden: true, forceRefresh }, { timeoutMs: 20000, retryOnTransient: true }),
+      fetchMembersHere ? window.shalomAuth.gasPost("listMembers", {}, { timeoutMs: 18000 }) : Promise.resolve({ ok: false, data: {} })
     ]);
 
     adminSheetSyncConfigured = true;
     if (syncStatusEl) {
-      syncStatusEl.textContent = "Unified Google Apps Script sync is ACTIVE. Every video, playlist, custom section, and device authorization updates directly in Google Sheets.";
+      syncStatusEl.textContent = "Unified Google Apps Script sync is ACTIVE. Every video, custom section, shared QR, and member approval updates directly in Google Sheets.";
     }
 
     if (libRes.ok && libRes.data?.success) {
+      const members = (memRes.ok && Array.isArray(memRes.data?.members)) ? memRes.data.members : (adminLibraryState.members || []);
+      const memberStats = (memRes.ok && memRes.data?.stats) ? memRes.data.stats : computeMemberStats(members);
       adminLibraryState = {
         videos: Array.isArray(libRes.data.videos) ? libRes.data.videos : [],
         playlists: Array.isArray(libRes.data.playlists) ? libRes.data.playlists : [],
         sections: Array.isArray(libRes.data.sections) ? libRes.data.sections : [],
-        devices: (devRes.ok && Array.isArray(devRes.data?.devices)) ? devRes.data.devices : (adminLibraryState.devices || [])
+        devices: [],
+        members,
+        memberStats
       };
-    } else if (devRes.ok && Array.isArray(devRes.data?.devices)) {
-      adminLibraryState.devices = devRes.data.devices;
+    } else if (memRes.ok && Array.isArray(memRes.data?.members)) {
+      adminLibraryState.members = memRes.data.members;
+      adminLibraryState.memberStats = memRes.data.stats || computeMemberStats(memRes.data.members);
     }
     renderAdminStats();
     renderAdminItems();
@@ -5735,7 +5785,9 @@ async function loadAdminLibrary(forceRefresh = false) {
     videos: Array.isArray(data.videos) ? data.videos : [],
     playlists: Array.isArray(data.playlists) ? data.playlists : [],
     sections: Array.isArray(data.sections) ? data.sections : [],
-    devices: Array.isArray(adminLibraryState.devices) ? adminLibraryState.devices : []
+    devices: [],
+    members: Array.isArray(adminLibraryState.members) ? adminLibraryState.members : [],
+    memberStats: adminLibraryState.memberStats || computeMemberStats(adminLibraryState.members)
   };
   renderAdminStats();
   renderAdminItems();
@@ -5747,8 +5799,7 @@ function renderAdminStats() {
   const videos = adminLibraryState.videos;
   const playlists = adminLibraryState.playlists;
   const sections = adminLibraryState.sections || [];
-  const devices = adminLibraryState.devices || [];
-  const activeDevicesCount = devices.filter((d) => String(d.Status || "").toLowerCase() === "active").length;
+  const stats = computeMemberStats(adminLibraryState.members || []);
   const hiddenCount =
     videos.filter(v => v.Visible === false).length +
     playlists.filter(p => p.Visible === false).length +
@@ -5765,13 +5816,16 @@ function renderAdminStats() {
   setStat("adminStatVideos", videos.length);
   setStat("adminStatPlaylists", playlists.length);
   setStat("adminStatSections", sections.length);
-  setStat("adminStatDevices", activeDevicesCount);
+  setStat("adminStatTotalMembers", stats.total);
+  setStat("adminStatPendingMembers", stats.pending);
+  setStat("adminStatDevices", stats.approved);
+  setStat("adminStatRejectedMembers", stats.rejected);
   setStat("adminStatHidden", hiddenCount);
   setStat("adminStatFeatured", featuredCount);
   setStat("adminTabVideosCount", videos.length);
   setStat("adminTabPlaylistsCount", playlists.length);
   setStat("adminTabSectionsCount", sections.length);
-  setStat("adminTabDevicesCount", activeDevicesCount);
+  setStat("adminTabDevicesCount", stats.pending > 0 ? `${stats.pending} Pending` : String(stats.total));
 
   const newBtn = document.getElementById("adminNewItemBtn");
   if (newBtn) {
@@ -7380,18 +7434,33 @@ function initPastorAdmin() {
     const action = actionBtn.dataset.adminAction;
     const id = actionBtn.dataset.id || "";
 
-    if (action === "revoke-device") {
+    if (action === "approve-member") {
       if (!isUnifiedAuthActive() || !id) return;
       actionBtn.disabled = true;
-      actionBtn.textContent = "Revoking...";
-      window.shalomAuth.gasPost("revokeDevice", { deviceId: id }).then(async ({ ok, data }) => {
+      actionBtn.textContent = "Approving...";
+      window.shalomAuth.gasPost("approveMember", { memberId: id }).then(async ({ ok, data }) => {
         if (ok && data?.success) {
-          showToast("Device revoked — access removed");
+          showToast("Member approved — access granted");
           await loadAdminQrAndDevices();
         } else {
           actionBtn.disabled = false;
-          actionBtn.textContent = "Revoke";
-          showToast(data?.message || "Could not revoke device");
+          actionBtn.textContent = "Approve";
+          showToast(data?.message || "Could not approve member");
+        }
+      });
+    } else if (action === "reject-member" || action === "revoke-device") {
+      if (!isUnifiedAuthActive() || !id) return;
+      const prevLabel = actionBtn.textContent;
+      actionBtn.disabled = true;
+      actionBtn.textContent = "Updating...";
+      window.shalomAuth.gasPost("rejectMember", { memberId: id }).then(async ({ ok, data }) => {
+        if (ok && data?.success) {
+          showToast("Member access rejected / revoked");
+          await loadAdminQrAndDevices();
+        } else {
+          actionBtn.disabled = false;
+          actionBtn.textContent = prevLabel || "Reject";
+          showToast(data?.message || "Could not update member");
         }
       });
     } else if (action === "edit") {
@@ -8162,42 +8231,12 @@ function initPastorAdmin() {
     downloadAdminQrPng();
   });
 
-  document.getElementById("adminRevokeAllDevicesBtn")?.addEventListener("click", async (event) => {
-    const btn = event.currentTarget;
-    if (!isUnifiedAuthActive()) {
-      showAdminBoxError("adminQrError", "Unified Apps Script backend is not configured.");
-      return;
-    }
-    if (!adminQrState.revokeAllArmed) {
-      adminQrState.revokeAllArmed = true;
-      btn.textContent = "Confirm Revoke All?";
-      if (adminQrState.revokeAllTimer) clearTimeout(adminQrState.revokeAllTimer);
-      adminQrState.revokeAllTimer = setTimeout(() => {
-        adminQrState.revokeAllArmed = false;
-        btn.textContent = "Revoke All Devices";
-      }, 5000);
-      return;
-    }
-    adminQrState.revokeAllArmed = false;
-    if (adminQrState.revokeAllTimer) {
-      clearTimeout(adminQrState.revokeAllTimer);
-      adminQrState.revokeAllTimer = null;
-    }
-    btn.disabled = true;
-    btn.textContent = "Revoking...";
-    try {
-      const { ok, data } = await window.shalomAuth.gasPost("revokeAllDevices", {}, { timeoutMs: 20000 });
-      if (ok && data?.success) {
-        const count = Number(data.revokedCount || 0);
-        showToast(count ? `Revoked ${count} device${count === 1 ? "" : "s"}` : "No active devices to revoke");
-        await loadAdminQrAndDevices();
-      } else {
-        showAdminBoxError("adminQrError", data?.message || "Could not revoke devices.");
-      }
-    } finally {
-      btn.textContent = "Revoke All Devices";
-      renderAdminDevicesList();
-    }
+  document.getElementById("adminMemberSearchInput")?.addEventListener("input", () => {
+    renderAdminDevicesList();
+  });
+
+  document.getElementById("adminMemberStatusFilter")?.addEventListener("change", () => {
+    renderAdminDevicesList();
   });
 
   document.getElementById("adminSectionQuickAddBtn")?.addEventListener("click", async () => {
@@ -8556,7 +8595,14 @@ document.addEventListener("DOMContentLoaded", () => {
         clearTimeout(requestTimeout);
         clearAdminQrToken();
         libraryData = null;
-        adminLibraryState = { videos: [], playlists: [], sections: [], devices: [] };
+        adminLibraryState = {
+          videos: [],
+          playlists: [],
+          sections: [],
+          devices: [],
+          members: [],
+          memberStats: { total: 0, pending: 0, approved: 0, rejected: 0 }
+        };
         const homeCustomSections = document.getElementById("homeCustomSections");
         if (homeCustomSections) homeCustomSections.innerHTML = "";
         if (typeof showView === "function") showView("home");

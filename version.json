@@ -1,5 +1,5 @@
 {
-  "version": "1.0.73",
-  "build": 73,
-  "notes": "Added Scan from QR Photo / Gallery option plus camera Flashlight & Flip Camera controls (when supported) in QR Access unlock."
+  "version": "1.0.75",
+  "build": 75,
+  "notes": "Complete QR Authentication, Request Access, Member Approval System & Remote Admin Dashboard."
 }

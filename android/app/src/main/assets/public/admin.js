@@ -1,14 +1,16 @@
 let adminToken = null;
-let cachedAdminLibrary = { videos: [], sections: [], devices: [] };
+let cachedAdminLibrary = {
+  videos: [],
+  sections: [],
+  members: [],
+  memberStats: { total: 0, pending: 0, approved: 0, rejected: 0 }
+};
 let selectedSectionVideoIds = new Set();
 const STANDALONE_ADMIN_SESSION_KEY = "shalomDeviceAuth";
 const qrState = {
   qrToken: "",
-  expiresAt: null,
-  active: false,
-  timerId: null,
-  revokeAllArmed: false,
-  revokeAllTimer: null
+  createdAt: null,
+  active: false
 };
 
 const setupPanel = document.getElementById("setupPanel");
@@ -96,6 +98,7 @@ async function gasPost(action, payload = {}, options = {}) {
   };
   try {
     let res;
+    let text = "";
     if (!isStaticAdminHost()) {
       try {
         res = await fetchWithTimeout(resolveAdminApiUrl("/api/gas-proxy"), {
@@ -104,7 +107,17 @@ async function gasPost(action, payload = {}, options = {}) {
           body: JSON.stringify(bodyObj),
           credentials: "same-origin"
         });
-        if (res.status === 404 || res.status === 405) {
+        text = await res.text();
+        let shouldFallback = res.status === 404 || res.status === 405;
+        if (!shouldFallback && res.status === 400) {
+          try {
+            const parsedProxyErr = JSON.parse(text);
+            shouldFallback = String(parsedProxyErr?.code || "").trim() === "INVALID_ACTION";
+          } catch {
+            shouldFallback = /Unsupported API action/i.test(text);
+          }
+        }
+        if (shouldFallback) {
           res = await fetchWithTimeout(url, {
             method: "POST",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -113,6 +126,7 @@ async function gasPost(action, payload = {}, options = {}) {
             credentials: "omit",
             redirect: "follow"
           });
+          text = await res.text();
         }
       } catch (proxyErr) {
         if (proxyErr && proxyErr.name === "AbortError") throw proxyErr;
@@ -124,6 +138,7 @@ async function gasPost(action, payload = {}, options = {}) {
           credentials: "omit",
           redirect: "follow"
         });
+        text = await res.text();
       }
     } else {
       res = await fetchWithTimeout(url, {
@@ -134,10 +149,17 @@ async function gasPost(action, payload = {}, options = {}) {
         credentials: "omit",
         redirect: "follow"
       });
+      text = await res.text();
     }
-    const text = await res.text();
     let data = {};
     try { data = JSON.parse(text); } catch {}
+    if (data && data.success === false && String(data.code || "") === "UNKNOWN_ACTION") {
+      data = {
+        ...data,
+        code: "BACKEND_UPDATE_REQUIRED",
+        message: "Your Google Apps Script Web App needs the latest Code.gs. Open script.google.com, paste google-apps-script/Code.gs, and deploy a New version."
+      };
+    }
     if (
       !options.skipAutoLogout &&
       bodyObj.token &&
@@ -686,31 +708,11 @@ function renderSectionsList() {
   });
 }
 
-function stopQrTimer() {
-  if (qrState.timerId) {
-    clearInterval(qrState.timerId);
-    qrState.timerId = null;
-  }
-}
-
 function clearQrState() {
-  stopQrTimer();
   qrState.qrToken = "";
-  qrState.expiresAt = null;
+  qrState.createdAt = null;
   qrState.active = false;
-  if (qrState.revokeAllTimer) {
-    clearTimeout(qrState.revokeAllTimer);
-    qrState.revokeAllTimer = null;
-  }
-  qrState.revokeAllArmed = false;
   document.getElementById("downloadQrBtn")?.classList.add("hidden");
-}
-
-function formatMmSs(ms) {
-  const totalSec = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(totalSec / 60);
-  const s = totalSec % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 function renderLocalQr(container, text) {
@@ -733,114 +735,185 @@ function renderLocalQr(container, text) {
 
 function updateQrCountdown() {
   const badge = document.getElementById("qrCountdown");
-  const preview = document.getElementById("qrPreviewWrap");
   const dlBtn = document.getElementById("downloadQrBtn");
   if (!badge) return;
-  if (!qrState.active || !qrState.expiresAt) {
-    badge.textContent = "No active QR";
+  if (!qrState.active) {
+    badge.textContent = "No Shared QR Configured";
     badge.classList.add("is-expired");
     dlBtn?.classList.add("hidden");
     return;
   }
-  const remaining = Date.parse(String(qrState.expiresAt)) - Date.now();
-  if (!Number.isFinite(remaining) || remaining <= 0) {
-    stopQrTimer();
-    qrState.active = false;
-    qrState.qrToken = "";
-    badge.textContent = "Expired — generate a new QR";
-    badge.classList.add("is-expired");
-    dlBtn?.classList.add("hidden");
-    if (preview) {
-      preview.innerHTML = `<div class="qr-empty">This 2-minute QR code expired. Click <strong>Generate Access QR</strong> for a new one.</div>`;
-    }
-    return;
-  }
-  badge.textContent = `Valid · ${formatMmSs(remaining)} remaining`;
+  badge.textContent = qrState.createdAt
+    ? `Active Shared QR · Set ${new Date(qrState.createdAt).toLocaleString()}`
+    : "Shared Church QR Active (Permanent for all members)";
   badge.classList.remove("is-expired");
+  dlBtn?.classList.toggle("hidden", !qrState.qrToken);
 }
 
-function startQrTimer() {
-  stopQrTimer();
-  updateQrCountdown();
-  qrState.timerId = setInterval(updateQrCountdown, 1000);
+function computeMemberStatsLocal(members) {
+  const list = Array.isArray(members) ? members : [];
+  let pending = 0;
+  let approved = 0;
+  let rejected = 0;
+  list.forEach((m) => {
+    const st = String(m.Approval_Status || "PENDING").toUpperCase();
+    if (st === "APPROVED") approved++;
+    else if (st === "REJECTED") rejected++;
+    else pending++;
+  });
+  return { total: list.length, pending, approved, rejected };
+}
+
+function buildMemberRowElement(m) {
+  const st = String(m.Approval_Status || "PENDING").toUpperCase();
+  const row = document.createElement("div");
+  row.className = "item-row";
+
+  const meta = document.createElement("div");
+  meta.className = "item-meta";
+
+  const titleEl = document.createElement("div");
+  titleEl.className = "item-title";
+  const pill = document.createElement("span");
+  pill.className = `status-pill ${st === "APPROVED" ? "approved" : st === "REJECTED" ? "rejected" : "pending"}`;
+  pill.textContent = st;
+  const nameNode = document.createTextNode(String(m.Full_Name || "Member").trim());
+  titleEl.appendChild(pill);
+  titleEl.appendChild(nameNode);
+
+  const subEl = document.createElement("div");
+  subEl.className = "item-sub";
+  const regStr = m.Registration_Date ? `Registered ${new Date(m.Registration_Date).toLocaleString()}` : "";
+  const appStr = m.Approval_Date ? `${st === "REJECTED" ? "Declined" : "Approved"} ${new Date(m.Approval_Date).toLocaleString()}` : "";
+  const lastStr = m.Last_Login ? `Last login ${new Date(m.Last_Login).toLocaleString()}` : "";
+  subEl.textContent = [
+    `ID: ${String(m.Member_ID || "")}`,
+    `Method: ${String(m.Registration_Method || "Request Access")}`,
+    regStr,
+    appStr,
+    lastStr,
+    String(m.Device_Info || "").trim()
+  ].filter(Boolean).join(" · ");
+
+  meta.appendChild(titleEl);
+  meta.appendChild(subEl);
+
+  const actions = document.createElement("div");
+  actions.className = "item-actions";
+
+  if (st === "PENDING" || st === "REJECTED") {
+    const approveBtn = document.createElement("button");
+    approveBtn.type = "button";
+    approveBtn.className = "btn-approve";
+    approveBtn.textContent = st === "REJECTED" ? "Re-Approve" : "Approve";
+    approveBtn.addEventListener("click", async () => {
+      approveBtn.disabled = true;
+      approveBtn.textContent = "Approving...";
+      const { ok, data } = await gasPost("approveMember", { memberId: m.Member_ID });
+      statusText.textContent = ok ? `Approved ${m.Full_Name}!` : (data?.message || "Approve failed.");
+      if (ok) await loadQrAndDevices();
+      else {
+        approveBtn.disabled = false;
+        approveBtn.textContent = st === "REJECTED" ? "Re-Approve" : "Approve";
+      }
+    });
+    actions.appendChild(approveBtn);
+  }
+
+  if (st === "PENDING" || st === "APPROVED") {
+    const rejectBtn = document.createElement("button");
+    rejectBtn.type = "button";
+    rejectBtn.className = "danger";
+    rejectBtn.textContent = st === "APPROVED" ? "Revoke" : "Reject";
+    rejectBtn.addEventListener("click", async () => {
+      rejectBtn.disabled = true;
+      rejectBtn.textContent = "Updating...";
+      const { ok, data } = await gasPost("rejectMember", { memberId: m.Member_ID });
+      statusText.textContent = ok ? `Updated ${m.Full_Name} to REJECTED.` : (data?.message || "Update failed.");
+      if (ok) await loadQrAndDevices();
+      else {
+        rejectBtn.disabled = false;
+        rejectBtn.textContent = st === "APPROVED" ? "Revoke" : "Reject";
+      }
+    });
+    actions.appendChild(rejectBtn);
+  }
+
+  row.appendChild(meta);
+  row.appendChild(actions);
+  return row;
 }
 
 function renderDevicesList() {
+  const pendingEl = document.getElementById("pendingMembersList");
+  const pendingCountEl = document.getElementById("pendingMembersCount");
   const listEl = document.getElementById("devicesList");
   const countEl = document.getElementById("devicesCount");
-  const devices = Array.isArray(cachedAdminLibrary.devices) ? cachedAdminLibrary.devices : [];
-  const activeCount = devices.filter((d) => String(d.Status || "").toLowerCase() === "active").length;
-  if (countEl) countEl.textContent = String(activeCount);
-  const revokeAllBtn = document.getElementById("revokeAllDevicesBtn");
-  if (revokeAllBtn && !qrState.revokeAllArmed) revokeAllBtn.disabled = activeCount === 0;
+
+  const members = Array.isArray(cachedAdminLibrary.members) ? cachedAdminLibrary.members : [];
+  const stats = computeMemberStatsLocal(members);
+
+  const setStat = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(val);
+  };
+  setStat("statTotalMembers", stats.total);
+  setStat("statPendingMembers", stats.pending);
+  setStat("statApprovedMembers", stats.approved);
+  setStat("statRejectedMembers", stats.rejected);
+  if (tabQrBtn) {
+    tabQrBtn.textContent = stats.pending > 0 ? `Members & Shared QR (${stats.pending} Pending)` : "Members & Shared QR";
+  }
+
+  const pendingMembers = members.filter((m) => String(m.Approval_Status || "PENDING").toUpperCase() === "PENDING");
+  if (pendingCountEl) pendingCountEl.textContent = String(pendingMembers.length);
+  if (pendingEl) {
+    pendingEl.innerHTML = "";
+    if (!hasUnifiedApi()) {
+      const msg = document.createElement("p");
+      msg.className = "item-sub";
+      msg.textContent = "Unified Apps Script API is not configured.";
+      pendingEl.appendChild(msg);
+    } else if (!pendingMembers.length) {
+      const msg = document.createElement("p");
+      msg.className = "item-sub";
+      msg.textContent = "No pending registration requests right now.";
+      pendingEl.appendChild(msg);
+    } else {
+      pendingMembers.forEach((m) => pendingEl.appendChild(buildMemberRowElement(m)));
+    }
+  }
+
+  const searchQ = String(document.getElementById("memberSearchInput")?.value || "").trim().toLowerCase();
+  const statusFilter = String(document.getElementById("memberStatusFilter")?.value || "all").toUpperCase();
+  const filtered = members.filter((m) => {
+    const st = String(m.Approval_Status || "PENDING").toUpperCase();
+    if (statusFilter !== "ALL" && st !== statusFilter) return false;
+    if (!searchQ) return true;
+    const hay = `${m.Full_Name || ""} ${m.Member_ID || ""} ${m.Registration_Method || ""} ${m.Device_Info || ""}`.toLowerCase();
+    return hay.includes(searchQ);
+  });
+
+  if (countEl) countEl.textContent = String(filtered.length);
   if (!listEl) return;
   listEl.innerHTML = "";
-  if (!devices.length) {
+  if (!members.length) {
     const empty = document.createElement("p");
     empty.className = "item-sub";
     empty.textContent = hasUnifiedApi()
-      ? "No authorized devices yet. Generate an Access QR above for members to scan."
+      ? "No registered members yet. Configure the Shared Church QR above or let members tap Request Access."
       : "Unified Apps Script API is not configured.";
     listEl.appendChild(empty);
     return;
   }
-
-  devices.forEach((d) => {
-    const isActive = String(d.Status || "").toLowerCase() === "active";
-    const row = document.createElement("div");
-    row.className = "item-row";
-
-    const meta = document.createElement("div");
-    meta.className = "item-meta";
-
-    const titleEl = document.createElement("div");
-    titleEl.className = "item-title";
-    const memberName = String(d.Member_Name || "").trim();
-    const deviceLabel = String(d.Device_Name || "Member Device").trim();
-    titleEl.textContent = memberName || deviceLabel;
-
-    const subEl = document.createElement("div");
-    subEl.className = "item-sub";
-    const memberPhone = String(d.Member_Phone || "").trim();
-    const createdStr = d.Created_At ? new Date(d.Created_At).toLocaleString() : "";
-    const lastSeenStr = d.Last_Seen ? new Date(d.Last_Seen).toLocaleString() : "Never";
-    subEl.textContent = [
-      String(d.Status || "Active"),
-      memberPhone ? memberPhone : "",
-      memberName && deviceLabel ? deviceLabel : "",
-      createdStr ? `Authorized ${createdStr}` : "",
-      `Last seen: ${lastSeenStr}`
-    ].filter(Boolean).join(" · ");
-
-    meta.appendChild(titleEl);
-    meta.appendChild(subEl);
-
-    const actions = document.createElement("div");
-    actions.className = "item-actions";
-
-    if (isActive) {
-      const revokeBtn = document.createElement("button");
-      revokeBtn.type = "button";
-      revokeBtn.className = "danger";
-      revokeBtn.textContent = "Revoke";
-      revokeBtn.addEventListener("click", async () => {
-        revokeBtn.disabled = true;
-        revokeBtn.textContent = "Revoking...";
-        const { ok, data } = await gasPost("revokeDevice", { deviceId: d.Device_ID });
-        statusText.textContent = ok ? "Device revoked — access removed." : (data.message || "Revoke failed.");
-        if (ok) await loadQrAndDevices();
-        else {
-          revokeBtn.disabled = false;
-          revokeBtn.textContent = "Revoke";
-        }
-      });
-      actions.appendChild(revokeBtn);
-    }
-
-    row.appendChild(meta);
-    row.appendChild(actions);
-    listEl.appendChild(row);
-  });
+  if (!filtered.length) {
+    const empty = document.createElement("p");
+    empty.className = "item-sub";
+    empty.textContent = "No members match your search or status filter.";
+    listEl.appendChild(empty);
+    return;
+  }
+  filtered.forEach((m) => listEl.appendChild(buildMemberRowElement(m)));
 }
 
 async function loadQrAndDevices() {
@@ -848,35 +921,35 @@ async function loadQrAndDevices() {
     renderDevicesList();
     return;
   }
-  const [qrRes, devRes] = await Promise.all([
+  const [qrRes, memRes] = await Promise.all([
     gasPost("getActiveQrStatus"),
-    gasPost("listDevices")
+    gasPost("listMembers")
   ]);
-  if (devRes.ok && Array.isArray(devRes.data?.devices)) {
-    cachedAdminLibrary.devices = devRes.data.devices;
+  if (memRes.ok && Array.isArray(memRes.data?.members)) {
+    cachedAdminLibrary.members = memRes.data.members;
+    cachedAdminLibrary.memberStats = memRes.data.stats || computeMemberStatsLocal(memRes.data.members);
   }
   if (qrRes.ok && qrRes.data?.success) {
     const preview = document.getElementById("qrPreviewWrap");
     const dlBtn = document.getElementById("downloadQrBtn");
-    if (qrRes.data.active && qrRes.data.qr?.expiresAt) {
+    if (qrRes.data.active && qrRes.data.qr) {
       qrState.active = true;
-      qrState.expiresAt = qrRes.data.qr.expiresAt;
+      qrState.createdAt = qrRes.data.qr.createdAt || qrRes.data.qr.updatedAt || null;
       if (qrState.qrToken) {
         renderLocalQr(preview, qrState.qrToken);
         dlBtn?.classList.remove("hidden");
       } else if (preview) {
-        preview.innerHTML = `<div class="qr-empty">An Access QR is currently active. Generate a new one to display it on screen (replaces the old one).</div>`;
+        preview.innerHTML = `<div class="qr-empty">The permanent <strong>Shared Church QR</strong> is active on the server. Click <strong>Generate Shared QR</strong> to create &amp; download a printable PNG.</div>`;
         dlBtn?.classList.add("hidden");
       }
-      startQrTimer();
+      updateQrCountdown();
     } else {
       qrState.active = false;
-      qrState.expiresAt = null;
+      qrState.createdAt = null;
       qrState.qrToken = "";
-      stopQrTimer();
       dlBtn?.classList.add("hidden");
       if (preview) {
-        preview.innerHTML = `<div class="qr-empty">No active QR code yet. Click <strong>Generate Access QR</strong> to display one for 2 minutes.</div>`;
+        preview.innerHTML = `<div class="qr-empty">No shared church QR set yet. Click <strong>Generate Shared QR</strong> to create the permanent church QR code.</div>`;
       }
       updateQrCountdown();
     }
@@ -886,18 +959,22 @@ async function loadQrAndDevices() {
 
 async function loadAdminItems(forceRefresh = false) {
   if (hasUnifiedApi()) {
-    const [libRes, devRes] = await Promise.all([
-      gasPost("getLibrary", { includeHidden: true }),
-      gasPost("listDevices")
+    const [libRes, memRes] = await Promise.all([
+      gasPost("getLibrary", { includeHidden: true, forceRefresh }),
+      gasPost("listMembers")
     ]);
+    const members = (memRes.ok && Array.isArray(memRes.data?.members)) ? memRes.data.members : (cachedAdminLibrary.members || []);
+    const memberStats = (memRes.ok && memRes.data?.stats) ? memRes.data.stats : computeMemberStatsLocal(members);
     if (libRes.ok && libRes.data?.success) {
       cachedAdminLibrary = {
         videos: Array.isArray(libRes.data.videos) ? libRes.data.videos : [],
         sections: Array.isArray(libRes.data.sections) ? libRes.data.sections : [],
-        devices: (devRes.ok && Array.isArray(devRes.data?.devices)) ? devRes.data.devices : (cachedAdminLibrary.devices || [])
+        members,
+        memberStats
       };
-    } else if (devRes.ok && Array.isArray(devRes.data?.devices)) {
-      cachedAdminLibrary.devices = devRes.data.devices;
+    } else {
+      cachedAdminLibrary.members = members;
+      cachedAdminLibrary.memberStats = memberStats;
     }
     renderLists();
     populateSectionCategorySelect();
@@ -912,7 +989,8 @@ async function loadAdminItems(forceRefresh = false) {
   cachedAdminLibrary = {
     videos: Array.isArray(data.videos) ? data.videos : [],
     sections: Array.isArray(data.sections) ? data.sections : [],
-    devices: []
+    members: [],
+    memberStats: { total: 0, pending: 0, approved: 0, rejected: 0 }
   };
   renderLists();
   populateSectionCategorySelect();
@@ -1575,21 +1653,28 @@ document.getElementById("generateQrBtn")?.addEventListener("click", async () => 
     statusText.textContent = "Unified Apps Script API is not configured.";
     return;
   }
+  const customInput = document.getElementById("customQrInput");
+  const customQrCode = String(customInput?.value || "").trim();
+  if (customQrCode && customQrCode.length < 16) {
+    statusText.textContent = "Custom Shared QR value must be at least 16 characters.";
+    return;
+  }
   const btn = document.getElementById("generateQrBtn");
   if (btn) btn.disabled = true;
-  statusText.textContent = "Generating universal Access QR...";
+  statusText.textContent = "Configuring Shared Church QR...";
   try {
-    const { ok, data } = await gasPost("generateAccessQr");
-    if (ok && data?.success && data.qrToken && data.expiresAt) {
+    const { ok, data } = await gasPost("configureSharedQr", customQrCode ? { customQrCode } : {});
+    if (ok && data?.success && data.qrToken) {
       qrState.qrToken = String(data.qrToken);
-      qrState.expiresAt = String(data.expiresAt);
+      qrState.createdAt = data.createdAt || new Date().toISOString();
       qrState.active = true;
+      if (customInput) customInput.value = "";
       const rendered = renderLocalQr(document.getElementById("qrPreviewWrap"), qrState.qrToken);
       document.getElementById("downloadQrBtn")?.classList.toggle("hidden", !rendered);
-      startQrTimer();
-      statusText.textContent = "Universal Access QR ready! Valid for 2 minutes for everyone.";
+      updateQrCountdown();
+      statusText.textContent = "Shared Church QR ready! Download PNG to print/share with members.";
     } else {
-      statusText.textContent = data?.message || "Could not generate Access QR.";
+      statusText.textContent = data?.message || "Could not configure Shared QR.";
     }
   } finally {
     if (btn) btn.disabled = false;
@@ -1597,6 +1682,9 @@ document.getElementById("generateQrBtn")?.addEventListener("click", async () => 
 });
 
 document.getElementById("qrRefreshBtn")?.addEventListener("click", loadQrAndDevices);
+
+document.getElementById("memberSearchInput")?.addEventListener("input", renderDevicesList);
+document.getElementById("memberStatusFilter")?.addEventListener("change", renderDevicesList);
 
 document.getElementById("downloadQrBtn")?.addEventListener("click", () => {
   if (!qrState.qrToken || typeof window.qrcode !== "function") return;
@@ -1620,37 +1708,9 @@ document.getElementById("downloadQrBtn")?.addEventListener("click", () => {
     }
   }
   const link = document.createElement("a");
-  link.download = "shalom-access-qr.png";
+  link.download = "shalom-church-shared-qr.png";
   link.href = canvas.toDataURL("image/png");
   link.click();
-});
-
-document.getElementById("revokeAllDevicesBtn")?.addEventListener("click", async (event) => {
-  const btn = event.currentTarget;
-  if (!qrState.revokeAllArmed) {
-    qrState.revokeAllArmed = true;
-    btn.textContent = "Confirm Revoke All?";
-    if (qrState.revokeAllTimer) clearTimeout(qrState.revokeAllTimer);
-    qrState.revokeAllTimer = setTimeout(() => {
-      qrState.revokeAllArmed = false;
-      btn.textContent = "Revoke All Devices";
-    }, 5000);
-    return;
-  }
-  qrState.revokeAllArmed = false;
-  if (qrState.revokeAllTimer) { clearTimeout(qrState.revokeAllTimer); qrState.revokeAllTimer = null; }
-  btn.disabled = true;
-  btn.textContent = "Revoking...";
-  try {
-    const { ok, data } = await gasPost("revokeAllDevices");
-    statusText.textContent = ok
-      ? `Revoked ${Number(data?.revokedCount || 0)} active device(s).`
-      : (data?.message || "Could not revoke devices.");
-    if (ok) await loadQrAndDevices();
-  } finally {
-    btn.textContent = "Revoke All Devices";
-    renderDevicesList();
-  }
 });
 
 document.getElementById("tabVideosBtn")?.addEventListener("click", () => showAdminTab("videos"));

@@ -19,6 +19,8 @@
   "use strict";
 
   const SESSION_KEY = "shalomDeviceAuth";
+  const DEVICE_KEY_STORAGE = "shalomDeviceSecretKey";
+  const MEMBER_REG_STORAGE = "shalomMemberRegistration";
   const LEGACY_MEMBER_KEY = "shalomMemberSession";
   const LEGACY_VIEWER_KEY = "shalomViewerSession";
   const LIBRARY_CACHE_KEY = "shalomLibraryCache";
@@ -29,14 +31,19 @@
     "UNAUTHORIZED",
     "SESSION_EXPIRED",
     "ACCOUNT_INACTIVE",
-    "DEVICE_REVOKED"
+    "DEVICE_REVOKED",
+    "APPROVAL_PENDING",
+    "APPROVAL_REJECTED"
   ]);
   const VERIFY_COOLDOWN_MS = 60 * 1000;
 
   const state = {
     accessToken: null,
     expiresAt: null,
-    currentUser: null,       // { id, username, name, displayName, role: "device" | "admin", createdAt, lastLogin }
+    currentUser: null,       // { id, memberId, username, name, displayName, registrationMethod, approvalStatus, role: "member" | "admin", createdAt, lastLogin }
+    qrVerificationToken: null,
+    qrVerificationExpiresAt: null,
+    deviceKeyCache: null,
     adminConfigured: true,
     adminEnvManaged: false,
     backendAvailable: false,
@@ -142,6 +149,26 @@
     }
   }
 
+  const V4_MEMBER_PUBLIC_ACTIONS = new Set([
+    "verifyQrCode",
+    "registerMemberWithQr",
+    "requestAccess",
+    "memberLogin",
+    "checkMemberStatus"
+  ]);
+
+  function isProxyInvalidActionResponse(res, text) {
+    if (!res) return false;
+    if (res.status === 404 || res.status === 405) return true;
+    if (res.status !== 400) return false;
+    try {
+      const parsed = JSON.parse(String(text || ""));
+      return String(parsed?.code || "").trim() === "INVALID_ACTION";
+    } catch {
+      return /Unsupported API action/i.test(String(text || ""));
+    }
+  }
+
   async function gasPostOnce(action, payload = {}, options = {}) {
     const url = getUnifiedApiUrl();
     if (!url) {
@@ -169,7 +196,7 @@
       if (canUseProxy) {
         try {
           result = await postGasViaTransport(bodyObj, true, timeoutMs);
-          if (result.res.status === 404 || result.res.status === 405) {
+          if (isProxyInvalidActionResponse(result.res, result.text)) {
             result = await postGasViaTransport(bodyObj, false, timeoutMs);
           }
         } catch (proxyErr) {
@@ -198,13 +225,29 @@
         };
       }
 
-      const code = String(data?.code || "");
+      let code = String(data?.code || "");
+      if (
+        data &&
+        data.success === false &&
+        (code === "UNKNOWN_ACTION" ||
+          (V4_MEMBER_PUBLIC_ACTIONS.has(bodyObj.action) &&
+            code === "UNAUTHORIZED" &&
+            /Admin sign-in is required/i.test(String(data.message || ""))))
+      ) {
+        code = "BACKEND_UPDATE_REQUIRED";
+        data = {
+          ...data,
+          code,
+          message:
+            "Your Google Apps Script Web App needs the latest Code.gs. Open script.google.com, paste google-apps-script/Code.gs, and deploy a New version."
+        };
+      }
       const skipAutoLogout = Boolean(options.skipAutoLogout);
       if (res.ok && data && data.success && bodyObj.token && action !== "logout") {
         state.lastVerifiedAt = Date.now();
       }
       if (!skipAutoLogout && bodyObj.token && data && data.success === false && AUTH_FAILURE_CODES.has(code)) {
-        await handleForcedSignOut(data.message || "This device is no longer authorized. Please scan a new Access QR code.");
+        await handleForcedSignOut(data.message || "Your session is no longer active. Please sign in again.", code);
       }
 
       return {
@@ -257,23 +300,27 @@
     const user = raw.user && typeof raw.user === "object" ? raw.user : null;
     if (!token || token.length < 24 || !user) return null;
 
-    const role = user.role === "admin" ? "admin" : "device";
+    const role = user.role === "admin" ? "admin" : "member";
     const expiresAt = raw.expiresAt ? String(raw.expiresAt) : null;
 
-    // Admin sessions expire after 30 days; authorized devices stay valid until revoked by Admin.
-    if (role === "admin" && !isUnexpired(expiresAt)) return null;
+    if (expiresAt && !isUnexpired(expiresAt)) return null;
+    if (role === "admin" && !expiresAt) return null;
 
     return {
       token,
-      expiresAt: role === "admin" ? expiresAt : null,
+      expiresAt,
       mode: role,
       user: {
-        id: String(user.id || ""),
-        username: String(user.username || ""),
-        name: String(user.name || user.displayName || (role === "admin" ? "Pastor / Admin" : "Authorized Device")).slice(0, 80),
-        displayName: String(user.displayName || user.name || (role === "admin" ? "Pastor / Admin" : "Authorized Device")).slice(0, 80),
+        id: String(user.id || user.memberId || ""),
+        memberId: String(user.memberId || user.id || ""),
+        username: String(user.username || user.memberId || ""),
+        name: String(user.name || user.displayName || (role === "admin" ? "Pastor / Admin" : "Member")).slice(0, 80),
+        displayName: String(user.displayName || user.name || (role === "admin" ? "Pastor / Admin" : "Member")).slice(0, 80),
+        registrationMethod: String(user.registrationMethod || ""),
+        approvalStatus: String(user.approvalStatus || (role === "admin" ? "APPROVED" : "APPROVED")),
+        approvalDate: String(user.approvalDate || ""),
         role,
-        status: String(user.status || "Active"),
+        status: String(user.status || "Approved"),
         createdAt: String(user.createdAt || ""),
         lastLogin: String(user.lastLogin || "")
       },
@@ -340,6 +387,105 @@
         window.Capacitor.Plugins.Preferences.remove({ key: SESSION_KEY }).catch(() => {});
         window.Capacitor.Plugins.Preferences.remove({ key: LEGACY_MEMBER_KEY }).catch(() => {});
         window.Capacitor.Plugins.Preferences.remove({ key: LEGACY_VIEWER_KEY }).catch(() => {});
+      }
+    } catch {}
+  }
+
+  function generateCryptoKeyHex() {
+    try {
+      if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+        const bytes = new Uint8Array(24);
+        window.crypto.getRandomValues(bytes);
+        return "dk_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      }
+    } catch {}
+    return `dk_${Date.now().toString(16)}${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`;
+  }
+
+  async function getOrCreateDeviceSecretKey() {
+    if (state.deviceKeyCache && state.deviceKeyCache.length >= 24) {
+      return state.deviceKeyCache;
+    }
+    let key = "";
+    try {
+      key = String(localStorage.getItem(DEVICE_KEY_STORAGE) || "").trim();
+    } catch {}
+    if (!key || key.length < 24) {
+      try {
+        if (window.Capacitor?.Plugins?.Preferences?.get) {
+          const res = await window.Capacitor.Plugins.Preferences.get({ key: DEVICE_KEY_STORAGE });
+          if (res && res.value && res.value.length >= 24) key = String(res.value).trim();
+        }
+      } catch {}
+    }
+    if (!key || key.length < 24) {
+      key = generateCryptoKeyHex();
+    }
+    state.deviceKeyCache = key;
+    try { localStorage.setItem(DEVICE_KEY_STORAGE, key); } catch {}
+    try {
+      if (window.Capacitor?.Plugins?.Preferences?.set) {
+        window.Capacitor.Plugins.Preferences.set({ key: DEVICE_KEY_STORAGE, value: key }).catch(() => {});
+      }
+    } catch {}
+    return key;
+  }
+
+  function readSavedMemberRegistration() {
+    try {
+      const raw = localStorage.getItem(MEMBER_REG_STORAGE);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.memberId || !parsed.fullName) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveMemberRegistration(member) {
+    if (!member || !member.memberId) return null;
+    const record = {
+      memberId: String(member.memberId || ""),
+      fullName: String(member.fullName || ""),
+      registrationMethod: String(member.registrationMethod || ""),
+      registrationDate: String(member.registrationDate || ""),
+      approvalStatus: String(member.approvalStatus || "PENDING").toUpperCase(),
+      approvalDate: String(member.approvalDate || "")
+    };
+    const json = JSON.stringify(record);
+    try { localStorage.setItem(MEMBER_REG_STORAGE, json); } catch {}
+    try {
+      if (window.Capacitor?.Plugins?.Preferences?.set) {
+        window.Capacitor.Plugins.Preferences.set({ key: MEMBER_REG_STORAGE, value: json }).catch(() => {});
+      }
+    } catch {}
+    return record;
+  }
+
+  async function restoreMemberRegistrationAsync() {
+    const ls = readSavedMemberRegistration();
+    if (ls) return ls;
+    try {
+      if (window.Capacitor?.Plugins?.Preferences?.get) {
+        const res = await window.Capacitor.Plugins.Preferences.get({ key: MEMBER_REG_STORAGE });
+        if (res && res.value) {
+          const parsed = JSON.parse(res.value);
+          if (parsed && parsed.memberId) {
+            try { localStorage.setItem(MEMBER_REG_STORAGE, JSON.stringify(parsed)); } catch {}
+            return parsed;
+          }
+        }
+      }
+    } catch {}
+    return null;
+  }
+
+  function clearSavedMemberRegistration() {
+    try { localStorage.removeItem(MEMBER_REG_STORAGE); } catch {}
+    try {
+      if (window.Capacitor?.Plugins?.Preferences?.remove) {
+        window.Capacitor.Plugins.Preferences.remove({ key: MEMBER_REG_STORAGE }).catch(() => {});
       }
     } catch {}
   }
@@ -459,11 +605,13 @@
 
   function formatDisplayName(user) {
     if (!user) return "";
-    return String(user.displayName || user.name || (user.role === "admin" ? "Pastor / Admin" : "Authorized Device"));
+    return String(user.displayName || user.name || (user.role === "admin" ? "Pastor / Admin" : "Member"));
   }
 
-  function formatRole(role) {
-    return role === "admin" ? "Pastor / Admin" : "Authorized Device";
+  function formatRole(role, user) {
+    if (role === "admin") return "Pastor / Admin";
+    if (user?.registrationMethod) return `Approved Member (${user.registrationMethod})`;
+    return "Approved Member";
   }
 
   function formatDateTime(iso) {
@@ -522,12 +670,74 @@
     });
   }
 
-  async function handleForcedSignOut(message) {
+  function populatePendingScreen(member, customMessage) {
+    const m = member || readSavedMemberRegistration() || {};
+    const status = String(m.approvalStatus || "PENDING").toUpperCase();
+    const heading = document.getElementById("pendingScreenHeading");
+    const msgEl = document.getElementById("pendingScreenMessage");
+    const nameEl = document.getElementById("pendingMemberName");
+    const idEl = document.getElementById("pendingMemberId");
+    const methodEl = document.getElementById("pendingMemberMethod");
+    const badgeEl = document.getElementById("pendingStatusBadge");
+    const checkBtn = document.getElementById("pendingCheckStatusBtn");
+
+    if (nameEl) nameEl.textContent = m.fullName || "—";
+    if (idEl) idEl.textContent = m.memberId || "—";
+    if (methodEl) methodEl.textContent = m.registrationMethod || "—";
+    if (badgeEl) {
+      badgeEl.textContent = status;
+      badgeEl.className = `auth-status-pill ${status === "APPROVED" ? "approved" : status === "REJECTED" ? "rejected" : "pending"}`;
+    }
+    if (heading) {
+      heading.textContent = status === "REJECTED" ? "Access Declined" : "Approval Required";
+    }
+    if (msgEl) {
+      if (customMessage) {
+        msgEl.textContent = customMessage;
+      } else if (status === "REJECTED") {
+        msgEl.textContent = "Your access request was declined by an administrator. You cannot view the video library.";
+      } else {
+        msgEl.textContent = "Your registration has been saved as PENDING. An administrator must approve your account before you can access the private video library.";
+      }
+    }
+    if (checkBtn) {
+      checkBtn.hidden = status === "REJECTED";
+    }
+  }
+
+  function refreshMemberSignInQuickBox() {
+    const box = document.getElementById("memberQuickSignInBox");
+    const nameEl = document.getElementById("memberQuickSignInName");
+    const idEl = document.getElementById("memberQuickSignInId");
+    const identityInput = document.getElementById("memberSignInIdentityInput");
+    const reg = readSavedMemberRegistration();
+    if (!box) return;
+    if (reg && reg.memberId && reg.fullName && reg.approvalStatus !== "REJECTED") {
+      box.hidden = false;
+      if (nameEl) nameEl.textContent = reg.fullName;
+      if (idEl) idEl.textContent = reg.memberId;
+      if (identityInput && !identityInput.value) {
+        identityInput.value = reg.fullName;
+      }
+    } else {
+      box.hidden = true;
+    }
+  }
+
+  async function handleForcedSignOut(message, code = "") {
     closeQrScanner();
     clearStoredSession();
     clearSessionState();
     setBoxMessage("authAdminLoginError", "");
-    setBoxMessage("authLoginError", message || "This device is no longer authorized. Scan a new Access QR code.");
+    const reg = readSavedMemberRegistration();
+    if (reg && (code === "APPROVAL_PENDING" || code === "APPROVAL_REJECTED" || code === "ACCOUNT_INACTIVE")) {
+      reg.approvalStatus = code === "APPROVAL_PENDING" ? "PENDING" : "REJECTED";
+      saveMemberRegistration(reg);
+      populatePendingScreen(reg, message);
+      showGateScreen("pending");
+      return;
+    }
+    setBoxMessage("authLoginError", message || "Your session ended. Please sign in again.");
     showGateScreen("login");
   }
 
@@ -541,7 +751,17 @@
     gate.hidden = false;
     document.body.classList.add("auth-locked");
 
-    const screens = ["loading", "login", "adminLogin", "adminSetup", "notConfigured"];
+    const screens = [
+      "loading",
+      "login",
+      "qrRegister",
+      "requestAccess",
+      "pending",
+      "memberSignIn",
+      "adminLogin",
+      "adminSetup",
+      "notConfigured"
+    ];
     screens.forEach((name) => {
       const id = `authScreen${name.charAt(0).toUpperCase()}${name.slice(1)}`;
       const node = document.getElementById(id);
@@ -554,6 +774,14 @@
       } else {
         prewarmUnifiedApi();
       }
+    }
+    if (screenName === "pending") {
+      setBoxMessage("authPendingError", "");
+      populatePendingScreen(readSavedMemberRegistration());
+    }
+    if (screenName === "memberSignIn") {
+      setBoxMessage("authMemberSignInError", "");
+      refreshMemberSignInQuickBox();
     }
     if (screenName === "adminLogin") {
       setBoxMessage("authAdminLoginError", hasUnifiedApi() ? "" : "Authentication API URL is not configured.");
@@ -577,8 +805,8 @@
       if (user) {
         const displayName = formatDisplayName(user);
         userChip.hidden = false;
-        userChip.textContent = user.role === "admin" ? "Pastor / Admin" : "Authorized Device";
-        userChip.title = `${displayName} (${formatRole(user.role)})`;
+        userChip.textContent = user.role === "admin" ? "Pastor / Admin" : displayName;
+        userChip.title = `${displayName} (${formatRole(user.role, user)})`;
       } else {
         userChip.hidden = true;
         userChip.textContent = "";
@@ -605,10 +833,10 @@
     const sinceEl = document.getElementById("myAccountLastLogin");
 
     const displayName = user ? formatDisplayName(user) : "—";
-    if (greetingEl) greetingEl.textContent = user ? (user.role === "admin" ? "Pastor / Admin" : "Device Authorized") : "Not Authorized";
-    if (nameEl) nameEl.textContent = displayName;
-    if (roleEl) roleEl.textContent = user ? formatRole(user.role) : "—";
-    if (sinceEl) sinceEl.textContent = user?.createdAt ? formatDateTime(user.createdAt) : (user?.lastLogin ? formatDateTime(user.lastLogin) : "—");
+    if (greetingEl) greetingEl.textContent = user ? (user.role === "admin" ? "Pastor / Admin" : `Welcome, ${displayName}`) : "Not Signed In";
+    if (nameEl) nameEl.textContent = user?.memberId ? `${displayName} (${user.memberId})` : displayName;
+    if (roleEl) roleEl.textContent = user ? formatRole(user.role, user) : "—";
+    if (sinceEl) sinceEl.textContent = user?.lastLogin ? formatDateTime(user.lastLogin) : (user?.createdAt ? formatDateTime(user.createdAt) : "—");
   }
 
   function bindPasswordToggles(root) {
@@ -625,106 +853,53 @@
     });
   }
 
-  const QR_MEMBER_NAME_KEY = "shalomQrMemberName";
-  const QR_MEMBER_PHONE_KEY = "shalomQrMemberPhone";
-
-  function getQrMemberDetails() {
-    const nameInput = document.getElementById("qrMemberNameInput");
-    const phoneInput = document.getElementById("qrMemberPhoneInput");
-    const memberName = String(nameInput?.value || "").replace(/\s+/g, " ").trim().slice(0, 60);
-    const memberPhone = String(phoneInput?.value || "").replace(/\s+/g, " ").trim().slice(0, 24);
-    try {
-      if (memberName) localStorage.setItem(QR_MEMBER_NAME_KEY, memberName);
-      if (phoneInput) localStorage.setItem(QR_MEMBER_PHONE_KEY, memberPhone);
-    } catch {}
-    return { memberName, memberPhone };
-  }
-
-  function restoreQrMemberInputs() {
-    try {
-      const nameInput = document.getElementById("qrMemberNameInput");
-      const phoneInput = document.getElementById("qrMemberPhoneInput");
-      if (nameInput && !nameInput.value) {
-        const savedName = localStorage.getItem(QR_MEMBER_NAME_KEY) || "";
-        if (savedName) nameInput.value = savedName;
-      }
-      if (phoneInput && !phoneInput.value) {
-        const savedPhone = localStorage.getItem(QR_MEMBER_PHONE_KEY) || "";
-        if (savedPhone) phoneInput.value = savedPhone;
-      }
-    } catch {}
-  }
-
-  function validateQrMemberName() {
-    const nameInput = document.getElementById("qrMemberNameInput");
-    if (!nameInput) return true;
-    const { memberName } = getQrMemberDetails();
-    if (memberName.length < 2) {
-      setBoxMessage("authLoginError", "Please enter your name before scanning the Access QR code.");
-      try { nameInput.focus(); } catch {}
-      return false;
-    }
-    return true;
-  }
-
-  /* ---------- Universal QR Authorization Submission ---------- */
+  /* ---------- Option A Step 1: Shared Church QR Verification ---------- */
 
   async function submitQrToken(rawQrText) {
     const qrToken = String(rawQrText || "").trim();
     if (!qrToken || qrToken.length < 16) {
-      setBoxMessage("authLoginError", "This QR code is not a valid Shalom Tabernacle Access QR code.");
+      closeQrScanner();
+      setBoxMessage("authLoginError", "This QR code is not a valid Shalom Tabernacle church QR code.");
       return false;
     }
     if (navigator.onLine === false) {
-      setBoxMessage("authLoginError", "You are offline. Connect to the internet to verify the Access QR code.");
+      closeQrScanner();
+      setBoxMessage("authLoginError", "You are offline. Connect to the internet to verify the church QR code.");
       return false;
     }
 
     const scanBtn = document.getElementById("scanAccessQrBtn");
-    const prevBtnText = scanBtn ? scanBtn.textContent : "Scan Access QR";
+    const prevHtml = scanBtn ? scanBtn.innerHTML : "";
     if (scanBtn) {
       scanBtn.disabled = true;
-      scanBtn.textContent = "Verifying QR...";
+      scanBtn.textContent = "Verifying QR Code...";
     }
-    setQrOverlayStatus("Verifying Access QR with server...");
+    setQrOverlayStatus("Verifying church QR code with server...");
     setBoxMessage("authLoginError", "");
 
     try {
-      const { memberName, memberPhone } = getQrMemberDetails();
-      const detectedDevice = detectDeviceName();
-      const formattedDeviceName = memberName
-        ? (memberPhone ? `${memberName} (${memberPhone}) · ${detectedDevice}` : `${memberName} · ${detectedDevice}`).slice(0, 80)
-        : detectedDevice;
       const { ok, data } = await gasPost(
-        "authorizeDeviceWithQr",
-        { qrToken, deviceName: formattedDeviceName, memberName, memberPhone },
+        "verifyQrCode",
+        { qrToken, deviceInfo: detectDeviceName() },
         { omitToken: true, skipAutoLogout: true, timeoutMs: 18000, retryOnTransient: true }
       );
 
-      if (ok && data && data.success && (data.deviceToken || data.token)) {
-        const token = data.deviceToken || data.token;
-        const resolvedName = memberName || data.device?.memberName || data.device?.name || formattedDeviceName;
-        const user = data.user || {
-          id: data.device?.id || "",
-          name: resolvedName,
-          displayName: resolvedName,
-          memberName: resolvedName,
-          memberPhone: memberPhone || data.device?.memberPhone || "",
-          role: "device",
-          status: "Active",
-          createdAt: data.device?.createdAt || new Date().toISOString(),
-          lastLogin: data.device?.lastSeen || new Date().toISOString()
-        };
-        if (memberName && !user.displayName) user.displayName = memberName;
-        const saved = saveStoredSession({ token, user });
-        state.lastVerifiedAt = Date.now();
+      if (ok && data && data.success && data.qrVerificationToken) {
+        state.qrVerificationToken = String(data.qrVerificationToken);
+        state.qrVerificationExpiresAt = data.expiresAt || null;
         closeQrScanner();
-        notifyToast(memberName ? `Welcome, ${memberName}! Device authorized.` : "Device authorized! Welcome to Shalom Tabernacle.");
-        applyAuthenticatedSession(saved ? saved.user : user, token, null, { isFreshLogin: true });
+        setBoxMessage("authQrRegisterError", "");
+        const nameInput = document.getElementById("qrRegFullNameInput");
+        const pinInput = document.getElementById("qrRegPasscodeInput");
+        if (nameInput) nameInput.value = "";
+        if (pinInput) pinInput.value = "";
+        notifyToast("Church QR verified! Enter your name to register.");
+        showGateScreen("qrRegister");
+        try { nameInput?.focus(); } catch {}
         return true;
       }
 
-      const msg = data?.message || "Could not authorize this device. Please scan the latest Access QR code.";
+      const msg = data?.message || "Invalid church QR code. Please scan the official Shalom Tabernacle QR code.";
       closeQrScanner();
       setBoxMessage("authLoginError", msg);
       return false;
@@ -735,7 +910,7 @@
     } finally {
       if (scanBtn) {
         scanBtn.disabled = false;
-        scanBtn.textContent = prevBtnText || "Scan Access QR";
+        if (prevHtml) scanBtn.innerHTML = prevHtml;
       }
       scannerState.processing = false;
     }
@@ -1143,7 +1318,6 @@
 
   function triggerQrImagePicker() {
     setBoxMessage("authLoginError", "");
-    if (!validateQrMemberName()) return;
     const input = document.getElementById("qrImageFileInput");
     if (!input) return;
     input.value = "";
@@ -1175,6 +1349,198 @@
     await openWebQrScanner();
   }
 
+  /* ---------- Member Registration & Sign-In Flows ---------- */
+
+  async function submitMemberRegistration(mode) {
+    const isQr = mode === "qr";
+    const errorBoxId = isQr ? "authQrRegisterError" : "authRequestAccessError";
+    const nameInput = document.getElementById(isQr ? "qrRegFullNameInput" : "reqAccessFullNameInput");
+    const pinInput = document.getElementById(isQr ? "qrRegPasscodeInput" : "reqAccessPasscodeInput");
+    const submitBtn = document.getElementById(isQr ? "authQrRegisterSubmitBtn" : "authRequestAccessSubmitBtn");
+
+    setBoxMessage(errorBoxId, "");
+    const fullName = String(nameInput?.value || "").trim().replace(/\s+/g, " ");
+    const passcode = String(pinInput?.value || "").trim();
+
+    if (fullName.length < 2) {
+      setBoxMessage(errorBoxId, "Please enter your full name (at least 2 characters).");
+      try { nameInput?.focus(); } catch {}
+      return;
+    }
+    if (passcode.length < 4) {
+      setBoxMessage(errorBoxId, "Please create a Personal PIN / Passcode (at least 4 characters) to protect your account.");
+      try { pinInput?.focus(); } catch {}
+      return;
+    }
+    if (!hasUnifiedApi()) {
+      setBoxMessage(errorBoxId, "Unified API URL is not configured in app-config.js.");
+      return;
+    }
+    if (navigator.onLine === false) {
+      setBoxMessage(errorBoxId, "You are offline. Connect to the internet to submit your registration.");
+      return;
+    }
+    if (isQr && !state.qrVerificationToken) {
+      setBoxMessage(errorBoxId, "Your QR verification expired. Please scan the church QR code again.");
+      return;
+    }
+
+    const prevText = submitBtn ? submitBtn.textContent : "";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Submitting...";
+    }
+
+    try {
+      const action = isQr ? "registerMemberWithQr" : "requestAccess";
+      const payload = {
+        fullName,
+        passcode,
+        deviceKey: await getOrCreateDeviceSecretKey(),
+        deviceInfo: detectDeviceName()
+      };
+      if (isQr) {
+        payload.qrVerificationToken = state.qrVerificationToken;
+      }
+
+      const { ok, data } = await gasPost(action, payload, {
+        omitToken: true,
+        skipAutoLogout: true,
+        timeoutMs: 20000,
+        retryOnTransient: true
+      });
+
+      if (ok && data?.success && data.member) {
+        if (isQr) {
+          state.qrVerificationToken = null;
+          state.qrVerificationExpiresAt = null;
+        }
+        if (pinInput) pinInput.value = "";
+        saveMemberRegistration(data.member);
+        populatePendingScreen(
+          data.member,
+          data.message || "Registration saved as PENDING. An administrator must approve your account before you can access the video library."
+        );
+        showGateScreen("pending");
+        notifyToast("Registration submitted for Admin approval");
+        return;
+      }
+
+      if ((data?.code === "DUPLICATE_PENDING" || data?.code === "ALREADY_APPROVED") && data.member) {
+        saveMemberRegistration(data.member);
+        if (data.code === "ALREADY_APPROVED") {
+          setBoxMessage("authMemberSignInError", data.message || "");
+          showGateScreen("memberSignIn");
+          return;
+        }
+        populatePendingScreen(data.member, data.message);
+        showGateScreen("pending");
+        return;
+      }
+
+      if (data?.code === "QR_VERIFICATION_REQUIRED" || data?.code === "QR_VERIFICATION_EXPIRED" || data?.code === "QR_TOKEN_USED") {
+        state.qrVerificationToken = null;
+        state.qrVerificationExpiresAt = null;
+      }
+
+      setBoxMessage(errorBoxId, data?.message || "Could not submit registration. Please try again.");
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevText || (isQr ? "Submit Registration" : "Submit Access Request");
+      }
+    }
+  }
+
+  async function submitMemberLogin(params, options = {}) {
+    const errorBoxId = options.errorBoxId || "authMemberSignInError";
+    const btn = options.buttonEl || document.getElementById("authMemberSignInSubmitBtn");
+    setBoxMessage(errorBoxId, "");
+
+    if (!hasUnifiedApi()) {
+      setBoxMessage(errorBoxId, "Unified API URL is not configured in app-config.js.");
+      return false;
+    }
+    if (navigator.onLine === false) {
+      setBoxMessage(errorBoxId, "You are offline. Connect to the internet to sign in.");
+      return false;
+    }
+
+    const prevText = btn ? btn.textContent : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Verifying...";
+    }
+
+    try {
+      const { ok, data } = await gasPost(
+        "memberLogin",
+        {
+          ...params,
+          deviceKey: await getOrCreateDeviceSecretKey(),
+          deviceInfo: detectDeviceName()
+        },
+        { omitToken: true, skipAutoLogout: true, timeoutMs: 20000, retryOnTransient: true }
+      );
+
+      if (ok && data?.success && data.token && data.user) {
+        const pinInput = document.getElementById("memberSignInPasscodeInput");
+        if (pinInput) pinInput.value = "";
+        saveMemberRegistration({
+          memberId: data.user.memberId,
+          fullName: data.user.displayName || data.user.name,
+          registrationMethod: data.user.registrationMethod || "",
+          approvalStatus: "APPROVED"
+        });
+        const saved = saveStoredSession({
+          token: data.token,
+          expiresAt: data.expiresAt,
+          user: data.user
+        });
+        const user = saved ? saved.user : data.user;
+        state.lastVerifiedAt = Date.now();
+        notifyToast(`Welcome back, ${formatDisplayName(user)}`);
+        applyAuthenticatedSession(user, data.token, data.expiresAt, { isFreshLogin: true });
+        return true;
+      }
+
+      if (data?.code === "APPROVAL_PENDING" || data?.code === "APPROVAL_REJECTED") {
+        if (data.member) saveMemberRegistration(data.member);
+        populatePendingScreen(data.member || readSavedMemberRegistration(), data.message);
+        showGateScreen("pending");
+        return false;
+      }
+
+      setBoxMessage(errorBoxId, data?.message || "Could not verify member credentials. Check your Name / Member ID and Personal PIN.");
+      return false;
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = prevText || "Sign In";
+      }
+    }
+  }
+
+  async function checkPendingAndSignIn() {
+    setBoxMessage("authPendingError", "");
+    const reg = readSavedMemberRegistration();
+    if (!reg || (!reg.memberId && !reg.fullName)) {
+      setBoxMessage("authPendingError", "No saved registration found on this device. Please sign in with your Name and Personal PIN.");
+      return;
+    }
+    const btn = document.getElementById("pendingCheckStatusBtn");
+    const signedIn = await submitMemberLogin(
+      { memberId: reg.memberId || "", fullName: reg.fullName || "" },
+      { errorBoxId: "authPendingError", buttonEl: btn }
+    );
+    if (!signedIn && document.getElementById("authScreenPending")?.hidden === false) {
+      const latest = readSavedMemberRegistration();
+      if (latest?.approvalStatus === "PENDING") {
+        notifyToast("Still waiting for Admin approval");
+      }
+    }
+  }
+
   /* ---------- Event Binding ---------- */
 
   function bindGateEvents() {
@@ -1189,15 +1555,15 @@
       const target = nav.dataset.authNav;
       if (target === "login") setBoxMessage("authLoginError", "");
       if (target === "adminLogin") setBoxMessage("authAdminLoginError", "");
+      if (target === "qrRegister") setBoxMessage("authQrRegisterError", "");
+      if (target === "requestAccess") setBoxMessage("authRequestAccessError", "");
+      if (target === "memberSignIn") setBoxMessage("authMemberSignInError", "");
       showGateScreen(target);
     });
 
-    restoreQrMemberInputs();
-
-    // Primary member entry: validate name, then Scan Access QR (camera requested ONLY on tap)
+    // Option A: Scan shared church QR code first
     document.getElementById("scanAccessQrBtn")?.addEventListener("click", () => {
       setBoxMessage("authLoginError", "");
-      if (!validateQrMemberName()) return;
       openQrScanner();
     });
     document.getElementById("scanQrImageBtn")?.addEventListener("click", triggerQrImagePicker);
@@ -1208,15 +1574,61 @@
     });
     document.getElementById("qrScannerTorchBtn")?.addEventListener("click", toggleScannerTorch);
     document.getElementById("qrScannerSwitchCamBtn")?.addEventListener("click", switchScannerCamera);
-    document.getElementById("qrMemberNameInput")?.addEventListener("input", () => {
-      setBoxMessage("authLoginError", "");
+
+    // Option B: Request Access without QR
+    document.getElementById("openRequestAccessBtn")?.addEventListener("click", () => {
+      setBoxMessage("authRequestAccessError", "");
+      showGateScreen("requestAccess");
+      try { document.getElementById("reqAccessFullNameInput")?.focus(); } catch {}
     });
-    document.getElementById("qrMemberNameInput")?.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        setBoxMessage("authLoginError", "");
-        if (validateQrMemberName()) openQrScanner();
+
+    // Approved member sign in
+    document.getElementById("openMemberSignInBtn")?.addEventListener("click", () => {
+      setBoxMessage("authMemberSignInError", "");
+      showGateScreen("memberSignIn");
+    });
+
+    // Registration forms
+    document.getElementById("authQrRegisterForm")?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitMemberRegistration("qr");
+    });
+    document.getElementById("authRequestAccessForm")?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitMemberRegistration("request");
+    });
+
+    // Pending approval controls
+    document.getElementById("pendingCheckStatusBtn")?.addEventListener("click", () => {
+      checkPendingAndSignIn();
+    });
+    document.getElementById("pendingBackToLoginBtn")?.addEventListener("click", () => {
+      setBoxMessage("authLoginError", "");
+      showGateScreen("login");
+    });
+
+    // Member Sign In form + Quick Device Sign In
+    document.getElementById("authMemberSignInForm")?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const identity = String(document.getElementById("memberSignInIdentityInput")?.value || "").trim();
+      const passcode = String(document.getElementById("memberSignInPasscodeInput")?.value || "").trim();
+      if (!identity || !passcode) {
+        setBoxMessage("authMemberSignInError", "Enter both your Full Name (or Member ID) and your Personal PIN.");
+        return;
       }
+      submitMemberLogin({ identity, passcode });
+    });
+
+    document.getElementById("memberQuickSignInBtn")?.addEventListener("click", () => {
+      const reg = readSavedMemberRegistration();
+      if (!reg || (!reg.memberId && !reg.fullName)) {
+        setBoxMessage("authMemberSignInError", "No saved device registration found. Enter your Name and Personal PIN below.");
+        return;
+      }
+      submitMemberLogin(
+        { memberId: reg.memberId || "", fullName: reg.fullName || "" },
+        { buttonEl: document.getElementById("memberQuickSignInBtn") }
+      );
     });
 
     // Scanner overlay controls
@@ -1308,9 +1720,8 @@
     }
     state.verifying = true;
     try {
-      const action = isAdminUser() ? "verifySession" : "verifyDevice";
       const { ok, networkError, data } = await gasPost(
-        action,
+        "verifySession",
         { token: state.accessToken },
         { timeoutMs: 12000 }
       );
@@ -1321,6 +1732,14 @@
           expiresAt: data.expiresAt || state.expiresAt,
           user: data.user
         });
+        if (data.user.role === "member" && data.user.memberId) {
+          saveMemberRegistration({
+            memberId: data.user.memberId,
+            fullName: data.user.displayName || data.user.name,
+            registrationMethod: data.user.registrationMethod || "",
+            approvalStatus: "APPROVED"
+          });
+        }
         state.currentUser = data.user;
         state.expiresAt = data.expiresAt || state.expiresAt;
         syncRoleUI();
@@ -1376,12 +1795,18 @@
     const saved = await restoreStoredSessionAsync();
     if (!saved) {
       clearStoredSession();
-      showGateScreen("login");
+      const pendingReg = readSavedMemberRegistration();
+      if (pendingReg && (pendingReg.approvalStatus === "PENDING" || pendingReg.approvalStatus === "REJECTED")) {
+        populatePendingScreen(pendingReg);
+        showGateScreen("pending");
+      } else {
+        showGateScreen("login");
+      }
       return;
     }
 
     // Enter immediately with cached library while verifying authorization with the server.
-    // Any DEVICE_REVOKED / UNAUTHORIZED response immediately wipes cache and shows Scan Access QR.
+    // Any APPROVAL_PENDING / APPROVAL_REJECTED / ACCOUNT_INACTIVE response immediately wipes cache and gates access.
     applyAuthenticatedSession(saved.user, saved.token, saved.expiresAt, {
       isFreshLogin: false,
       offline: navigator.onLine === false
@@ -1423,6 +1848,7 @@
       return resolvedUser;
     },
     openAdminLogin: () => showGateScreen("adminLogin"),
+    openMemberSignIn: () => showGateScreen("memberSignIn"),
     openQrScanner,
     closeQrScanner
   };

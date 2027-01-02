@@ -6138,6 +6138,123 @@ header {
   padding:11px 12px;
   font-size:14px;
 }
+.auth-option-stack {
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  margin:14px 0 12px;
+}
+.auth-divider {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin:4px 0;
+  font-size:11.5px;
+  font-weight:700;
+  letter-spacing:0.06em;
+  text-transform:uppercase;
+  color:var(--muted);
+}
+.auth-divider::before,
+.auth-divider::after {
+  content:"";
+  flex:1;
+  height:1px;
+  background:var(--border);
+}
+.auth-verified-badge {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:6px 12px;
+  border-radius:8px;
+  background:rgba(16,185,129,0.14);
+  border:1px solid rgba(16,185,129,0.35);
+  color:#10B981;
+  font-size:12px;
+  font-weight:800;
+  margin-bottom:10px;
+}
+.auth-status-card {
+  border:1px solid var(--border);
+  background:var(--surface-alt);
+  border-radius:12px;
+  padding:14px;
+  margin:12px 0 14px;
+  display:grid;
+  gap:8px;
+}
+.auth-status-row {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+  font-size:13px;
+}
+.auth-status-label {
+  color:var(--muted);
+  font-weight:600;
+}
+.auth-status-val {
+  color:var(--text);
+  font-weight:700;
+  text-align:right;
+  word-break:break-word;
+}
+.auth-status-pill {
+  display:inline-block;
+  padding:3px 10px;
+  border-radius:8px;
+  font-size:11.5px;
+  font-weight:800;
+  letter-spacing:0.04em;
+}
+.auth-status-pill.pending {
+  background:rgba(245,158,11,0.16);
+  color:#F59E0B;
+}
+.auth-status-pill.approved {
+  background:rgba(16,185,129,0.16);
+  color:#10B981;
+}
+.auth-status-pill.rejected {
+  background:rgba(239,68,68,0.16);
+  color:#EF4444;
+}
+.auth-quick-box {
+  border:1px solid var(--border);
+  background:var(--surface-alt);
+  border-radius:12px;
+  padding:12px;
+  margin:12px 0 14px;
+}
+.auth-quick-box p {
+  margin:0 0 10px;
+  font-size:13px;
+  color:var(--text-soft);
+}
+.admin-member-toolbar {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  margin:8px 0 12px;
+}
+.admin-member-toolbar input {
+  flex:1 1 200px;
+}
+.admin-member-toolbar select {
+  flex:0 0 auto;
+  min-width:140px;
+}
+.admin-btn-sm.approve {
+  background:rgba(16,185,129,0.16);
+  border-color:rgba(16,185,129,0.45);
+  color:#10B981;
+}
+.admin-badge.pending-badge {
+  background:rgba(245,158,11,0.16);
+  color:#F59E0B;
+}
 .hero-card,
 .hero-carousel,
 .hero-slide-inner {
@@ -6185,46 +6302,153 @@ header {
       <p class="auth-desc" id="authNotConfiguredMsg">Deploy server.js to a public HTTPS host and set window.SHALOM_API_BASE in app-config.js to connect this site to your backend.</p>
     </div>
 
-    <!-- SHARED UNIVERSAL QR DEVICE ACCESS -->
+    <!-- LOGIN SCREEN: TWO CLEAR OPTIONS (QR CODE & REQUEST ACCESS) + RETURNING SIGN IN -->
     <div id="authScreenLogin" hidden>
       <h2>Access Video Library</h2>
-      <p class="auth-desc">Enter your name below, then scan the Shalom Tabernacle Access QR code from the Admin screen to unlock this device.</p>
+      <p class="auth-desc">Choose how you would like to join or sign in to the Shalom Tabernacle private video library.</p>
       <div class="admin-error-box" id="authLoginError" hidden></div>
-      <div class="qr-member-fields">
-        <div class="admin-field">
-          <label for="qrMemberNameInput">Your Name *</label>
-          <input type="text" id="qrMemberNameInput" class="admin-input" required maxlength="60" autocomplete="name" placeholder="Enter your full name">
-        </div>
-        <div class="admin-field">
-          <label for="qrMemberPhoneInput">Phone Number (optional)</label>
-          <input type="tel" id="qrMemberPhoneInput" class="admin-input" maxlength="24" autocomplete="tel" inputmode="tel" placeholder="Enter phone number (optional)">
-        </div>
+      <div class="auth-option-stack">
+        <button type="button" class="gold-button qr-scan-btn" id="scanAccessQrBtn">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
+            <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
+            <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
+            <path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+            <rect x="7" y="7" width="3" height="3"/>
+            <rect x="14" y="7" width="3" height="3"/>
+            <rect x="7" y="14" width="3" height="3"/>
+            <path d="M14 14h3v3"/>
+          </svg>
+          Sign in with QR Code
+        </button>
+        <button type="button" class="qr-scan-secondary-btn" id="openRequestAccessBtn" style="margin-top:0;">
+          Request Access (Without QR)
+        </button>
+        <button type="button" class="qr-scan-secondary-btn" id="scanQrImageBtn" style="margin-top:0;">
+          Scan from QR Photo / Gallery
+        </button>
       </div>
-      <button type="button" class="gold-button qr-scan-btn" id="scanAccessQrBtn">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
-          <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
-          <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
-          <path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
-          <rect x="7" y="7" width="3" height="3"/>
-          <rect x="14" y="7" width="3" height="3"/>
-          <rect x="7" y="14" width="3" height="3"/>
-          <path d="M14 14h3v3"/>
-        </svg>
-        Scan Access QR
-      </button>
-      <button type="button" class="qr-scan-secondary-btn" id="scanQrImageBtn">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-          <circle cx="8.5" cy="8.5" r="1.5"/>
-          <polyline points="21 15 16 10 5 21"/>
-        </svg>
-        Scan from QR Photo / Gallery
-      </button>
       <input type="file" id="qrImageFileInput" accept="image/*" hidden>
-      <p class="qr-access-note">Your name is saved with this device in the Admin list so we know who has access. Each QR code stays valid for 2 minutes.</p>
+      <div class="auth-divider">Already Approved?</div>
+      <button type="button" class="outline-button" id="openMemberSignInBtn" data-auth-nav="memberSignIn" style="width:100%;justify-content:center;">
+        Member Sign In
+      </button>
+      <p class="qr-access-note">New registrations require administrator approval before library access is unlocked.</p>
       <div class="auth-link-row">
         <button type="button" class="auth-link-btn" data-auth-nav="adminLogin">Admin Login</button>
+      </div>
+    </div>
+
+    <!-- OPTION A STEP 2: QR VERIFIED -> MEMBER NAME REGISTRATION -->
+    <div id="authScreenQrRegister" hidden>
+      <div class="auth-verified-badge">Church QR Verified</div>
+      <h2>Complete Registration</h2>
+      <p class="auth-desc">Enter your full name and choose a personal PIN. Your request will be saved as pending for Admin approval.</p>
+      <div class="admin-error-box" id="authQrRegisterError" hidden></div>
+      <form id="authQrRegisterForm">
+        <div class="qr-member-fields">
+          <div class="admin-field">
+            <label for="qrRegFullNameInput">Full Name *</label>
+            <input type="text" id="qrRegFullNameInput" class="admin-input" required minlength="2" maxlength="80" autocomplete="name" placeholder="Enter your full name">
+          </div>
+          <div class="admin-field">
+            <label for="qrRegPasscodeInput">Personal PIN / Passcode (min 4 chars) *</label>
+            <div class="admin-password-wrap">
+              <input type="password" id="qrRegPasscodeInput" class="admin-input" required minlength="4" maxlength="64" autocomplete="new-password" placeholder="Choose a 4+ character PIN for sign-in">
+              <button type="button" class="admin-toggle-pw" data-pw-toggle="qrRegPasscodeInput">Show</button>
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="gold-button" id="authQrRegisterSubmitBtn" style="width:100%;justify-content:center;">Submit Registration</button>
+      </form>
+      <div class="auth-link-row">
+        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Login Options</button>
+      </div>
+    </div>
+
+    <!-- OPTION B: REQUEST ACCESS WITHOUT QR -->
+    <div id="authScreenRequestAccess" hidden>
+      <h2>Request Library Access</h2>
+      <p class="auth-desc">Enter your full name and create a personal PIN to request access. Once an administrator approves your request, you can sign in.</p>
+      <div class="admin-error-box" id="authRequestAccessError" hidden></div>
+      <form id="authRequestAccessForm">
+        <div class="qr-member-fields">
+          <div class="admin-field">
+            <label for="reqAccessFullNameInput">Full Name *</label>
+            <input type="text" id="reqAccessFullNameInput" class="admin-input" required minlength="2" maxlength="80" autocomplete="name" placeholder="Enter your full name">
+          </div>
+          <div class="admin-field">
+            <label for="reqAccessPasscodeInput">Personal PIN / Passcode (min 4 chars) *</label>
+            <div class="admin-password-wrap">
+              <input type="password" id="reqAccessPasscodeInput" class="admin-input" required minlength="4" maxlength="64" autocomplete="new-password" placeholder="Choose a 4+ character PIN for sign-in">
+              <button type="button" class="admin-toggle-pw" data-pw-toggle="reqAccessPasscodeInput">Show</button>
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="gold-button" id="authRequestAccessSubmitBtn" style="width:100%;justify-content:center;">Submit Access Request</button>
+      </form>
+      <div class="auth-link-row">
+        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Login Options</button>
+      </div>
+    </div>
+
+    <!-- PENDING APPROVAL STATUS SCREEN -->
+    <div id="authScreenPending" hidden>
+      <h2 id="pendingScreenHeading">Approval Required</h2>
+      <p class="auth-desc" id="pendingScreenMessage">Your registration has been saved as PENDING. An administrator must approve your account before you can access the private video library.</p>
+      <div class="admin-error-box" id="authPendingError" hidden></div>
+      <div class="auth-status-card">
+        <div class="auth-status-row">
+          <span class="auth-status-label">Full Name</span>
+          <span class="auth-status-val" id="pendingMemberName">—</span>
+        </div>
+        <div class="auth-status-row">
+          <span class="auth-status-label">Member ID</span>
+          <span class="auth-status-val" id="pendingMemberId">—</span>
+        </div>
+        <div class="auth-status-row">
+          <span class="auth-status-label">Method</span>
+          <span class="auth-status-val" id="pendingMemberMethod">—</span>
+        </div>
+        <div class="auth-status-row">
+          <span class="auth-status-label">Status</span>
+          <span class="auth-status-pill pending" id="pendingStatusBadge">PENDING</span>
+        </div>
+      </div>
+      <button type="button" class="gold-button" id="pendingCheckStatusBtn" style="width:100%;justify-content:center;">Check Approval &amp; Sign In</button>
+      <div class="auth-link-row">
+        <button type="button" class="auth-link-btn" data-auth-nav="memberSignIn">Sign In with PIN</button>
+        <button type="button" class="auth-link-btn" id="pendingBackToLoginBtn">← Back to Login Options</button>
+      </div>
+    </div>
+
+    <!-- APPROVED MEMBER SIGN IN -->
+    <div id="authScreenMemberSignIn" hidden>
+      <h2>Member Sign In</h2>
+      <p class="auth-desc">Sign in after your registration has been approved by an administrator.</p>
+      <div class="admin-error-box" id="authMemberSignInError" hidden></div>
+      <div class="auth-quick-box" id="memberQuickSignInBox" hidden>
+        <p>Saved registration on this device: <strong id="memberQuickSignInName">—</strong> (<span id="memberQuickSignInId">—</span>)</p>
+        <button type="button" class="gold-button" id="memberQuickSignInBtn" style="width:100%;justify-content:center;">Quick Sign In on This Device</button>
+      </div>
+      <form id="authMemberSignInForm">
+        <div class="qr-member-fields">
+          <div class="admin-field">
+            <label for="memberSignInIdentityInput">Full Name or Member ID *</label>
+            <input type="text" id="memberSignInIdentityInput" class="admin-input" required maxlength="80" autocomplete="username" placeholder="Enter your full name or MEM-...">
+          </div>
+          <div class="admin-field">
+            <label for="memberSignInPasscodeInput">Personal PIN / Passcode *</label>
+            <div class="admin-password-wrap">
+              <input type="password" id="memberSignInPasscodeInput" class="admin-input" required minlength="4" maxlength="64" autocomplete="current-password" placeholder="Enter your PIN">
+              <button type="button" class="admin-toggle-pw" data-pw-toggle="memberSignInPasscodeInput">Show</button>
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="gold-button" id="authMemberSignInSubmitBtn" style="width:100%;justify-content:center;">Sign In</button>
+      </form>
+      <div class="auth-link-row">
+        <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Login Options</button>
       </div>
     </div>
 
@@ -7416,8 +7640,20 @@ function doPost(e) {
           <div class="admin-stat-label">Custom Sections</div>
         </div>
         <div class="admin-stat-card">
+          <div class="admin-stat-value" id="adminStatTotalMembers">0</div>
+          <div class="admin-stat-label">Total Members</div>
+        </div>
+        <div class="admin-stat-card">
+          <div class="admin-stat-value" id="adminStatPendingMembers">0</div>
+          <div class="admin-stat-label">Pending Requests</div>
+        </div>
+        <div class="admin-stat-card">
           <div class="admin-stat-value" id="adminStatDevices">0</div>
-          <div class="admin-stat-label">Active Devices</div>
+          <div class="admin-stat-label">Approved Members</div>
+        </div>
+        <div class="admin-stat-card">
+          <div class="admin-stat-value" id="adminStatRejectedMembers">0</div>
+          <div class="admin-stat-label">Rejected Requests</div>
         </div>
         <div class="admin-stat-card">
           <div class="admin-stat-value" id="adminStatHidden">0</div>
@@ -7439,37 +7675,54 @@ function doPost(e) {
             Custom Sections (<span id="adminTabSectionsCount">0</span>)
           </button>
           <button type="button" class="admin-tab-btn" id="adminTabQrBtn" data-admin-tab="qr">
-            Access QR &amp; Devices (<span id="adminTabDevicesCount">0</span>)
+            Members &amp; Shared QR (<span id="adminTabDevicesCount">0</span>)
           </button>
         </div>
       </div>
 
-      <!-- UNIVERSAL QR & AUTHORIZED DEVICES PANEL -->
+      <!-- SHARED CHURCH QR & MEMBER APPROVAL MANAGEMENT PANEL -->
       <div class="admin-editor-panel admin-qr-panel" id="adminQrDevicesPanel" hidden>
         <div class="admin-editor-header">
-          <h3>Universal Access QR Code</h3>
+          <h3>Shared Church QR Code</h3>
           <button type="button" class="admin-btn-sm" id="adminQrRefreshBtn">↻ Refresh</button>
         </div>
         <div class="admin-qr-grid">
           <div class="admin-qr-preview" id="adminQrPreviewWrap">
-            <div class="admin-qr-empty">No active QR code yet. Tap <strong>Generate Access QR</strong> to display one for 2 minutes.</div>
+            <div class="admin-qr-empty">No shared church QR set yet. Tap <strong>Generate Shared QR</strong> to create the permanent church QR code.</div>
           </div>
           <div class="admin-qr-meta">
-            <div class="admin-qr-countdown is-expired" id="adminQrCountdown">No active QR</div>
-            <p class="admin-desc" id="adminQrHint" style="margin:0;color:#9FB2C0;font-size:13.5px;line-height:1.55;">
-              Share this single QR code with all church members during service or on your screen. Multiple devices can scan the same code for the full 2 minutes. Only one QR code is active at a time.
+            <div class="admin-qr-countdown is-expired" id="adminQrCountdown">Checking QR config...</div>
+            <p class="admin-desc" id="adminQrHint" style="margin:0;color:var(--muted);font-size:13.5px;line-height:1.55;">
+              This single shared QR code stays the same for all church members. After scanning, members submit their name for your approval.
             </p>
+            <div class="admin-field" style="margin:0;">
+              <label for="adminCustomQrInput" style="font-size:12px;">Custom Shared QR Value (optional, min 16 chars)</label>
+              <input type="text" id="adminCustomQrInput" class="admin-input" maxlength="160" placeholder="Leave blank to auto-generate">
+            </div>
             <div class="admin-error-box" id="adminQrError" hidden></div>
             <div class="admin-qr-actions">
-              <button type="button" class="gold-button" id="adminGenerateQrBtn">Generate Access QR</button>
+              <button type="button" class="gold-button" id="adminGenerateQrBtn">Generate Shared QR</button>
               <button type="button" class="outline-button" id="adminDownloadQrBtn" hidden>Download QR PNG</button>
             </div>
           </div>
         </div>
 
         <div class="admin-devices-head">
-          <h3>Authorized Devices (<span id="adminDevicesListCount">0</span>)</h3>
-          <button type="button" class="admin-btn-sm danger" id="adminRevokeAllDevicesBtn">Revoke All Devices</button>
+          <h3>Pending Requests (<span id="adminPendingMembersCount">0</span>)</h3>
+        </div>
+        <div class="admin-list" id="adminPendingMembersList"></div>
+
+        <div class="admin-devices-head" style="margin-top:10px;">
+          <h3>Member Directory (<span id="adminDevicesListCount">0</span>)</h3>
+        </div>
+        <div class="admin-member-toolbar">
+          <input type="search" id="adminMemberSearchInput" class="admin-input" placeholder="Search members by name, ID, or method...">
+          <select id="adminMemberStatusFilter" class="admin-select" aria-label="Filter members by status">
+            <option value="all">All Statuses</option>
+            <option value="APPROVED">Approved</option>
+            <option value="PENDING">Pending</option>
+            <option value="REJECTED">Rejected</option>
+          </select>
         </div>
         <div class="admin-list" id="adminDevicesList"></div>
       </div>
@@ -7856,11 +8109,11 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- API CONFIG, QR LIBRARIES, AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./app-config.js?v=73"></script>
-<script src="./vendor/qrcode.js?v=73"></script>
-<script src="./vendor/jsQR.js?v=73"></script>
-<script src="./auth-ui.js?v=73"></script>
-<script src="./app.js?v=73"></script>
+<script src="./app-config.js?v=75"></script>
+<script src="./vendor/qrcode.js?v=75"></script>
+<script src="./vendor/jsQR.js?v=75"></script>
+<script src="./auth-ui.js?v=75"></script>
+<script src="./app.js?v=75"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 
