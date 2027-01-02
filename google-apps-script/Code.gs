@@ -1932,35 +1932,6 @@ function handleDeleteLibraryItem_(sheetName, idValue) {
 
 /* ==================== CHURCH PHOTO DRIVE UPLOAD & CRUD ==================== */
 
-function getOrCreatePhotosDriveFolder_() {
-  var props = PropertiesService.getScriptProperties();
-  var storedId = String(props.getProperty("PHOTOS_DRIVE_FOLDER_ID") || "").trim();
-  if (storedId) {
-    try {
-      var existing = DriveApp.getFolderById(storedId);
-      if (existing && !existing.isTrashed()) {
-        return existing;
-      }
-    } catch (ignoreErr) {}
-  }
-
-  var folders = DriveApp.getFoldersByName(PHOTOS_DRIVE_FOLDER_NAME);
-  while (folders.hasNext()) {
-    var candidate = folders.next();
-    if (candidate && !candidate.isTrashed()) {
-      props.setProperty("PHOTOS_DRIVE_FOLDER_ID", candidate.getId());
-      return candidate;
-    }
-  }
-
-  var created = DriveApp.createFolder(PHOTOS_DRIVE_FOLDER_NAME);
-  try {
-    created.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  } catch (shareErr) {}
-  props.setProperty("PHOTOS_DRIVE_FOLDER_ID", created.getId());
-  return created;
-}
-
 function normalizePhotoMime_(rawMime) {
   var m = String(rawMime || "").trim().toLowerCase();
   if (m === "image/jpg") m = "image/jpeg";
@@ -2002,33 +1973,12 @@ function handleUploadPhoto_(admin, body) {
     });
   }
 
-  var ext = mimeType === "image/webp" ? "webp" : mimeType === "image/png" ? "png" : "jpg";
-  var safeSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "church-photo";
-  var fileName = "shalom-" + safeSlug + "-" + Date.now() + "." + ext;
-
-  var folder = getOrCreatePhotosDriveFolder_();
-  var blob = Utilities.newBlob(bytes, mimeType, fileName);
-  var file = folder.createFile(blob);
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  var fileId = file.getId();
-
-  var thumbUrl = "https://lh3.googleusercontent.com/d/" + fileId + "=w640";
-  var fullUrl = "https://lh3.googleusercontent.com/d/" + fileId + "=w1600";
+  var dataUrl = "data:" + mimeType + ";base64," + cleanBase64;
 
   return withScriptLock_(function() {
     var ss = getLibrarySpreadsheet_();
     var sheet = getOrCreateTab_(ss, "Photos", PHOTO_COLS);
     var editId = String(body.id || meta.ID || "").trim();
-    var oldDriveId = "";
-    if (editId) {
-      var existing = sheetToRecords_(sheet);
-      for (var i = 0; i < existing.length; i++) {
-        if (String(existing[i].ID || "") === editId) {
-          oldDriveId = String(existing[i].Drive_File_ID || "").trim();
-          break;
-        }
-      }
-    }
 
     var idValue = editId || ("pho_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12));
     var orderNum = Number(meta.Order);
@@ -2037,9 +1987,9 @@ function handleUploadPhoto_(admin, body) {
       Title: title,
       Category: String(meta.Category || body.category || "Church Life").trim().slice(0, 80) || "Church Life",
       Description: String(meta.Description || body.description || "").trim().slice(0, 1000),
-      Thumbnail_URL: thumbUrl,
-      Full_URL: fullUrl,
-      Drive_File_ID: fileId,
+      Thumbnail_URL: dataUrl,
+      Full_URL: dataUrl,
+      Drive_File_ID: "",
       Date_Added: String(meta.Date_Added || new Date().toISOString().slice(0, 10)).slice(0, 32),
       Featured: meta.Featured === true || String(meta.Featured).toLowerCase() === "true",
       Order: (isFinite(orderNum) && String(meta.Order !== undefined ? meta.Order : "").trim() !== "") ? orderNum : "",
@@ -2049,18 +1999,11 @@ function handleUploadPhoto_(admin, body) {
     upsertLibraryRowById_(sheet, PHOTO_COLS, idValue, item);
     invalidateLibraryCache_();
 
-    if (oldDriveId && oldDriveId !== fileId) {
-      try {
-        DriveApp.getFileById(oldDriveId).setTrashed(true);
-      } catch (trashOldErr) {}
-    }
-
     return jsonResponse_({
       success: true,
       id: idValue,
       photo: item,
-      item: item,
-      driveFileId: fileId
+      item: item
     });
   });
 }
