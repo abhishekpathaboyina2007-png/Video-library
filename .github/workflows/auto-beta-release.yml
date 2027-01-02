@@ -1,4 +1,3 @@
-
 name: Shalom Tabernacle - Automatic Beta Release
 
 on:
@@ -18,11 +17,50 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Node dependencies
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Prepare web assets and sync Capacitor Android
+        env:
+          APP_REPO: ${{ github.repository }}
+          APP_VERSION: 0.0.${{ github.run_number }}-beta
+          OTA_BUNDLE_ID: beta-b${{ github.run_number }}-${{ github.sha }}
+        run: |
+          npm run apk:prepare
+          node -e '
+            const fs = require("fs");
+            const p = "www/app.js";
+            let content = fs.readFileSync(p, "utf8");
+            content = content
+              .replace("__GITHUB_REPO__", process.env.APP_REPO || "")
+              .replace("__APP_VERSION__", process.env.APP_VERSION || "1.0.0")
+              .replace("__OTA_BUNDLE_ID__", process.env.OTA_BUNDLE_ID || "");
+            fs.writeFileSync(p, content, "utf8");
+          '
+          npx cap sync android
+          node scripts/fix-capacitor-gradle.mjs
+
+      - name: Set up Java 21 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -40,7 +78,10 @@ jobs:
 
       - name: Build APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 0.0.${{ github.run_number }}-beta
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Verify APK
         run: |

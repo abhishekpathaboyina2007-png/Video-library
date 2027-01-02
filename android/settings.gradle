@@ -17,6 +17,7 @@ def capAndroidBuild = new File(repoRoot, 'node_modules/@capacitor/android/capaci
 def cordovaPluginsDir = new File(settingsDir, 'capacitor-cordova-android-plugins')
 def cordovaPluginsBuild = new File(cordovaPluginsDir, 'build.gradle')
 def capBuildGradle = new File(settingsDir, 'app/capacitor.build.gradle')
+def appPublicIndex = new File(settingsDir, 'app/src/main/assets/public/index.html')
 
 if (!capAndroidBuild.exists() && new File(repoRoot, 'package.json').exists()) {
   println "[Capacitor] node_modules missing - installing Node dependencies..."
@@ -24,7 +25,7 @@ if (!capAndroidBuild.exists() && new File(repoRoot, 'package.json').exists()) {
   runRootCommand([npmCmd, hasLock ? 'ci' : 'install', '--no-audit', '--no-fund'])
 }
 
-if ((!cordovaPluginsBuild.exists() || !capBuildGradle.exists()) && new File(repoRoot, 'capacitor.config.json').exists()) {
+if ((!cordovaPluginsBuild.exists() || !capBuildGradle.exists() || !appPublicIndex.exists()) && new File(repoRoot, 'capacitor.config.json').exists()) {
   println "[Capacitor] Syncing Android Capacitor plugins..."
   runRootCommand([npmCmd, 'run', 'apk:prepare'])
   runRootCommand([npxCmd, 'cap', 'sync', 'android'])
