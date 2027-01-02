@@ -118,7 +118,7 @@ jobs:
               BUILD_OTA="true"
               BUILD_APK="true"
             else
-              if echo "$CHANGED" | grep -qE '^(android/|capacitor\.config\.json$|package\.json$|package-lock\.json$|bun\.lock$|\.github/workflows/build-android-apk\.yml$|index\.html$|app-config\.js$|auth-ui\.js$|app\.js$|admin\.html$|admin\.js$|vendor/|manifest\.json$|service-worker\.js$|version\.json$|logo\.png$|app-icon-192\.png$|app-icon-512\.png$|intro\.mp4$|Dash\.jpg$|scripts/prepare-apk-web\.mjs$)'; then
+              if echo "$CHANGED" | grep -qE '^(android/|capacitor\.config\.json$|package\.json$|package-lock\.json$|bun\.lock$|\.github/workflows/build-android-apk\.yml$|index\.html$|app-config\.js$|auth-ui\.js$|app\.js$|admin\.html$|admin\.js$|vendor/|manifest\.json$|service-worker\.js$|version\.json$|logo\.png$|app-icon-192\.png$|app-icon-512\.png$|intro\.mp4$|Dash\.jpg$|scripts/prepare-apk-web\.mjs$|scripts/fix-capacitor-gradle\.mjs$)'; then
                 BUILD_APK="true"
               fi
               if echo "$CHANGED" | grep -qE '^(index\.html$|app-config\.js$|auth-ui\.js$|app\.js$|admin\.html$|admin\.js$|vendor/|manifest\.json$|service-worker\.js$|version\.json$|logo\.png$|app-icon-192\.png$|app-icon-512\.png$|intro\.mp4$|Dash\.jpg$|ota-config\.json$|scripts/prepare-apk-web\.mjs$|scripts/build-ota-bundle\.mjs$)'; then
@@ -357,6 +357,7 @@ jobs:
             fs.writeFileSync(p, content, "utf8");
           '
           npx cap sync android
+          node scripts/fix-capacitor-gradle.mjs
 
       - name: Set up Java 21 (Temurin)
         uses: actions/setup-java@v4

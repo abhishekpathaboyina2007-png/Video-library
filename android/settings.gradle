@@ -1,5 +1,64 @@
+def repoRoot = settingsDir.parentFile
+def isWindows = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
+def npmCmd = isWindows ? 'npm.cmd' : 'npm'
+def npxCmd = isWindows ? 'npx.cmd' : 'npx'
+
+def runRootCommand = { List<String> cmd ->
+  def pb = new ProcessBuilder(cmd)
+  pb.directory(repoRoot)
+  pb.inheritIO()
+  def proc = pb.start()
+  if (proc.waitFor() != 0) {
+    throw new GradleException("Command failed (${cmd.join(' ')}) in ${repoRoot}")
+  }
+}
+
+def capAndroidBuild = new File(repoRoot, 'node_modules/@capacitor/android/capacitor/build.gradle')
+def cordovaPluginsDir = new File(settingsDir, 'capacitor-cordova-android-plugins')
+def cordovaPluginsBuild = new File(cordovaPluginsDir, 'build.gradle')
+def capBuildGradle = new File(settingsDir, 'app/capacitor.build.gradle')
+
+if (!capAndroidBuild.exists() && new File(repoRoot, 'package.json').exists()) {
+  println "[Capacitor] node_modules missing - installing Node dependencies..."
+  def hasLock = new File(repoRoot, 'package-lock.json').exists()
+  runRootCommand([npmCmd, hasLock ? 'ci' : 'install', '--no-audit', '--no-fund'])
+}
+
+if ((!cordovaPluginsBuild.exists() || !capBuildGradle.exists()) && new File(repoRoot, 'capacitor.config.json').exists()) {
+  println "[Capacitor] Syncing Android Capacitor plugins..."
+  runRootCommand([npmCmd, 'run', 'apk:prepare'])
+  runRootCommand([npxCmd, 'cap', 'sync', 'android'])
+}
+
 include ':app'
 include ':capacitor-cordova-android-plugins'
-project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+project(':capacitor-cordova-android-plugins').projectDir = cordovaPluginsDir
 
-apply from: 'capacitor.settings.gradle'
+def capSettingsFile = new File(settingsDir, 'capacitor.settings.gradle')
+apply from: capSettingsFile
+
+// Re-anchor any CWD-relative paths (from `npx cap sync android`) to `settingsDir`
+// so Gradle resolves all Capacitor plugin Android projects regardless of working directory.
+if (capSettingsFile.exists()) {
+  def pattern = ~/project\('([^']+)'\)\.projectDir\s*=\s*new File\((?:settingsDir,\s*)?'([^']+)'\)/
+  capSettingsFile.getText('UTF-8').eachMatch(pattern) { _, projPath, rawRelPath ->
+    def proj = findProject(projPath)
+    if (proj != null) {
+      def anchored = new File(settingsDir, rawRelPath).canonicalFile
+      if (anchored.exists()) {
+        proj.projectDir = anchored
+      }
+    }
+  }
+}
+
+rootProject.children.each { proj ->
+  if (proj.name == 'app') return
+  def subBuild = new File(proj.projectDir, 'build.gradle')
+  if (!subBuild.exists()) {
+    throw new GradleException(
+      "Missing build.gradle for Gradle subproject '${proj.path}' at ${proj.projectDir}. " +
+      "Run 'npm install && npm run apk:sync' in ${repoRoot} before building."
+    )
+  }
+}

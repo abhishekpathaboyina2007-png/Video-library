@@ -10,7 +10,7 @@
     "build": "node --check server.js && node --check app.js && node --check admin.js && node --check service-worker.js",
     "lint": "node --check server.js && node --check app.js && node --check admin.js && node --check service-worker.js",
     "apk:prepare": "node scripts/prepare-apk-web.mjs",
-    "apk:sync": "node scripts/prepare-apk-web.mjs && npx cap sync android",
+    "apk:sync": "node scripts/prepare-apk-web.mjs && npx cap sync android && node scripts/fix-capacitor-gradle.mjs",
     "ota:build": "node scripts/build-ota-bundle.mjs"
   },
   "dependencies": {
