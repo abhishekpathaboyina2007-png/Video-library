@@ -1,0 +1,49 @@
+
+name: Shalom Tabernacle - Automatic Beta Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant Gradle permissions
+        run: chmod +x gradlew
+
+      - name: Build APK
+        run: ./gradlew assembleDebug
+
+      - name: Create Beta Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.0.${{ github.run_number }}-beta
+          name: Shalom Tabernacle Beta v0.0.${{ github.run_number }}
+          body: |
+            Automated beta build of Shalom Tabernacle.
+
+            Build Number: ${{ github.run_number }}
+            Commit: ${{ github.sha }}
+
+            This is a pre-release for testing.
+          prerelease: true
+          files: app/build/outputs/apk/debug/app-debug.apk
