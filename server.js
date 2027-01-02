@@ -88,7 +88,7 @@ let upstreamPromise = null;
 app.set("trust proxy", true);
 app.disable("x-powered-by");
 const defaultJsonParser = express.json({ limit: "256kb" });
-const gasProxyJsonParser = express.json({ limit: "3mb" });
+const gasProxyJsonParser = express.json({ limit: "4mb" });
 app.use((req, res, next) => {
   if (req.path === "/api/gas-proxy") {
     return gasProxyJsonParser(req, res, next);
@@ -2195,7 +2195,8 @@ app.post("/api/gas-proxy", async (req, res) => {
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 28000);
+  const proxyTimeoutMs = action === "uploadPhoto" ? 55000 : 28000;
+  const timer = setTimeout(() => controller.abort(), proxyTimeoutMs);
   try {
     const upstream = await fetch(targetUrl, {
       method: "POST",
@@ -2231,7 +2232,8 @@ app.post("/api/gas-proxy", async (req, res) => {
             updatedAt: new Date().toISOString(),
             videos: lib.videos || [],
             playlists: lib.playlists || [],
-            sections: lib.sections || []
+            sections: lib.sections || [],
+            photos: lib.photos || []
           });
         } catch (libErr) {
           console.warn("[gas-proxy] verified library fallback failed:", libErr && libErr.message ? libErr.message : libErr);

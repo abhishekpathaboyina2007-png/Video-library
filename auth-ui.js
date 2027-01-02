@@ -259,6 +259,12 @@
       };
     } catch (err) {
       const timedOut = err && err.name === "AbortError";
+      let msg = timedOut
+        ? "The church server took too long to respond. Please try again."
+        : "Unable to reach the church server. Please check your internet connection.";
+      if (!timedOut && navigator.onLine !== false && action === "uploadPhoto") {
+        msg = "Could not reach Google Apps Script for Drive upload. Run authorizeAllSpreadsheets once in Apps Script, allow Drive access, and deploy a New version.";
+      }
       return {
         ok: false,
         networkError: true,
@@ -267,9 +273,7 @@
         data: {
           success: false,
           code: timedOut ? "TIMEOUT" : "NETWORK_ERROR",
-          message: timedOut
-            ? "The church server took too long to respond. Please try again."
-            : "Unable to reach the church server. Please check your internet connection."
+          message: msg
         }
       };
     }

@@ -411,16 +411,40 @@ async function compressImageForAdmin(file, maxDim = 1600) {
   if (bitmap && typeof bitmap.close === "function") bitmap.close();
   if (objUrl) URL.revokeObjectURL(objUrl);
 
-  let dataUrl = "";
-  let mimeType = "image/webp";
-  try {
-    dataUrl = canvas.toDataURL("image/webp", 0.82);
-  } catch {}
-  if (!dataUrl || !dataUrl.startsWith("data:image/webp")) {
-    mimeType = "image/jpeg";
-    dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+  const encodeTarget = (canvasEl, maxChars = 480000) => {
+    let mime = "image/webp";
+    let url = "";
+    try {
+      url = canvasEl.toDataURL("image/webp", 0.8);
+    } catch {}
+    if (!url || !url.startsWith("data:image/webp")) {
+      mime = "image/jpeg";
+      url = canvasEl.toDataURL("image/jpeg", 0.8);
+    }
+    const qualities = [0.78, 0.68, 0.56, 0.46];
+    let qIdx = 0;
+    while (url.length > maxChars && qIdx < qualities.length) {
+      url = canvasEl.toDataURL(mime, qualities[qIdx++]);
+    }
+    return { mimeType: mime, dataUrl: url };
+  };
+
+  let { mimeType, dataUrl } = encodeTarget(canvas, 480000);
+  if (dataUrl.length > 520000 && Math.max(outW, outH) > 960) {
+    const scale2 = 960 / Math.max(outW, outH);
+    const c2 = document.createElement("canvas");
+    c2.width = Math.max(1, Math.round(outW * scale2));
+    c2.height = Math.max(1, Math.round(outH * scale2));
+    const ctx2 = c2.getContext("2d");
+    if (ctx2) {
+      ctx2.imageSmoothingEnabled = true;
+      ctx2.imageSmoothingQuality = "high";
+      ctx2.drawImage(canvas, 0, 0, c2.width, c2.height);
+      const retry = encodeTarget(c2, 480000);
+      mimeType = retry.mimeType;
+      dataUrl = retry.dataUrl;
+    }
   }
-  if (dataUrl.length > 1600000) dataUrl = canvas.toDataURL(mimeType, 0.68);
   const base64Data = dataUrl.split(",")[1] || "";
   return {
     mimeType,
