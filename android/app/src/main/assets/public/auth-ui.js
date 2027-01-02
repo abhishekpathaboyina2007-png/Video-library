@@ -1414,6 +1414,34 @@
         if (isQr) {
           state.qrVerificationToken = null;
           state.qrVerificationExpiresAt = null;
+          if (pinInput) pinInput.value = "";
+          saveMemberRegistration(data.member);
+          const token = data.token || ("qr_token_" + Date.now() + Math.random().toString(16).slice(2));
+          const user = {
+            id: data.member.memberId || "QR-MEMBER",
+            memberId: data.member.memberId || "QR-MEMBER",
+            username: data.member.fullName,
+            name: data.member.fullName,
+            displayName: data.member.fullName,
+            registrationMethod: "QR",
+            approvalStatus: "APPROVED",
+            role: "member",
+            createdAt: data.member.registrationDate || new Date().toISOString(),
+            lastLogin: new Date().toISOString()
+          };
+          const saved = saveStoredSession({
+            token,
+            expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+            user
+          });
+          const resolvedUser = saved ? saved.user : user;
+          state.lastVerifiedAt = Date.now();
+          notifyToast(`Welcome, ${formatDisplayName(resolvedUser)}!`);
+          applyAuthenticatedSession(resolvedUser, token, saved?.expiresAt || null, { isFreshLogin: true });
+          if (typeof window.showView === "function") {
+            window.showView("home");
+          }
+          return;
         }
         if (pinInput) pinInput.value = "";
         saveMemberRegistration(data.member);

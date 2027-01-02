@@ -1475,21 +1475,99 @@ header {
   transform:translateX(-2px);
 }
 
+.watch-frame-slot {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16/9;
+  background: #000;
+  overflow: hidden;
+}
+
 .watch-frame-wrap {
-  position:relative;
-  width:100%;
-  aspect-ratio:16/9;
-  background:#000;
-  overflow:hidden;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
 }
 
 .watch-frame-wrap iframe {
-  position:absolute;
-  inset:0;
-  width:100%;
-  height:100%;
-  border:0;
-  display:block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.watch-frame-wrap.is-docked {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  top: auto;
+  left: auto;
+  width: 290px;
+  max-width: calc(100vw - 32px);
+  aspect-ratio: 16/9;
+  height: auto;
+  z-index: 9999;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 16px 45px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(var(--accent-rgb), 0.45);
+  animation: viewFade 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@media (max-width: 680px) {
+  .watch-frame-wrap.is-docked {
+    width: 210px;
+    right: 12px;
+    bottom: calc(72px + var(--sab, env(safe-area-inset-bottom, 0px)));
+    border-radius: 10px;
+  }
+}
+
+.docked-mini-overlay {
+  display: none;
+}
+
+.watch-frame-wrap.is-docked .docked-mini-overlay {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 20;
+  pointer-events: auto;
+}
+
+.docked-mini-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  transition: background 0.15s, transform 0.15s;
+}
+
+.docked-mini-btn:hover {
+  background: rgba(37, 99, 235, 0.95);
+  transform: scale(1.08);
+}
+
+.docked-mini-btn.docked-close-btn:hover {
+  background: rgba(220, 38, 38, 0.95);
 }
 
 @media (max-width: 768px) {
@@ -1953,113 +2031,114 @@ header {
   }
 }
 
-/* FLOATING MINI-PLAYER (BACKGROUND PLAY BAR) */
+/* FLOATING MINI-PLAYER (BACKGROUND PLAY BAR FOR OTHER VIEWS) */
 
 .floating-mini-player {
-  position:fixed;
-  right:24px;
-  bottom:24px;
-  z-index:400;
-  width:min(92vw,380px);
-  background:var(--glass-card-bg);
-  border:1px solid rgba(var(--accent-rgb),.38);
-  border-radius:16px;
-  padding:12px 14px;
-  box-shadow:var(--glass-sheen), 0 18px 46px rgba(2,28,60,.28);
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:12px;
-  backdrop-filter:blur(10px);
-  -webkit-backdrop-filter:blur(10px);
-  animation:viewFade .2s ease;
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 400;
+  width: min(92vw, 360px);
+  background: var(--glass-card-bg);
+  border: 1px solid rgba(var(--accent-rgb), 0.38);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: var(--glass-sheen), 0 16px 40px rgba(2, 28, 60, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: viewFade 0.2s ease;
 }
 
 .floating-mini-player[hidden] {
-  display:none;
+  display: none !important;
 }
 
 .mini-player-content {
-  display:flex;
-  align-items:center;
-  gap:10px;
-  min-width:0;
-  cursor:pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+  flex: 1;
 }
 
 .mini-player-thumb {
-  width:56px;
-  height:32px;
-  border-radius:6px;
-  object-fit:cover;
-  background:#050505;
-  border:1px solid var(--border);
-  flex-shrink:0;
-  overflow:hidden;
+  width: 50px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: #050505;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+  overflow: hidden;
 }
 
 .mini-player-thumb img {
-  width:100%;
-  height:100%;
-  object-fit:cover;
-  display:block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .mini-player-info {
-  min-width:0;
+  min-width: 0;
 }
 
 .mini-player-title {
-  font-size:12px;
-  font-weight:700;
-  color:var(--gold-light);
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold-light);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mini-player-sub {
-  font-size:10px;
-  color:var(--muted);
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  margin-top:2px;
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
 }
 
 .mini-player-actions {
-  display:flex;
-  align-items:center;
-  gap:6px;
-  flex-shrink:0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .mini-player-btn {
-  width:30px;
-  height:30px;
-  border-radius:50%;
-  border:1px solid var(--border);
-  background:var(--surface-alt);
-  color:var(--white);
-  font-size:13px;
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  cursor:pointer;
-  transition:border-color .2s,color .2s;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--white);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s;
 }
 
 .mini-player-btn:hover {
-  border-color:var(--gold);
-  color:var(--gold);
+  border-color: var(--gold);
+  color: var(--gold);
 }
 
-@media(max-width:680px) {
+@media(max-width: 680px) {
   .floating-mini-player {
-    left:calc(12px + var(--sal));
-    right:calc(12px + var(--sar));
-    bottom:calc(76px + var(--sab));
-    width:auto;
+    left: calc(12px + var(--sal, env(safe-area-inset-left, 0px)));
+    right: calc(12px + var(--sar, env(safe-area-inset-right, 0px)));
+    bottom: calc(72px + var(--sab, env(safe-area-inset-bottom, 0px)));
+    width: auto;
   }
 }
 
@@ -7179,15 +7258,21 @@ header {
     </button>
 
     <div class="watch-player-layout">
-      <div class="watch-frame-wrap" id="watchFrameWrap">
-        <iframe
-          id="watchPageFrame"
-          title="Shalom Tabernacle Video Player"
-          src="about:blank"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-          referrerpolicy="strict-origin-when-cross-origin"
-          allowfullscreen
-        ></iframe>
+      <div class="watch-frame-slot" id="watchFrameSlot">
+        <div class="watch-frame-wrap" id="watchFrameWrap">
+          <iframe
+            id="watchPageFrame"
+            title="Shalom Tabernacle Video Player"
+            src="about:blank"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allowfullscreen
+          ></iframe>
+          <div class="docked-mini-overlay" id="dockedMiniOverlay">
+            <button type="button" class="docked-mini-btn docked-expand-btn" id="dockedExpandBtn" aria-label="Expand player" title="Back to Full View">⤢</button>
+            <button type="button" class="docked-mini-btn docked-close-btn" id="dockedCloseBtn" aria-label="Close floating video" title="Close floating video">×</button>
+          </div>
+        </div>
       </div>
 
       <div class="watch-audio-panel" id="watchAudioPanel" hidden>

@@ -14,6 +14,7 @@
 
 window.SHALOM_UNIFIED_API_URL = "https://script.google.com/macros/s/AKfycbwDQNX5PColQOdTPpborPZjff8S7mAu8gawXXgpcgm2wLLUR_ip882C9IU_Iw934FJn/exec";
 window.SHALOM_API_BASE = "";
-window.SHALOM_APP_VERSION = "1.0.76";
-window.SHALOM_BUILD_NUMBER = 76;
+window.SHALOM_APP_VERSION = "1.0.78";
+window.SHALOM_BUILD_NUMBER = 78;
+
 

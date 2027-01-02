@@ -4570,6 +4570,8 @@ window.onViewChanged = function(viewName) {
   }
   if (viewName !== "watch") {
     lastMainViewBeforeWatch = viewName;
+    const frameWrap = document.getElementById("watchFrameWrap");
+    if (frameWrap) frameWrap.classList.remove("is-docked");
   }
 
   // Background listening is always enabled natively when switching tabs
@@ -5083,6 +5085,10 @@ function openVideoPlayer({ key = "", title = "", subtitle = "", url = "", type =
   const resolvedThumb = thumbnail || record?.thumbnail || "./logo.png";
 
   activeEmbedUrl = embedUrl;
+  const frameWrap = document.getElementById("watchFrameWrap");
+  if (frameWrap) {
+    frameWrap.classList.remove("is-docked");
+  }
   activeAudioUrl = type === "playlist" ? "" : resolvedAudio;
   activePlayerMeta = {
     title: title || t("orgName"),
@@ -5140,8 +5146,10 @@ function closeVideoPlayer() {
     audio.removeAttribute("src");
     audio.load();
   }
-  if (audioPanel) audioPanel.hidden = true;
-  if (frameWrap) frameWrap.hidden = false;
+  if (frameWrap) {
+    frameWrap.hidden = false;
+    frameWrap.classList.remove("is-docked");
+  }
   if (frame) frame.src = "about:blank";
   if (mini) mini.hidden = true;
 
@@ -5345,6 +5353,57 @@ function initCardAndHistoryInteractions() {
       showToast(t("miniPlayerClosedToast"));
     });
   }
+
+  let dockedDismissed = false;
+  const frameWrap = document.getElementById("watchFrameWrap");
+  const dockedClose = document.getElementById("dockedCloseBtn");
+  const dockedExpand = document.getElementById("dockedExpandBtn");
+
+  if (dockedClose) {
+    dockedClose.addEventListener("click", (e) => {
+      e.stopPropagation();
+      dockedDismissed = true;
+      frameWrap?.classList.remove("is-docked");
+    });
+  }
+
+  if (dockedExpand) {
+    dockedExpand.addEventListener("click", (e) => {
+      e.stopPropagation();
+      dockedDismissed = false;
+      frameWrap?.classList.remove("is-docked");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+
+  window.addEventListener("scroll", () => {
+    const watchSection = document.getElementById("watch");
+    if (!watchSection || !watchSection.classList.contains("active") || !activePlayerKey || isAudioMode || !frameWrap) {
+      frameWrap?.classList.remove("is-docked");
+      return;
+    }
+
+    const slot = document.getElementById("watchFrameSlot") || frameWrap.parentElement;
+    if (!slot) return;
+
+    const rect = slot.getBoundingClientRect();
+
+    // When user scrolls back up so slot is visible, reset dismissed state
+    if (rect.top > -40) {
+      dockedDismissed = false;
+      frameWrap.classList.remove("is-docked");
+      return;
+    }
+
+    // When scrolled past the video slot
+    if (rect.bottom < 60) {
+      if (!dockedDismissed && !frameWrap.classList.contains("is-docked")) {
+        frameWrap.classList.add("is-docked");
+      }
+    } else {
+      frameWrap.classList.remove("is-docked");
+    }
+  }, { passive: true });
 
   document.addEventListener("click", function(event) {
     const favBtn = event.target.closest(".fav-btn[data-fav-key]");
