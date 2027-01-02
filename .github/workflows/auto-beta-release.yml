@@ -30,22 +30,22 @@ jobs:
       - name: Verify Android project
         run: |
           echo "Checking Android project..."
-          ls -la Android/
-          test -f Android/gradlew
-          test -f Android/settings.gradle -o -f Android/settings.gradle.kts
+          ls -la android/
+          test -f android/gradlew
+          test -f android/settings.gradle -o -f android/settings.gradle.kts
 
       - name: Grant Gradle permissions
-        working-directory: Android
+        working-directory: android
         run: chmod +x gradlew
 
       - name: Build APK
-        working-directory: Android
+        working-directory: android
         run: ./gradlew assembleDebug
 
       - name: Verify APK
         run: |
-          ls -lh Android/app/build/outputs/apk/debug/
-          test -f Android/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh android/app/build/outputs/apk/debug/
+          test -f android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Beta Release
         uses: softprops/action-gh-release@v2
@@ -60,4 +60,4 @@ jobs:
 
             This is a pre-release for testing.
           prerelease: true
-          files: Android/app/build/outputs/apk/debug/app-debug.apk
+          files: android/app/build/outputs/apk/debug/app-debug.apk
