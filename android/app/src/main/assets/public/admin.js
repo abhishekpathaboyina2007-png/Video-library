@@ -434,6 +434,32 @@ async function compressImageForAdmin(file, maxDim = 1600) {
   };
 }
 
+function safeAdminImageURL(value, driveFileId = "") {
+  const raw = String(value || "").trim();
+  if (raw && /^data:image\/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=\s]+$/i.test(raw)) {
+    return raw.replace(/\s+/g, "");
+  }
+  if (raw) {
+    try {
+      const url = new URL(raw);
+      if (url.protocol === "https:") {
+        if (url.hostname.toLowerCase() === "drive.google.com" && url.pathname !== "/thumbnail") {
+          const fileMatch = url.pathname.match(/\/file\/d\/([A-Za-z0-9_-]{10,})/);
+          const idParam = url.searchParams.get("id");
+          const fid = (fileMatch && fileMatch[1]) || (idParam && /^[A-Za-z0-9_-]{10,}$/.test(idParam) ? idParam : "");
+          if (fid) return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fid)}&sz=w1600`;
+        }
+        return url.href;
+      }
+    } catch {}
+  }
+  const fid = String(driveFileId || "").trim();
+  if (/^[A-Za-z0-9_-]{10,}$/.test(fid)) {
+    return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fid)}&sz=w1600`;
+  }
+  return "";
+}
+
 function startPhotoEdit(photo) {
   pendingAdminPhotoUpload = null;
   document.getElementById("photoEditId").value = photo.ID || "";
@@ -450,8 +476,9 @@ function startPhotoEdit(photo) {
   const wrap = document.getElementById("photoThumbPreview");
   const img = document.getElementById("photoThumbPreviewImg");
   const txt = document.getElementById("photoThumbPreviewText");
-  const previewSrc = photo.Thumbnail_URL || photo.Full_URL || "";
-  if (wrap && img && txt && /^https:\/\//i.test(previewSrc)) {
+  const previewSrc = safeAdminImageURL(photo.Thumbnail_URL || photo.Full_URL, photo.Drive_File_ID);
+  if (wrap && img && txt && previewSrc) {
+    img.referrerPolicy = "no-referrer";
     img.src = previewSrc;
     txt.textContent = "Current photo loaded. Pick a new file to replace.";
     wrap.style.display = "flex";
@@ -494,9 +521,10 @@ function renderPhotosList() {
     const thumb = document.createElement("img");
     thumb.style.cssText = "width:64px;height:48px;object-fit:cover;border-radius:6px;flex:0 0 auto;background:#0B1218;";
     thumb.loading = "lazy";
+    thumb.referrerPolicy = "no-referrer";
     thumb.alt = "";
-    const src = ph.Thumbnail_URL || ph.Full_URL || "";
-    thumb.src = /^https:\/\//i.test(src) ? src : "./logo.png";
+    const src = safeAdminImageURL(ph.Thumbnail_URL || ph.Full_URL, ph.Drive_File_ID);
+    thumb.src = src || "./logo.png";
 
     const meta = document.createElement("div");
     meta.className = "item-meta";

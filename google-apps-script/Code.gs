@@ -2058,6 +2058,15 @@ function normalizePhotoMime_(rawMime) {
   return "";
 }
 
+function getOrCreatePhotosDriveFolder_() {
+  var folders = DriveApp.getFoldersByName(PHOTOS_DRIVE_FOLDER_NAME);
+  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(PHOTOS_DRIVE_FOLDER_NAME);
+  try {
+    folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (shareErr) {}
+  return folder;
+}
+
 function handleUploadPhoto_(admin, body) {
   var meta = (body && body.item && typeof body.item === "object") ? body.item : {};
   var title = String(meta.Title || body.title || "").trim().slice(0, 200);
@@ -2093,6 +2102,50 @@ function handleUploadPhoto_(admin, body) {
   }
 
   var dataUrl = "data:" + mimeType + ";base64," + cleanBase64;
+  var driveFileId = "";
+  var thumbUrl = "";
+  var fullUrl = "";
+
+  try {
+    var folder = getOrCreatePhotosDriveFolder_();
+    var ext = mimeType === "image/png" ? "png" : (mimeType === "image/webp" ? "webp" : "jpg");
+    var safeFileBase = title.replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 60) || "church_photo";
+    var fileName = safeFileBase + "_" + Date.now() + "." + ext;
+    var blob = Utilities.newBlob(bytes, mimeType, fileName);
+    var file = folder.createFile(blob);
+    try {
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (permErr) {}
+    driveFileId = String(file.getId() || "").trim();
+    if (driveFileId) {
+      thumbUrl = "https://drive.google.com/thumbnail?id=" + encodeURIComponent(driveFileId) + "&sz=w640";
+      fullUrl = "https://drive.google.com/thumbnail?id=" + encodeURIComponent(driveFileId) + "&sz=w1600";
+    }
+  } catch (driveErr) {
+    if (dataUrl.length <= 49000) {
+      thumbUrl = dataUrl;
+      fullUrl = dataUrl;
+    } else {
+      return jsonResponse_({
+        success: false,
+        code: "DRIVE_UPLOAD_FAILED",
+        message: "Could not upload photo to Google Drive (" + String(driveErr && driveErr.message || driveErr) + "). Check Drive permission in Apps Script."
+      });
+    }
+  }
+
+  if (!thumbUrl) {
+    if (dataUrl.length <= 49000) {
+      thumbUrl = dataUrl;
+      fullUrl = dataUrl;
+    } else {
+      return jsonResponse_({
+        success: false,
+        code: "IMAGE_TOO_LARGE_FOR_SHEET",
+        message: "Photo exceeds sheet cell limit and Drive file ID was unavailable."
+      });
+    }
+  }
 
   return withScriptLock_(function() {
     var ss = getLibrarySpreadsheet_();
@@ -2106,9 +2159,9 @@ function handleUploadPhoto_(admin, body) {
       Title: title,
       Category: String(meta.Category || body.category || "Church Life").trim().slice(0, 80) || "Church Life",
       Description: String(meta.Description || body.description || "").trim().slice(0, 1000),
-      Thumbnail_URL: dataUrl,
-      Full_URL: dataUrl,
-      Drive_File_ID: "",
+      Thumbnail_URL: thumbUrl,
+      Full_URL: fullUrl,
+      Drive_File_ID: driveFileId,
       Date_Added: String(meta.Date_Added || new Date().toISOString().slice(0, 10)).slice(0, 32),
       Featured: meta.Featured === true || String(meta.Featured).toLowerCase() === "true",
       Order: (isFinite(orderNum) && String(meta.Order !== undefined ? meta.Order : "").trim() !== "") ? orderNum : "",
@@ -2134,11 +2187,15 @@ function handleUpsertPhoto_(body) {
   if (!String(item.Title || "").trim()) {
     return jsonResponse_({ success: false, code: "INVALID_INPUT", message: "Photo title is required." });
   }
-  if (thumbUrl && !/^https:\/\//i.test(thumbUrl)) {
-    return jsonResponse_({ success: false, code: "INVALID_URL", message: "Photo URL must use https://." });
+  var isSafePhotoUrl_ = function(u) {
+    if (!u) return true;
+    return /^https:\/\//i.test(u) || /^data:image\/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=\s]+$/i.test(u);
+  };
+  if (thumbUrl && !isSafePhotoUrl_(thumbUrl)) {
+    return jsonResponse_({ success: false, code: "INVALID_URL", message: "Photo URL must use https:// or a valid uploaded image." });
   }
-  if (fullUrl && !/^https:\/\//i.test(fullUrl)) {
-    return jsonResponse_({ success: false, code: "INVALID_URL", message: "Photo URL must use https://." });
+  if (fullUrl && !isSafePhotoUrl_(fullUrl)) {
+    return jsonResponse_({ success: false, code: "INVALID_URL", message: "Photo URL must use https:// or a valid uploaded image." });
   }
   var cleanItem = {
     ID: String(body.id || item.ID || ("pho_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12))).trim(),

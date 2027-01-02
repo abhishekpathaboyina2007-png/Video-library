@@ -1513,8 +1513,12 @@ function compactLibraryForCache(data) {
       rawVis === null ||
       visStr === "" ||
       (rawVis !== false && !["false", "no", "0", "hidden"].includes(visStr));
-    const thumb = String(ph.Thumbnail_URL || ph.Full_URL || "").trim();
-    const full = String(ph.Full_URL || thumb).trim();
+    const driveId = String(ph.Drive_File_ID || "").trim();
+    const driveFallback = /^[A-Za-z0-9_-]{10,}$/.test(driveId)
+      ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w1600`
+      : "";
+    const thumb = String(ph.Thumbnail_URL || ph.Full_URL || driveFallback).trim();
+    const full = String(ph.Full_URL || thumb || driveFallback).trim();
     const featVal = ph.Featured;
     const featStr = String(featVal ?? "").trim().toLowerCase();
     const isFeatured = featVal === true || ["true", "yes", "1", "featured"].includes(featStr);
@@ -1525,7 +1529,7 @@ function compactLibraryForCache(data) {
       Description: String(ph.Description || "").slice(0, 400),
       Thumbnail_URL: thumb,
       Full_URL: full,
-      Drive_File_ID: String(ph.Drive_File_ID || "").trim(),
+      Drive_File_ID: driveId,
       Date_Added: String(ph.Date_Added || ph.Date || "").trim(),
       Featured: isFeatured,
       Order: Number.isFinite(Number(ph.Order)) && String(ph.Order ?? "").trim() !== "" ? Number(ph.Order) : null,
@@ -1568,7 +1572,11 @@ function getLibraryFingerprint(data) {
     .map(s => `${s.ID}:${s.Title}:${s.Subtitle || ""}:${s.Description || ""}:${s.Layout}:${s.Order}:${s.Category_Filter}:${(s.Video_IDs || []).join(",")}:${s.Visible}`)
     .join("|");
   const photoHash = phs
-    .map(ph => `${ph.ID}:${ph.Title}:${ph.Category}:${ph.Order ?? ""}:${ph.Featured}:${ph.Visible}:${ph.Thumbnail_URL}`)
+    .map(ph => {
+      const t = String(ph.Thumbnail_URL || "");
+      const thumbSig = t.length > 64 ? `${t.length}:${t.slice(0, 24)}:${t.slice(-16)}` : t;
+      return `${ph.ID}:${ph.Title}:${ph.Category}:${ph.Order ?? ""}:${ph.Featured}:${ph.Visible}:${thumbSig}`;
+    })
     .join("|");
   return `${data.libraryVersion || ""}:${vids.length}:${pls.length}:${secs.length}:${phs.length}:${vHead}:${pHead}:${secHash}:${photoHash}`;
 }
@@ -1944,10 +1952,35 @@ function safeYouTubeURL(value) {
   }
 }
 
-function safeImageURL(value) {
+function isSafeRasterDataImageURL(value) {
+  return /^data:image\/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=\s]+$/i.test(String(value || "").trim());
+}
+
+function normalizeDriveImageURL(url) {
   try {
-    const url = new URL(value);
-    return url.protocol === "https:" ? url.href : "";
+    const host = url.hostname.toLowerCase();
+    if (host === "drive.google.com" && url.pathname !== "/thumbnail") {
+      const fileMatch = url.pathname.match(/\/file\/d\/([A-Za-z0-9_-]{10,})/);
+      const idParam = url.searchParams.get("id");
+      const fileId = (fileMatch && fileMatch[1]) || (idParam && /^[A-Za-z0-9_-]{10,}$/.test(idParam) ? idParam : "");
+      if (fileId) {
+        return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1600`;
+      }
+    }
+  } catch {}
+  return url.href;
+}
+
+function safeImageURL(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (isSafeRasterDataImageURL(raw)) {
+    return raw.replace(/\s+/g, "");
+  }
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:") return "";
+    return normalizeDriveImageURL(url);
   } catch {
     return "";
   }
@@ -3379,10 +3412,21 @@ let currentPhotoCategory = "All";
 let activeLightboxPhotos = [];
 let activeLightboxIndex = 0;
 
+function resolvePhotoImageURL(photo, preferFull = false) {
+  if (!photo) return "";
+  const primary = preferFull ? photo.Full_URL : photo.Thumbnail_URL;
+  const secondary = preferFull ? photo.Thumbnail_URL : photo.Full_URL;
+  const driveId = String(photo.Drive_File_ID || "").trim();
+  const driveFallback = /^[A-Za-z0-9_-]{10,}$/.test(driveId)
+    ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w1600`
+    : "";
+  return safeImageURL(primary) || safeImageURL(secondary) || safeImageURL(driveFallback) || "";
+}
+
 function getVisiblePhotosSorted(photosList = null) {
   const list = Array.isArray(photosList) ? photosList : (libraryData?.photos || []);
   return list
-    .filter((ph) => ph && isVisible(ph) && (safeImageURL(ph.Thumbnail_URL) || safeImageURL(ph.Full_URL)))
+    .filter((ph) => ph && isVisible(ph) && Boolean(resolvePhotoImageURL(ph, false)))
     .slice()
     .sort((a, b) => {
       const hasOa = Number.isFinite(Number(a.Order)) && a.Order !== null && String(a.Order).trim() !== "";
@@ -3397,14 +3441,14 @@ function getVisiblePhotosSorted(photosList = null) {
 }
 
 function buildPhotoCardHtml(photo, idx) {
-  const thumbUrl = safeImageURL(photo.Thumbnail_URL) || safeImageURL(photo.Full_URL) || "./logo.png";
+  const thumbUrl = resolvePhotoImageURL(photo, false) || "./logo.png";
   const title = escapeHTML(photo.Title || "Church Photo");
   const cat = escapeHTML(photo.Category || "");
   const dateStr = escapeHTML(photo.Date_Added || "");
   return `
     <button type="button" class="photo-card" data-photo-idx="${idx}" data-photo-id="${escapeHTML(photo.ID || "")}">
       <div class="photo-card-media">
-        <img src="${escapeHTML(thumbUrl)}" alt="${title}" loading="lazy" decoding="async">
+        <img src="${escapeHTML(thumbUrl)}" alt="${title}" loading="lazy" decoding="async" referrerpolicy="no-referrer">
         ${cat ? `<span class="photo-card-cat">${cat}</span>` : ""}
       </div>
       <div class="photo-card-body">
@@ -3529,8 +3573,9 @@ function showLightboxPhotoAt(index) {
   const prevBtn = document.getElementById("photoLightboxPrev");
   const nextBtn = document.getElementById("photoLightboxNext");
 
-  const fullUrl = safeImageURL(photo.Full_URL) || safeImageURL(photo.Thumbnail_URL) || "";
+  const fullUrl = resolvePhotoImageURL(photo, true);
   if (img && fullUrl) {
+    img.referrerPolicy = "no-referrer";
     img.src = fullUrl;
     img.alt = photo.Title || "Church photo";
   }
@@ -3547,9 +3592,10 @@ function showLightboxPhotoAt(index) {
   // Preload only adjacent photo for smooth swiping without wasting memory
   if (total > 1) {
     const nextPhoto = activeLightboxPhotos[(activeLightboxIndex + 1) % total];
-    const nextSrc = safeImageURL(nextPhoto?.Full_URL) || safeImageURL(nextPhoto?.Thumbnail_URL);
+    const nextSrc = resolvePhotoImageURL(nextPhoto, true);
     if (nextSrc) {
       const preload = new Image();
+      preload.referrerPolicy = "no-referrer";
       preload.src = nextSrc;
     }
   }
@@ -6544,10 +6590,10 @@ function renderAdminItems() {
         const visible = ph.Visible !== false;
         const featured = Boolean(ph.Featured);
         const isConfirming = adminConfirmDeleteKey === `photos:${id}`;
-        const thumbUrl = safeImageURL(ph.Thumbnail_URL) || safeImageURL(ph.Full_URL) || "./logo.png";
+        const thumbUrl = resolvePhotoImageURL(ph, false) || "./logo.png";
         return `
           <div class="admin-item-row${visible ? "" : " is-hidden-item"}" data-admin-id="${escapeHTML(id)}">
-            <img class="admin-item-thumb" src="${escapeHTML(thumbUrl)}" alt="" loading="lazy">
+            <img class="admin-item-thumb" src="${escapeHTML(thumbUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">
             <div class="admin-item-meta">
               <div class="admin-item-title">${escapeHTML(ph.Title || "Church Photo")}</div>
               <div class="admin-item-sub">
@@ -8062,8 +8108,9 @@ function openPhotoEditor(photo = null) {
   const previewImg = document.getElementById("adminPhotoPreviewImg");
   const infoEl = document.getElementById("adminPhotoCompressionInfo");
   if (preview && previewImg && infoEl) {
-    const existingThumb = isEdit ? (safeImageURL(photo.Thumbnail_URL) || safeImageURL(photo.Full_URL)) : "";
+    const existingThumb = isEdit ? resolvePhotoImageURL(photo, false) : "";
     if (existingThumb) {
+      previewImg.referrerPolicy = "no-referrer";
       previewImg.src = existingThumb;
       infoEl.textContent = "Existing photo loaded. Pick a new file above to replace it.";
       preview.hidden = false;
@@ -9344,8 +9391,8 @@ function initPastorAdmin() {
       showAdminBoxError("adminPhotoFormError", "Choose a photo from your device or paste an HTTPS image URL.");
       return;
     }
-    if (manualUrl && !adminPendingPhotoUpload && !/^https:\/\//i.test(manualUrl)) {
-      showAdminBoxError("adminPhotoFormError", "Image URL must start with https://");
+    if (manualUrl && !adminPendingPhotoUpload && !safeImageURL(manualUrl)) {
+      showAdminBoxError("adminPhotoFormError", "Image URL must start with https:// or be an uploaded photo.");
       return;
     }
     if (!isUnifiedAuthActive()) {
@@ -9396,10 +9443,21 @@ function initPastorAdmin() {
       }
 
       if (ok && data?.success) {
+        const savedPhoto = data.photo || data.item || null;
         adminPendingPhotoUpload = null;
         document.getElementById("adminPhotoEditorPanel").hidden = true;
-        showToast(editId ? "Photo updated & synced!" : "Photo uploaded to Drive & saved!");
-        await loadAdminLibrary();
+        if (savedPhoto && libraryData) {
+          const existingList = Array.isArray(libraryData.photos) ? libraryData.photos.slice() : [];
+          const matchIdx = existingList.findIndex((p) => String(p.ID || "") === String(savedPhoto.ID || ""));
+          if (matchIdx >= 0) existingList[matchIdx] = { ...existingList[matchIdx], ...savedPhoto };
+          else existingList.unshift(savedPhoto);
+          libraryData.photos = existingList;
+          renderPhotoCategories();
+          renderHomePhotos(libraryData.photos);
+          renderPhotosGallery(libraryData.photos);
+        }
+        showToast(editId ? "Photo updated & synced!" : "Photo uploaded & saved!");
+        await loadAdminLibrary(true);
         loadLibrary(true);
       } else {
         showAdminBoxError("adminPhotoFormError", data?.message || "Could not upload/save photo.");
