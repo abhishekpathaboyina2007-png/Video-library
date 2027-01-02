@@ -893,7 +893,7 @@
         const pinInput = document.getElementById("qrRegPasscodeInput");
         if (nameInput) nameInput.value = "";
         if (pinInput) pinInput.value = "";
-        notifyToast("Church QR verified! Enter your name to register.");
+        notifyToast("Church QR verified! Enter your name and PIN to enter.");
         showGateScreen("qrRegister");
         try { nameInput?.focus(); } catch {}
         return true;
@@ -1410,48 +1410,54 @@
         retryOnTransient: true
       });
 
-      if (ok && data?.success && data.member) {
+      if (ok && data?.success) {
         if (isQr) {
-          state.qrVerificationToken = null;
-          state.qrVerificationExpiresAt = null;
-          if (pinInput) pinInput.value = "";
-          saveMemberRegistration(data.member);
-          const token = data.token || ("qr_token_" + Date.now() + Math.random().toString(16).slice(2));
-          const user = {
-            id: data.member.memberId || "QR-MEMBER",
-            memberId: data.member.memberId || "QR-MEMBER",
-            username: data.member.fullName,
-            name: data.member.fullName,
-            displayName: data.member.fullName,
-            registrationMethod: "QR",
-            approvalStatus: "APPROVED",
-            role: "member",
-            createdAt: data.member.registrationDate || new Date().toISOString(),
-            lastLogin: new Date().toISOString()
-          };
-          const saved = saveStoredSession({
-            token,
-            expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-            user
-          });
-          const resolvedUser = saved ? saved.user : user;
-          state.lastVerifiedAt = Date.now();
-          notifyToast(`Welcome, ${formatDisplayName(resolvedUser)}!`);
-          applyAuthenticatedSession(resolvedUser, token, saved?.expiresAt || null, { isFreshLogin: true });
-          if (typeof window.showView === "function") {
-            window.showView("home");
+          if (data.token && data.user) {
+            state.qrVerificationToken = null;
+            state.qrVerificationExpiresAt = null;
+            if (pinInput) pinInput.value = "";
+            saveMemberRegistration(data.member || {
+              memberId: data.user.memberId,
+              fullName: data.user.displayName || data.user.name || fullName,
+              registrationMethod: "QR",
+              approvalStatus: "APPROVED"
+            });
+            const saved = saveStoredSession({
+              token: data.token,
+              expiresAt: data.expiresAt,
+              user: data.user
+            });
+            const resolvedUser = saved ? saved.user : data.user;
+            state.lastVerifiedAt = Date.now();
+            notifyToast(`Welcome, ${formatDisplayName(resolvedUser)}!`);
+            applyAuthenticatedSession(
+              resolvedUser,
+              data.token,
+              saved?.expiresAt || data.expiresAt || null,
+              { isFreshLogin: true }
+            );
+            if (typeof window.showView === "function") {
+              window.showView("home");
+            }
+            return;
           }
+          setBoxMessage(
+            errorBoxId,
+            "Backend update required: paste the latest google-apps-script/Code.gs and deploy a New version in Apps Script so QR sign-in can grant instant access."
+          );
           return;
         }
-        if (pinInput) pinInput.value = "";
-        saveMemberRegistration(data.member);
-        populatePendingScreen(
-          data.member,
-          data.message || "Registration saved as PENDING. An administrator must approve your account before you can access the video library."
-        );
-        showGateScreen("pending");
-        notifyToast("Registration submitted for Admin approval");
-        return;
+        if (data.member) {
+          if (pinInput) pinInput.value = "";
+          saveMemberRegistration(data.member);
+          populatePendingScreen(
+            data.member,
+            data.message || "Registration saved as PENDING. An administrator must approve your account before you can access the video library."
+          );
+          showGateScreen("pending");
+          notifyToast("Registration submitted for Admin approval");
+          return;
+        }
       }
 
       if ((data?.code === "DUPLICATE_PENDING" || data?.code === "ALREADY_APPROVED") && data.member) {
@@ -1475,7 +1481,7 @@
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = prevText || (isQr ? "Submit Registration" : "Submit Access Request");
+        submitBtn.textContent = prevText || (isQr ? "Enter Library" : "Submit Access Request");
       }
     }
   }

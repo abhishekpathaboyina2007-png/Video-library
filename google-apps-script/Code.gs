@@ -225,6 +225,7 @@ function doPost(e) {
       listDevices: true,
       approveMember: true,
       rejectMember: true,
+      deleteMember: true,
       revokeDevice: true,
       changeAdminPassword: true,
       upsertVideo: true,
@@ -258,6 +259,9 @@ function doPost(e) {
     }
     if (action === "rejectMember" || action === "revokeDevice") {
       return handleRejectMember_(adminCtx.admin, body);
+    }
+    if (action === "deleteMember") {
+      return handleDeleteMember_(adminCtx.admin, body);
     }
     if (action === "changeAdminPassword") {
       return handleChangeAdminPassword_(adminCtx.admin, body);
@@ -1059,6 +1063,7 @@ function createPendingMemberCore_(db, params) {
   var passcode = String(params.passcode || "");
   var deviceKey = String(params.deviceKey || "").trim();
   var method = params.method === "QR" ? "QR" : "Request Access";
+  var autoApprove = Boolean(params.autoApprove && method === "QR");
   var deviceInfo = sanitizeText_(params.deviceInfo || "Unknown Device", 120);
 
   if (fullName.length < 2) {
@@ -1083,14 +1088,34 @@ function createPendingMemberCore_(db, params) {
   var membersSheet = getOrCreateTab_(db, "Members", MEMBER_HEADERS);
   var requestsSheet = getOrCreateTab_(db, "Access Requests", ACCESS_REQUEST_HEADERS);
   var members = sheetToRecords_(membersSheet);
+  var mMap = getHeaderMap_(membersSheet);
 
   var deviceKeyHash = deviceKey.length >= 24 ? sha256Hex_(deviceKey) : "";
+  var nowIso = new Date().toISOString();
 
   // Duplicate check #1: Same device already has a PENDING or APPROVED registration
   for (var i = members.length - 1; i >= 0; i--) {
     var existing = members[i];
     var st = String(existing.Approval_Status || "").toUpperCase();
     if (deviceKeyHash && existing.Device_Key_Hash && timingSafeEqual_(String(existing.Device_Key_Hash), deviceKeyHash)) {
+      if (autoApprove && st === "PENDING") {
+        // Member previously requested access from this same device and now verified the official church QR code
+        setCellIfColumn_(membersSheet, existing._rowIndex, mMap, "Approval_Status", "APPROVED");
+        setCellIfColumn_(membersSheet, existing._rowIndex, mMap, "Approval_Date", nowIso);
+        setCellIfColumn_(membersSheet, existing._rowIndex, mMap, "Last_Login", nowIso);
+        setCellIfColumn_(membersSheet, existing._rowIndex, mMap, "Registration_Method", "QR");
+        setCellIfColumn_(membersSheet, existing._rowIndex, mMap, "Approved_By", "QR Verified");
+        setCellIfColumn_(membersSheet, existing._rowIndex, mMap, "Notes", "Auto-approved via church QR scan");
+        if (deviceInfo) {
+          setCellIfColumn_(membersSheet, existing._rowIndex, mMap, "Device_Info", deviceInfo);
+        }
+        var existingPublic = toPublicMember_(existing);
+        existingPublic.registrationMethod = "QR";
+        existingPublic.approvalStatus = "APPROVED";
+        existingPublic.approvalDate = nowIso;
+        existingPublic.lastLogin = nowIso;
+        return { ok: true, member: existingPublic, requestId: "", upgradedFromPending: true };
+      }
       if (st === "PENDING" || st === "APPROVED") {
         return {
           ok: false,
@@ -1128,8 +1153,8 @@ function createPendingMemberCore_(db, params) {
   }
 
   var memberId = "MEM-" + Utilities.getUuid().replace(/-/g, "").slice(0, 8).toUpperCase();
-  var requestId = "REQ-" + Utilities.getUuid().replace(/-/g, "").slice(0, 8).toUpperCase();
-  var nowIso = new Date().toISOString();
+  var requestId = autoApprove ? "" : ("REQ-" + Utilities.getUuid().replace(/-/g, "").slice(0, 8).toUpperCase());
+  var approvalStatus = autoApprove ? "APPROVED" : "PENDING";
 
   var credSalt = randomToken_("ms_", 2);
   var secretToHash = passcode || deviceKey;
@@ -1141,29 +1166,31 @@ function createPendingMemberCore_(db, params) {
     Normalized_Name: normalizedName,
     Registration_Method: method,
     Registration_Date: nowIso,
-    Approval_Status: "PENDING",
-    Approval_Date: "",
-    Last_Login: "",
+    Approval_Status: approvalStatus,
+    Approval_Date: autoApprove ? nowIso : "",
+    Last_Login: autoApprove ? nowIso : "",
     Device_Info: deviceInfo,
     Credential_Hash: credHash,
     Credential_Salt: credSalt,
     Device_Key_Hash: deviceKeyHash,
-    Approved_By: "",
-    Notes: "Awaiting Admin approval"
+    Approved_By: autoApprove ? "QR Verified" : "",
+    Notes: autoApprove ? "Auto-approved via church QR scan" : "Awaiting Admin approval"
   });
 
-  appendMappedRow_(requestsSheet, ACCESS_REQUEST_HEADERS, {
-    Request_ID: requestId,
-    Member_ID: memberId,
-    Full_Name: fullName,
-    Registration_Method: method,
-    Request_Date: nowIso,
-    Approval_Status: "PENDING",
-    Reviewed_Date: "",
-    Reviewed_By: "",
-    Device_Info: deviceInfo,
-    Notes: "Submitted via " + method
-  });
+  if (!autoApprove) {
+    appendMappedRow_(requestsSheet, ACCESS_REQUEST_HEADERS, {
+      Request_ID: requestId,
+      Member_ID: memberId,
+      Full_Name: fullName,
+      Registration_Method: method,
+      Request_Date: nowIso,
+      Approval_Status: "PENDING",
+      Reviewed_Date: "",
+      Reviewed_By: "",
+      Device_Info: deviceInfo,
+      Notes: "Submitted via " + method
+    });
+  }
 
   return {
     ok: true,
@@ -1172,9 +1199,9 @@ function createPendingMemberCore_(db, params) {
       fullName: fullName,
       registrationMethod: method,
       registrationDate: nowIso,
-      approvalStatus: "PENDING",
-      approvalDate: "",
-      lastLogin: "",
+      approvalStatus: approvalStatus,
+      approvalDate: autoApprove ? nowIso : "",
+      lastLogin: autoApprove ? nowIso : "",
       deviceInfo: deviceInfo
     },
     requestId: requestId
@@ -1184,6 +1211,8 @@ function createPendingMemberCore_(db, params) {
 /**
  * Step 2 of Option A (Sign in with QR Code):
  * Strictly requires a valid, unexpired, unused qrVerificationToken created by verifyQrCode.
+ * Auto-approves the member and immediately returns a real authenticated session token
+ * so the member enters the Home tab without waiting for Admin approval.
  */
 function handleRegisterMemberWithQr_(body) {
   var verifyToken = String(body.qrVerificationToken || "").trim();
@@ -1226,7 +1255,7 @@ function handleRegisterMemberWithQr_(body) {
       return jsonResponse_({
         success: false,
         code: "QR_TOKEN_USED",
-        message: "This QR verification has already been used. Please check your pending status or scan again."
+        message: "This QR verification has already been used. Please sign in or scan the church QR code again."
       });
     }
     if (st !== "active" || !isFinite(expMs) || expMs <= nowMs) {
@@ -1240,12 +1269,14 @@ function handleRegisterMemberWithQr_(body) {
       });
     }
 
+    var deviceInfo = sanitizeText_(body.deviceInfo || body.deviceName || "Unknown Device", 120);
     var created = createPendingMemberCore_(db, {
       fullName: body.fullName || body.memberName,
       passcode: body.passcode,
       deviceKey: body.deviceKey,
       method: "QR",
-      deviceInfo: body.deviceInfo || body.deviceName
+      autoApprove: true,
+      deviceInfo: deviceInfo
     });
 
     if (!created.ok) {
@@ -1255,12 +1286,45 @@ function handleRegisterMemberWithQr_(body) {
     // Consume the short-lived registration authorization so it cannot be replayed
     setCellIfColumn_(sessionsSheet, matchedSession._rowIndex, sMap, "Status", "Used");
 
+    // Issue a real server-side Member session token for immediate Home access
+    var rawToken = randomToken_("mem_tok_", 2);
+    var tokenHash = sha256Hex_(rawToken);
+    var sessionId = "ses_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12);
+    var nowIso = new Date().toISOString();
+    var expiresAt = new Date(Date.now() + MEMBER_SESSION_MS).toISOString();
+
+    appendMappedRow_(sessionsSheet, SESSION_HEADERS, {
+      Session_ID: sessionId,
+      User_Type: "Member",
+      Member_ID: String(created.member.memberId),
+      Token_Hash: tokenHash,
+      Created_At: nowIso,
+      Expires_At: expiresAt,
+      Status: "Active",
+      Device_Info: deviceInfo
+    });
+
     return jsonResponse_({
       success: true,
-      approvalStatus: "PENDING",
+      approvalStatus: "APPROVED",
       member: created.member,
-      requestId: created.requestId,
-      message: "Registration submitted! Admin approval is required before accessing the video library."
+      token: rawToken,
+      expiresAt: expiresAt,
+      user: {
+        id: String(created.member.memberId),
+        memberId: String(created.member.memberId),
+        username: String(created.member.memberId),
+        name: String(created.member.fullName),
+        displayName: String(created.member.fullName),
+        registrationMethod: "QR",
+        approvalStatus: "APPROVED",
+        approvalDate: String(created.member.approvalDate || nowIso),
+        role: "member",
+        status: "Approved",
+        createdAt: String(created.member.registrationDate || nowIso),
+        lastLogin: nowIso
+      },
+      message: "Welcome! Your church QR access is approved and ready."
     });
   });
 }
@@ -1792,6 +1856,61 @@ function handleRejectMember_(admin, body) {
     "REJECTED",
     body.reason || body.notes || "Rejected by admin"
   );
+}
+
+function handleDeleteMember_(admin, body) {
+  var targetId = sanitizeText_(body.memberId || body.deviceId || body.id || "", 40).toUpperCase();
+  if (!targetId) {
+    return jsonResponse_({ success: false, code: "INVALID_INPUT", message: "memberId is required." });
+  }
+
+  return withScriptLock_(function() {
+    var db = getDbSpreadsheet_();
+    var membersSheet = getOrCreateTab_(db, "Members", MEMBER_HEADERS);
+    var members = sheetToRecords_(membersSheet);
+    var deletedMember = false;
+    for (var i = members.length - 1; i >= 0; i--) {
+      if (String(members[i].Member_ID || "").trim().toUpperCase() === targetId) {
+        membersSheet.deleteRow(members[i]._rowIndex);
+        deletedMember = true;
+      }
+    }
+
+    var reqSheet = getOrCreateTab_(db, "Access Requests", ACCESS_REQUEST_HEADERS);
+    var reqs = sheetToRecords_(reqSheet);
+    var removedRequests = 0;
+    for (var r = reqs.length - 1; r >= 0; r--) {
+      if (String(reqs[r].Member_ID || "").trim().toUpperCase() === targetId) {
+        reqSheet.deleteRow(reqs[r]._rowIndex);
+        removedRequests++;
+      }
+    }
+
+    var sessionsSheet = getAuthSessionsSheet_(db);
+    var sessions = sheetToRecords_(sessionsSheet);
+    var removedSessions = 0;
+    for (var s = sessions.length - 1; s >= 0; s--) {
+      if (
+        String(sessions[s].User_Type || "") === "Member" &&
+        String(sessions[s].Member_ID || "").trim().toUpperCase() === targetId
+      ) {
+        sessionsSheet.deleteRow(sessions[s]._rowIndex);
+        removedSessions++;
+      }
+    }
+
+    if (!deletedMember && removedRequests === 0) {
+      return jsonResponse_({ success: false, code: "NOT_FOUND", message: "Member not found." });
+    }
+
+    return jsonResponse_({
+      success: true,
+      deletedMemberId: targetId,
+      removedRequests: removedRequests,
+      removedSessions: removedSessions,
+      deletedBy: String(admin.Username || "admin")
+    });
+  });
 }
 
 /* ==================== PROTECTED VIDEO LIBRARY API ==================== */

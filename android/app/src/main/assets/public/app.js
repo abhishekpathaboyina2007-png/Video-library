@@ -266,6 +266,8 @@ const I18N = {
     relatedTitle: "Related Videos",
     bgPlayToggle: "🎧 Background Play",
     bgPlayActiveToast: "Background play active! You can browse other tabs while listening.",
+    miniPlayerBtn: "Mini Player",
+    miniPlayerActiveBtn: "✓ Mini Player",
     miniPlayerActiveSub: "Background Play Active",
     ctrlPlay: "Play",
     ctrlPause: "Pause",
@@ -572,6 +574,8 @@ const I18N = {
     relatedTitle: "సంబంధిత వీడియోలు",
     bgPlayToggle: "🎧 బ్యాక్‌గ్రౌండ్ ప్లే",
     bgPlayActiveToast: "బ్యాక్‌గ్రౌండ్ ప్లే ఆన్‌లో ఉంది! మీరు వింటూ ఇతర ట్యాబ్‌లను బ్రౌజ్ చేయవచ్చు.",
+    miniPlayerBtn: "మినీ ప్లేయర్",
+    miniPlayerActiveBtn: "✓ మినీ ప్లేయర్",
     miniPlayerActiveSub: "బ్యాక్‌గ్రౌండ్ ప్లే ఆన్‌లో ఉంది",
     ctrlPlay: "ప్లే",
     ctrlPause: "పాజ్",
@@ -5358,20 +5362,55 @@ function initCardAndHistoryInteractions() {
   const frameWrap = document.getElementById("watchFrameWrap");
   const dockedClose = document.getElementById("dockedCloseBtn");
   const dockedExpand = document.getElementById("dockedExpandBtn");
+  const watchMiniBtn = document.getElementById("watchPageMiniBtn");
+  const watchMiniBtnText = document.getElementById("watchPageMiniBtnText");
+
+  function setDockedMiniPlayer(docked) {
+    if (!frameWrap) return;
+    const slot = document.getElementById("watchFrameSlot") || frameWrap.parentElement;
+    if (docked) {
+      dockedDismissed = false;
+      frameWrap.classList.add("is-docked");
+      slot?.classList.add("is-docked-slot");
+      if (watchMiniBtnText) watchMiniBtnText.textContent = t("miniPlayerActiveBtn");
+      watchMiniBtn?.classList.add("active");
+    } else {
+      frameWrap.classList.remove("is-docked");
+      slot?.classList.remove("is-docked-slot");
+      if (watchMiniBtnText) watchMiniBtnText.textContent = t("miniPlayerBtn");
+      watchMiniBtn?.classList.remove("active");
+    }
+  }
+
+  if (watchMiniBtn) {
+    watchMiniBtn.addEventListener("click", () => {
+      if (!activePlayerKey || isAudioMode || !frameWrap) return;
+      const isCurrentlyDocked = frameWrap.classList.contains("is-docked");
+      if (!isCurrentlyDocked) {
+        setDockedMiniPlayer(true);
+        const related = document.querySelector(".watch-related-section");
+        if (related) {
+          related.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      } else {
+        setDockedMiniPlayer(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
+  }
 
   if (dockedClose) {
     dockedClose.addEventListener("click", (e) => {
       e.stopPropagation();
       dockedDismissed = true;
-      frameWrap?.classList.remove("is-docked");
+      setDockedMiniPlayer(false);
     });
   }
 
   if (dockedExpand) {
     dockedExpand.addEventListener("click", (e) => {
       e.stopPropagation();
-      dockedDismissed = false;
-      frameWrap?.classList.remove("is-docked");
+      setDockedMiniPlayer(false);
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
   }
@@ -5379,7 +5418,9 @@ function initCardAndHistoryInteractions() {
   window.addEventListener("scroll", () => {
     const watchSection = document.getElementById("watch");
     if (!watchSection || !watchSection.classList.contains("active") || !activePlayerKey || isAudioMode || !frameWrap) {
-      frameWrap?.classList.remove("is-docked");
+      if (frameWrap?.classList.contains("is-docked")) {
+        setDockedMiniPlayer(false);
+      }
       return;
     }
 
@@ -5388,20 +5429,24 @@ function initCardAndHistoryInteractions() {
 
     const rect = slot.getBoundingClientRect();
 
-    // When user scrolls back up so slot is visible, reset dismissed state
-    if (rect.top > -40) {
+    // When user scrolls back up near the slot
+    if (rect.top > -30) {
       dockedDismissed = false;
-      frameWrap.classList.remove("is-docked");
+      if (frameWrap.classList.contains("is-docked")) {
+        setDockedMiniPlayer(false);
+      }
       return;
     }
 
-    // When scrolled past the video slot
-    if (rect.bottom < 60) {
+    // When scrolled down past the video slot top
+    if (rect.top < -80) {
       if (!dockedDismissed && !frameWrap.classList.contains("is-docked")) {
-        frameWrap.classList.add("is-docked");
+        setDockedMiniPlayer(true);
       }
     } else {
-      frameWrap.classList.remove("is-docked");
+      if (frameWrap.classList.contains("is-docked")) {
+        setDockedMiniPlayer(false);
+      }
     }
   }, { passive: true });
 
@@ -5734,6 +5779,11 @@ let adminLibraryState = {
   memberStats: { total: 0, pending: 0, approved: 0, rejected: 0 }
 };
 let adminConfirmDeleteKey = "";
+let adminConfirmDeleteMemberId = "";
+let adminConfirmDeleteMemberTimer = null;
+let adminMembersPage = 1;
+let adminPendingPage = 1;
+const ADMIN_MEMBERS_PAGE_SIZE = 10;
 let adminSectionSelectedIds = [];
 let adminPendingPhotoUpload = null;
 let adminSheetSyncConfigured = false;
@@ -5870,14 +5920,23 @@ function computeMemberStats(members) {
   return { total: list.length, pending, approved, rejected };
 }
 
+function resetAdminMemberDeleteConfirm() {
+  adminConfirmDeleteMemberId = "";
+  if (adminConfirmDeleteMemberTimer) {
+    clearTimeout(adminConfirmDeleteMemberTimer);
+    adminConfirmDeleteMemberTimer = null;
+  }
+}
+
 function renderAdminMemberRowHtml(m) {
   const id = String(m.Member_ID || "");
   const fullName = String(m.Full_Name || "Member").trim();
   const statusRaw = String(m.Approval_Status || "PENDING").toUpperCase();
   const method = String(m.Registration_Method || "Request Access");
-  const regDate = m.Registration_Date ? `Registered ${formatAdminTimestamp(m.Registration_Date)}` : "";
-  const approvalDate = m.Approval_Date ? `${statusRaw === "REJECTED" ? "Declined" : "Approved"} ${formatAdminTimestamp(m.Approval_Date)}` : "";
-  const lastLogin = m.Last_Login ? `Last login ${formatAdminTimestamp(m.Last_Login)}` : "";
+  const isQrMethod = method.toUpperCase() === "QR";
+  const regDate = m.Registration_Date ? formatAdminTimestamp(m.Registration_Date) : "";
+  const approvalDate = m.Approval_Date ? formatAdminTimestamp(m.Approval_Date) : "";
+  const lastLogin = m.Last_Login ? formatAdminTimestamp(m.Last_Login) : "";
   const deviceInfo = String(m.Device_Info || "").trim();
 
   const badgeClass =
@@ -5887,41 +5946,93 @@ function renderAdminMemberRowHtml(m) {
       ? "hidden-badge"
       : "pending-badge";
 
-  let actionsHtml = "";
+  const isConfirmingDelete = adminConfirmDeleteMemberId === id && id !== "";
+  const deleteBtnHtml = `<button type="button" class="admin-btn-sm danger${isConfirmingDelete ? " delete-confirm" : ""}" data-admin-action="delete-member" data-id="${escapeHTML(id)}" title="Delete member">${isConfirmingDelete ? "Confirm?" : "Delete"}</button>`;
+
+  let statusActionHtml = "";
   if (statusRaw === "PENDING") {
-    actionsHtml = `
+    statusActionHtml = `
       <button type="button" class="admin-btn-sm approve" data-admin-action="approve-member" data-id="${escapeHTML(id)}">Approve</button>
       <button type="button" class="admin-btn-sm danger" data-admin-action="reject-member" data-id="${escapeHTML(id)}">Reject</button>
     `;
   } else if (statusRaw === "APPROVED") {
-    actionsHtml = `
+    statusActionHtml = `
       <button type="button" class="admin-btn-sm danger" data-admin-action="reject-member" data-id="${escapeHTML(id)}">Revoke</button>
     `;
   } else {
-    actionsHtml = `
+    statusActionHtml = `
       <button type="button" class="admin-btn-sm approve" data-admin-action="approve-member" data-id="${escapeHTML(id)}">Re-Approve</button>
     `;
   }
 
+  const datesParts = [];
+  if (regDate) datesParts.push(`Reg: ${escapeHTML(regDate)}`);
+  if (approvalDate) datesParts.push(`${statusRaw === "REJECTED" ? "Decl" : "Appr"}: ${escapeHTML(approvalDate)}`);
+  if (lastLogin) datesParts.push(`Login: ${escapeHTML(lastLogin)}`);
+
   return `
-    <div class="admin-item-row${statusRaw === "REJECTED" ? " is-hidden-item" : ""}" data-member-id="${escapeHTML(id)}">
-      <div class="admin-item-meta">
-        <div class="item-title admin-item-title">${escapeHTML(fullName)}</div>
-        <div class="admin-item-sub">
-          <span class="admin-badge ${badgeClass}">${escapeHTML(statusRaw)}</span>
-          <span>Method: ${escapeHTML(method)}</span>
-          <span>ID: ${escapeHTML(id)}</span>
-          ${regDate ? `<span>${escapeHTML(regDate)}</span>` : ""}
-          ${approvalDate ? `<span>${escapeHTML(approvalDate)}</span>` : ""}
-          ${lastLogin ? `<span>${escapeHTML(lastLogin)}</span>` : ""}
-          ${deviceInfo ? `<span>${escapeHTML(deviceInfo)}</span>` : ""}
+    <tr class="${statusRaw === "REJECTED" ? "is-rejected-row" : ""}" data-member-id="${escapeHTML(id)}">
+      <td>
+        <div class="admin-member-name">${escapeHTML(fullName)}</div>
+        <div class="admin-member-id">${escapeHTML(id)}</div>
+      </td>
+      <td><span class="method-pill${isQrMethod ? " is-qr" : ""}">${escapeHTML(method)}</span></td>
+      <td><span class="admin-badge ${badgeClass}">${escapeHTML(statusRaw)}</span></td>
+      <td class="admin-table-dates">${datesParts.length ? datesParts.join("<br>") : "—"}</td>
+      <td class="admin-table-device" title="${escapeHTML(deviceInfo)}">${escapeHTML(deviceInfo || "—")}</td>
+      <td>
+        <div class="admin-table-actions">
+          ${statusActionHtml}
+          ${deleteBtnHtml}
         </div>
-      </div>
-      <div class="admin-item-actions">
-        ${actionsHtml}
+      </td>
+    </tr>
+  `;
+}
+
+function renderAdminMemberTableHtml(list, currentPage, pageAttr) {
+  const total = list.length;
+  const totalPages = Math.max(1, Math.ceil(total / ADMIN_MEMBERS_PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIdx = (safePage - 1) * ADMIN_MEMBERS_PAGE_SIZE;
+  const pageItems = list.slice(startIdx, startIdx + ADMIN_MEMBERS_PAGE_SIZE);
+  const showingStart = startIdx + 1;
+  const showingEnd = startIdx + pageItems.length;
+
+  const paginationHtml = `
+    <div class="admin-table-pagination">
+      <span>Showing ${showingStart}–${showingEnd} of ${total}</span>
+      <div class="admin-table-pagination-btns">
+        <button type="button" class="admin-btn-sm" ${pageAttr}="${safePage - 1}"${safePage <= 1 ? " disabled" : ""}>Prev</button>
+        <span class="admin-table-page-label">Page ${safePage} / ${totalPages}</span>
+        <button type="button" class="admin-btn-sm" ${pageAttr}="${safePage + 1}"${safePage >= totalPages ? " disabled" : ""}>Next</button>
       </div>
     </div>
   `;
+
+  return {
+    safePage,
+    html: `
+      <div class="admin-table-wrap">
+        <table class="admin-member-table">
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Method</th>
+              <th>Status</th>
+              <th>Date / Last Login</th>
+              <th>Device</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${pageItems.map(renderAdminMemberRowHtml).join("")}
+          </tbody>
+        </table>
+        ${paginationHtml}
+      </div>
+    `
+  };
 }
 
 function renderAdminDevicesList() {
@@ -5940,7 +6051,9 @@ function renderAdminDevicesList() {
     } else if (!pendingMembers.length) {
       pendingListEl.innerHTML = `<p class="empty">No pending registration requests right now.</p>`;
     } else {
-      pendingListEl.innerHTML = pendingMembers.map(renderAdminMemberRowHtml).join("");
+      const renderedPending = renderAdminMemberTableHtml(pendingMembers, adminPendingPage, "data-admin-pending-page");
+      adminPendingPage = renderedPending.safePage;
+      pendingListEl.innerHTML = renderedPending.html;
     }
   }
 
@@ -5973,7 +6086,9 @@ function renderAdminDevicesList() {
     return;
   }
 
-  dirListEl.innerHTML = filtered.map(renderAdminMemberRowHtml).join("");
+  const renderedDir = renderAdminMemberTableHtml(filtered, adminMembersPage, "data-admin-member-page");
+  adminMembersPage = renderedDir.safePage;
+  dirListEl.innerHTML = renderedDir.html;
 }
 
 async function loadAdminQrAndDevices() {
@@ -7997,10 +8112,33 @@ function initPastorAdmin() {
       const photoPanel = document.getElementById("adminPhotoEditorPanel");
       if (photoPanel) photoPanel.hidden = true;
       adminConfirmDeleteKey = "";
+      resetAdminMemberDeleteConfirm();
       renderAdminStats();
       renderAdminItems();
       if (adminActiveTab === "qr") {
         loadAdminQrAndDevices();
+      }
+      return;
+    }
+
+    const memberPageBtn = event.target.closest("[data-admin-member-page]");
+    if (memberPageBtn && !memberPageBtn.disabled) {
+      const nextPage = parseInt(memberPageBtn.dataset.adminMemberPage || "1", 10);
+      if (Number.isFinite(nextPage) && nextPage >= 1) {
+        adminMembersPage = nextPage;
+        resetAdminMemberDeleteConfirm();
+        renderAdminDevicesList();
+      }
+      return;
+    }
+
+    const pendingPageBtn = event.target.closest("[data-admin-pending-page]");
+    if (pendingPageBtn && !pendingPageBtn.disabled) {
+      const nextPage = parseInt(pendingPageBtn.dataset.adminPendingPage || "1", 10);
+      if (Number.isFinite(nextPage) && nextPage >= 1) {
+        adminPendingPage = nextPage;
+        resetAdminMemberDeleteConfirm();
+        renderAdminDevicesList();
       }
       return;
     }
@@ -8012,6 +8150,7 @@ function initPastorAdmin() {
 
     if (action === "approve-member") {
       if (!isUnifiedAuthActive() || !id) return;
+      resetAdminMemberDeleteConfirm();
       actionBtn.disabled = true;
       actionBtn.textContent = "Approving...";
       window.shalomAuth.gasPost("approveMember", { memberId: id }).then(async ({ ok, data }) => {
@@ -8026,6 +8165,7 @@ function initPastorAdmin() {
       });
     } else if (action === "reject-member" || action === "revoke-device") {
       if (!isUnifiedAuthActive() || !id) return;
+      resetAdminMemberDeleteConfirm();
       const prevLabel = actionBtn.textContent;
       actionBtn.disabled = true;
       actionBtn.textContent = "Updating...";
@@ -8037,6 +8177,32 @@ function initPastorAdmin() {
           actionBtn.disabled = false;
           actionBtn.textContent = prevLabel || "Reject";
           showToast(data?.message || "Could not update member");
+        }
+      });
+    } else if (action === "delete-member") {
+      if (!isUnifiedAuthActive() || !id) return;
+      if (adminConfirmDeleteMemberId !== id) {
+        resetAdminMemberDeleteConfirm();
+        adminConfirmDeleteMemberId = id;
+        adminConfirmDeleteMemberTimer = setTimeout(() => {
+          adminConfirmDeleteMemberId = "";
+          adminConfirmDeleteMemberTimer = null;
+          renderAdminDevicesList();
+        }, 4000);
+        renderAdminDevicesList();
+        return;
+      }
+      resetAdminMemberDeleteConfirm();
+      actionBtn.disabled = true;
+      actionBtn.textContent = "Deleting...";
+      window.shalomAuth.gasPost("deleteMember", { memberId: id }).then(async ({ ok, data }) => {
+        if (ok && data?.success) {
+          showToast("Member deleted");
+          await loadAdminQrAndDevices();
+        } else {
+          actionBtn.disabled = false;
+          actionBtn.textContent = "Delete";
+          showToast(data?.message || "Could not delete member (redeploy Code.gs if needed)");
         }
       });
     } else if (action === "edit") {
@@ -8870,10 +9036,14 @@ function initPastorAdmin() {
   });
 
   document.getElementById("adminMemberSearchInput")?.addEventListener("input", () => {
+    adminMembersPage = 1;
+    resetAdminMemberDeleteConfirm();
     renderAdminDevicesList();
   });
 
   document.getElementById("adminMemberStatusFilter")?.addEventListener("change", () => {
+    adminMembersPage = 1;
+    resetAdminMemberDeleteConfirm();
     renderAdminDevicesList();
   });
 

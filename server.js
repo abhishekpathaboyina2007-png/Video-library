@@ -2088,6 +2088,7 @@ const ALLOWED_GAS_ACTIONS = new Set([
   "listDevices",
   "approveMember",
   "rejectMember",
+  "deleteMember",
   "revokeDevice",
   "revokeAllDevices",
   "changeAdminPassword",

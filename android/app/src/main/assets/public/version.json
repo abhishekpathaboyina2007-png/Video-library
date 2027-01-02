@@ -1,5 +1,5 @@
 {
-  "version": "1.0.78",
-  "build": 78,
-  "notes": "Seamless single-player mini video docking on scroll without duplicate playback."
+  "version": "1.0.80",
+  "build": 80,
+  "notes": "Final v80: Instant QR login with real server session & auto-approval, Admin member table with pagination, and member delete."
 }

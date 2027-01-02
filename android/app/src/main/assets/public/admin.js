@@ -974,42 +974,92 @@ function computeMemberStatsLocal(members) {
   return { total: list.length, pending, approved, rejected };
 }
 
-function buildMemberRowElement(m) {
+let memberDirPage = 1;
+let pendingPage = 1;
+const MEMBER_PAGE_SIZE = 10;
+let confirmDeleteMemberId = "";
+let confirmDeleteMemberTimer = null;
+
+function resetConfirmDeleteMember() {
+  confirmDeleteMemberId = "";
+  if (confirmDeleteMemberTimer) {
+    clearTimeout(confirmDeleteMemberTimer);
+    confirmDeleteMemberTimer = null;
+  }
+}
+
+function formatAdminDateShort(val) {
+  if (!val) return "";
+  try {
+    return new Date(val).toLocaleString();
+  } catch {
+    return String(val);
+  }
+}
+
+function buildMemberTableRowElement(m) {
+  const id = String(m.Member_ID || "");
+  const fullName = String(m.Full_Name || "Member").trim();
   const st = String(m.Approval_Status || "PENDING").toUpperCase();
-  const row = document.createElement("div");
-  row.className = "item-row";
+  const method = String(m.Registration_Method || "Request Access");
+  const isQr = method.toUpperCase() === "QR";
 
-  const meta = document.createElement("div");
-  meta.className = "item-meta";
+  const tr = document.createElement("tr");
+  if (st === "REJECTED") tr.className = "is-rejected";
 
-  const titleEl = document.createElement("div");
-  titleEl.className = "item-title";
+  // Member cell
+  const tdMember = document.createElement("td");
+  const nameDiv = document.createElement("div");
+  nameDiv.className = "member-name-cell";
+  nameDiv.textContent = fullName;
+  const idDiv = document.createElement("div");
+  idDiv.className = "member-id-cell";
+  idDiv.textContent = id;
+  tdMember.appendChild(nameDiv);
+  tdMember.appendChild(idDiv);
+
+  // Method cell
+  const tdMethod = document.createElement("td");
+  const methodPill = document.createElement("span");
+  methodPill.className = `method-pill${isQr ? " is-qr" : ""}`;
+  methodPill.textContent = method;
+  tdMethod.appendChild(methodPill);
+
+  // Status cell
+  const tdStatus = document.createElement("td");
   const pill = document.createElement("span");
   pill.className = `status-pill ${st === "APPROVED" ? "approved" : st === "REJECTED" ? "rejected" : "pending"}`;
+  pill.style.marginRight = "0";
   pill.textContent = st;
-  const nameNode = document.createTextNode(String(m.Full_Name || "Member").trim());
-  titleEl.appendChild(pill);
-  titleEl.appendChild(nameNode);
+  tdStatus.appendChild(pill);
 
-  const subEl = document.createElement("div");
-  subEl.className = "item-sub";
-  const regStr = m.Registration_Date ? `Registered ${new Date(m.Registration_Date).toLocaleString()}` : "";
-  const appStr = m.Approval_Date ? `${st === "REJECTED" ? "Declined" : "Approved"} ${new Date(m.Approval_Date).toLocaleString()}` : "";
-  const lastStr = m.Last_Login ? `Last login ${new Date(m.Last_Login).toLocaleString()}` : "";
-  subEl.textContent = [
-    `ID: ${String(m.Member_ID || "")}`,
-    `Method: ${String(m.Registration_Method || "Request Access")}`,
-    regStr,
-    appStr,
-    lastStr,
-    String(m.Device_Info || "").trim()
-  ].filter(Boolean).join(" · ");
+  // Date / Last Login cell
+  const tdDates = document.createElement("td");
+  tdDates.className = "member-dates-cell";
+  const dateLines = [];
+  if (m.Registration_Date) dateLines.push(`Reg: ${formatAdminDateShort(m.Registration_Date)}`);
+  if (m.Approval_Date) dateLines.push(`${st === "REJECTED" ? "Decl" : "Appr"}: ${formatAdminDateShort(m.Approval_Date)}`);
+  if (m.Last_Login) dateLines.push(`Login: ${formatAdminDateShort(m.Last_Login)}`);
+  if (!dateLines.length) {
+    tdDates.textContent = "—";
+  } else {
+    dateLines.forEach((line, idx) => {
+      if (idx > 0) tdDates.appendChild(document.createElement("br"));
+      tdDates.appendChild(document.createTextNode(line));
+    });
+  }
 
-  meta.appendChild(titleEl);
-  meta.appendChild(subEl);
+  // Device cell
+  const tdDevice = document.createElement("td");
+  tdDevice.className = "member-device-cell";
+  const devStr = String(m.Device_Info || "").trim();
+  tdDevice.textContent = devStr || "—";
+  if (devStr) tdDevice.title = devStr;
 
-  const actions = document.createElement("div");
-  actions.className = "item-actions";
+  // Actions cell
+  const tdActions = document.createElement("td");
+  const actionsWrap = document.createElement("div");
+  actionsWrap.className = "member-actions-cell";
 
   if (st === "PENDING" || st === "REJECTED") {
     const approveBtn = document.createElement("button");
@@ -1017,17 +1067,18 @@ function buildMemberRowElement(m) {
     approveBtn.className = "btn-approve";
     approveBtn.textContent = st === "REJECTED" ? "Re-Approve" : "Approve";
     approveBtn.addEventListener("click", async () => {
+      resetConfirmDeleteMember();
       approveBtn.disabled = true;
       approveBtn.textContent = "Approving...";
       const { ok, data } = await gasPost("approveMember", { memberId: m.Member_ID });
-      statusText.textContent = ok ? `Approved ${m.Full_Name}!` : (data?.message || "Approve failed.");
+      statusText.textContent = ok ? `Approved ${fullName}!` : (data?.message || "Approve failed.");
       if (ok) await loadQrAndDevices();
       else {
         approveBtn.disabled = false;
         approveBtn.textContent = st === "REJECTED" ? "Re-Approve" : "Approve";
       }
     });
-    actions.appendChild(approveBtn);
+    actionsWrap.appendChild(approveBtn);
   }
 
   if (st === "PENDING" || st === "APPROVED") {
@@ -1036,22 +1087,133 @@ function buildMemberRowElement(m) {
     rejectBtn.className = "danger";
     rejectBtn.textContent = st === "APPROVED" ? "Revoke" : "Reject";
     rejectBtn.addEventListener("click", async () => {
+      resetConfirmDeleteMember();
       rejectBtn.disabled = true;
       rejectBtn.textContent = "Updating...";
       const { ok, data } = await gasPost("rejectMember", { memberId: m.Member_ID });
-      statusText.textContent = ok ? `Updated ${m.Full_Name} to REJECTED.` : (data?.message || "Update failed.");
+      statusText.textContent = ok ? `Updated ${fullName} to REJECTED.` : (data?.message || "Update failed.");
       if (ok) await loadQrAndDevices();
       else {
         rejectBtn.disabled = false;
         rejectBtn.textContent = st === "APPROVED" ? "Revoke" : "Reject";
       }
     });
-    actions.appendChild(rejectBtn);
+    actionsWrap.appendChild(rejectBtn);
   }
 
-  row.appendChild(meta);
-  row.appendChild(actions);
-  return row;
+  const deleteBtn = document.createElement("button");
+  deleteBtn.type = "button";
+  const isConfirming = confirmDeleteMemberId === id && id !== "";
+  deleteBtn.className = isConfirming ? "danger btn-delete-confirm" : "danger";
+  deleteBtn.textContent = isConfirming ? "Confirm?" : "Delete";
+  deleteBtn.addEventListener("click", async () => {
+    if (!id) return;
+    if (confirmDeleteMemberId !== id) {
+      resetConfirmDeleteMember();
+      confirmDeleteMemberId = id;
+      confirmDeleteMemberTimer = setTimeout(() => {
+        confirmDeleteMemberId = "";
+        confirmDeleteMemberTimer = null;
+        renderDevicesList();
+      }, 4000);
+      renderDevicesList();
+      return;
+    }
+    resetConfirmDeleteMember();
+    deleteBtn.disabled = true;
+    deleteBtn.textContent = "Deleting...";
+    const { ok, data } = await gasPost("deleteMember", { memberId: id });
+    statusText.textContent = ok && data?.success
+      ? `Deleted ${fullName}.`
+      : (data?.message || "Delete failed (deploy updated Code.gs if needed).");
+    if (ok && data?.success) await loadQrAndDevices();
+    else {
+      deleteBtn.disabled = false;
+      deleteBtn.textContent = "Delete";
+    }
+  });
+  actionsWrap.appendChild(deleteBtn);
+
+  tdActions.appendChild(actionsWrap);
+
+  tr.appendChild(tdMember);
+  tr.appendChild(tdMethod);
+  tr.appendChild(tdStatus);
+  tr.appendChild(tdDates);
+  tr.appendChild(tdDevice);
+  tr.appendChild(tdActions);
+  return tr;
+}
+
+function buildMemberTableElement(list, currentPage, onPageChange) {
+  const total = list.length;
+  const totalPages = Math.max(1, Math.ceil(total / MEMBER_PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIdx = (safePage - 1) * MEMBER_PAGE_SIZE;
+  const pageItems = list.slice(startIdx, startIdx + MEMBER_PAGE_SIZE);
+
+  const wrap = document.createElement("div");
+  wrap.className = "member-table-wrap";
+
+  const table = document.createElement("table");
+  table.className = "member-table";
+
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  ["Member", "Method", "Status", "Date / Last Login", "Device", "Actions"].forEach((label) => {
+    const th = document.createElement("th");
+    th.textContent = label;
+    headRow.appendChild(th);
+  });
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+  pageItems.forEach((m) => tbody.appendChild(buildMemberTableRowElement(m)));
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+
+  const pager = document.createElement("div");
+  pager.className = "member-pagination";
+
+  const info = document.createElement("span");
+  info.textContent = `Showing ${startIdx + 1}–${startIdx + pageItems.length} of ${total}`;
+
+  const btns = document.createElement("div");
+  btns.className = "member-pagination-btns";
+
+  const prevBtn = document.createElement("button");
+  prevBtn.type = "button";
+  prevBtn.className = "secondary";
+  prevBtn.textContent = "Prev";
+  prevBtn.disabled = safePage <= 1;
+  prevBtn.addEventListener("click", () => {
+    resetConfirmDeleteMember();
+    onPageChange(safePage - 1);
+  });
+
+  const pageLbl = document.createElement("span");
+  pageLbl.className = "member-page-label";
+  pageLbl.textContent = `Page ${safePage} / ${totalPages}`;
+
+  const nextBtn = document.createElement("button");
+  nextBtn.type = "button";
+  nextBtn.className = "secondary";
+  nextBtn.textContent = "Next";
+  nextBtn.disabled = safePage >= totalPages;
+  nextBtn.addEventListener("click", () => {
+    resetConfirmDeleteMember();
+    onPageChange(safePage + 1);
+  });
+
+  btns.appendChild(prevBtn);
+  btns.appendChild(pageLbl);
+  btns.appendChild(nextBtn);
+  pager.appendChild(info);
+  pager.appendChild(btns);
+  wrap.appendChild(pager);
+
+  return { safePage, el: wrap };
 }
 
 function renderDevicesList() {
@@ -1090,7 +1252,12 @@ function renderDevicesList() {
       msg.textContent = "No pending registration requests right now.";
       pendingEl.appendChild(msg);
     } else {
-      pendingMembers.forEach((m) => pendingEl.appendChild(buildMemberRowElement(m)));
+      const built = buildMemberTableElement(pendingMembers, pendingPage, (p) => {
+        pendingPage = p;
+        renderDevicesList();
+      });
+      pendingPage = built.safePage;
+      pendingEl.appendChild(built.el);
     }
   }
 
@@ -1123,7 +1290,12 @@ function renderDevicesList() {
     listEl.appendChild(empty);
     return;
   }
-  filtered.forEach((m) => listEl.appendChild(buildMemberRowElement(m)));
+  const builtDir = buildMemberTableElement(filtered, memberDirPage, (p) => {
+    memberDirPage = p;
+    renderDevicesList();
+  });
+  memberDirPage = builtDir.safePage;
+  listEl.appendChild(builtDir.el);
 }
 
 async function loadQrAndDevices() {
@@ -1897,8 +2069,16 @@ document.getElementById("generateQrBtn")?.addEventListener("click", async () => 
 
 document.getElementById("qrRefreshBtn")?.addEventListener("click", loadQrAndDevices);
 
-document.getElementById("memberSearchInput")?.addEventListener("input", renderDevicesList);
-document.getElementById("memberStatusFilter")?.addEventListener("change", renderDevicesList);
+document.getElementById("memberSearchInput")?.addEventListener("input", () => {
+  memberDirPage = 1;
+  resetConfirmDeleteMember();
+  renderDevicesList();
+});
+document.getElementById("memberStatusFilter")?.addEventListener("change", () => {
+  memberDirPage = 1;
+  resetConfirmDeleteMember();
+  renderDevicesList();
+});
 
 document.getElementById("downloadQrBtn")?.addEventListener("click", () => {
   if (!qrState.qrToken || typeof window.qrcode !== "function") return;

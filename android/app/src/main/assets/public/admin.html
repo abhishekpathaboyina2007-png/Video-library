@@ -354,6 +354,130 @@
       background: rgba(239, 68, 68, 0.16);
       color: #FCA5A5;
     }
+    .btn-delete-confirm {
+      background: #DC2626 !important;
+      border-color: #EF4444 !important;
+      color: #FFFFFF !important;
+    }
+    .member-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid #2A303C;
+      border-radius: 10px;
+      background: #14171D;
+      -webkit-overflow-scrolling: touch;
+    }
+    .member-table {
+      width: 100%;
+      min-width: 680px;
+      border-collapse: collapse;
+      font-size: 13px;
+      text-align: left;
+    }
+    .member-table thead th {
+      padding: 10px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #9CA3AF;
+      background: #1B2230;
+      border-bottom: 1px solid #2A303C;
+      white-space: nowrap;
+    }
+    .member-table tbody td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #232A36;
+      vertical-align: middle;
+      color: #E5E7EB;
+    }
+    .member-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    .member-table tbody tr:hover {
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .member-table tbody tr.is-rejected {
+      opacity: 0.78;
+    }
+    .member-name-cell {
+      font-weight: 700;
+      color: #F3F4F6;
+      line-height: 1.3;
+    }
+    .member-id-cell {
+      font-size: 11px;
+      color: #9CA3AF;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-top: 2px;
+    }
+    .method-pill {
+      display: inline-flex;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      background: #1E2532;
+      border: 1px solid #334155;
+      color: #CBD5E1;
+    }
+    .method-pill.is-qr {
+      background: rgba(53, 194, 247, 0.14);
+      border-color: rgba(53, 194, 247, 0.35);
+      color: #35C2F7;
+    }
+    .member-dates-cell {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #9CA3AF;
+      white-space: nowrap;
+    }
+    .member-device-cell {
+      font-size: 12px;
+      color: #CBD5E1;
+      max-width: 150px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .member-actions-cell {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 6px;
+      align-items: center;
+      white-space: nowrap;
+    }
+    .member-actions-cell button {
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+    .member-pagination {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-top: 1px solid #2A303C;
+      background: #1B2230;
+      font-size: 12px;
+      color: #9CA3AF;
+    }
+    .member-pagination-btns {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .member-pagination-btns button {
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+    .member-page-label {
+      font-weight: 700;
+      color: #F3F4F6;
+      font-variant-numeric: tabular-nums;
+    }
     @media(max-width: 700px) {
       .qr-grid { grid-template-columns: 1fr; }
       .qr-box { max-width: 260px; margin: 0 auto; width: 100%; }
@@ -711,7 +835,7 @@
         <div>
           <h2 style="margin:0;">Shared Church QR Code</h2>
           <p class="subtitle" style="margin:4px 0 0;">
-            One permanent shared church QR code for all members. Scanning verifies the church QR and requires Admin approval before access.
+            One permanent shared church QR code for all members. Scanning grants instant Home access; Request Access still requires Admin approval.
           </p>
         </div>
         <button type="button" class="secondary" id="qrRefreshBtn">↻ Refresh</button>
@@ -776,9 +900,9 @@
   </section>
 </div>
 
-<script src="./app-config.js?v=76"></script>
-<script src="./vendor/qrcode.js?v=76"></script>
-<script src="./admin.js?v=76"></script>
+<script src="./app-config.js?v=80"></script>
+<script src="./vendor/qrcode.js?v=80"></script>
+<script src="./admin.js?v=80"></script>
 
 </body>
 </html>

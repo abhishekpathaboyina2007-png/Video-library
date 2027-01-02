@@ -592,17 +592,24 @@ header {
 
 .view.active {
   display:block;
-  animation:viewRiseIn .2s cubic-bezier(.22,1,.36,1) both;
+  animation:viewFadeIn .2s ease-out;
+}
+
+#watch.view.active {
+  transform: none !important;
+  perspective: none !important;
+  filter: none !important;
+  contain: none !important;
 }
 
 @keyframes viewFade {
-  from { opacity:0; transform:translate3d(0,8px,0); }
-  to { opacity:1; transform:translate3d(0,0,0); }
+  from { opacity:0; }
+  to { opacity:1; }
 }
 
-@keyframes viewRiseIn {
-  from { opacity:0; transform:translate3d(0,8px,0); }
-  to { opacity:1; transform:translate3d(0,0,0); }
+@keyframes viewFadeIn {
+  from { opacity:0; }
+  to { opacity:1; }
 }
 
 /* HERO SHOWCASE (FLOATING GLOSSY GLASS CARD WITH SOFT GLOW) */
@@ -1447,7 +1454,6 @@ header {
   background:var(--surface);
   border:1px solid var(--border);
   border-radius:20px;
-  overflow:hidden;
   box-shadow:0 18px 50px rgba(0,0,0,.35);
   margin-bottom:45px;
 }
@@ -1480,7 +1486,12 @@ header {
   width: 100%;
   aspect-ratio: 16/9;
   background: #000;
+  border-radius: 19px 19px 0 0;
   overflow: hidden;
+}
+
+.watch-frame-slot.is-docked-slot {
+  overflow: visible !important;
 }
 
 .watch-frame-wrap {
@@ -1490,6 +1501,7 @@ header {
   height: 100%;
   background: #000;
   overflow: hidden;
+  border-radius: 19px 19px 0 0;
 }
 
 .watch-frame-wrap iframe {
@@ -1502,28 +1514,28 @@ header {
 }
 
 .watch-frame-wrap.is-docked {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  top: auto;
-  left: auto;
-  width: 290px;
-  max-width: calc(100vw - 32px);
-  aspect-ratio: 16/9;
-  height: auto;
-  z-index: 9999;
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 16px 45px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(var(--accent-rgb), 0.45);
-  animation: viewFade 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+  position: fixed !important;
+  right: 20px !important;
+  bottom: 20px !important;
+  top: auto !important;
+  left: auto !important;
+  width: 290px !important;
+  max-width: calc(100vw - 32px) !important;
+  aspect-ratio: 16/9 !important;
+  height: auto !important;
+  z-index: 99999 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  box-shadow: 0 16px 45px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(var(--accent-rgb), 0.5) !important;
+  animation: viewFadeIn 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
 @media (max-width: 680px) {
   .watch-frame-wrap.is-docked {
-    width: 210px;
-    right: 12px;
-    bottom: calc(72px + var(--sab, env(safe-area-inset-bottom, 0px)));
-    border-radius: 10px;
+    width: 210px !important;
+    right: 12px !important;
+    bottom: calc(72px + var(--sab, env(safe-area-inset-bottom, 0px))) !important;
+    border-radius: 10px !important;
   }
 }
 
@@ -6334,6 +6346,123 @@ header {
   background:rgba(245,158,11,0.16);
   color:#F59E0B;
 }
+.admin-btn-sm.delete-confirm {
+  background:#DC2626 !important;
+  border-color:#EF4444 !important;
+  color:#FFFFFF !important;
+}
+.admin-table-wrap {
+  width:100%;
+  overflow-x:auto;
+  border:1px solid var(--border);
+  border-radius:12px;
+  background:var(--surface);
+  -webkit-overflow-scrolling:touch;
+}
+.admin-member-table {
+  width:100%;
+  min-width:680px;
+  border-collapse:collapse;
+  font-size:13px;
+  text-align:left;
+}
+.admin-member-table thead th {
+  padding:10px 12px;
+  font-size:11px;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:0.05em;
+  color:var(--muted);
+  background:var(--surface-alt);
+  border-bottom:1px solid var(--border);
+  white-space:nowrap;
+}
+.admin-member-table tbody td {
+  padding:10px 12px;
+  border-bottom:1px solid var(--border);
+  vertical-align:middle;
+  color:var(--text);
+}
+.admin-member-table tbody tr:last-child td {
+  border-bottom:none;
+}
+.admin-member-table tbody tr:hover {
+  background:rgba(255,255,255,0.03);
+}
+.admin-member-table tbody tr.is-rejected-row {
+  opacity:0.78;
+}
+.admin-member-name {
+  font-weight:700;
+  color:var(--text);
+  line-height:1.3;
+}
+.admin-member-id {
+  font-size:11px;
+  color:var(--muted);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  margin-top:2px;
+}
+.method-pill {
+  display:inline-flex;
+  align-items:center;
+  padding:2px 8px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+  white-space:nowrap;
+  background:var(--surface-alt);
+  border:1px solid var(--border);
+  color:var(--text-soft);
+}
+.method-pill.is-qr {
+  background:rgba(53,194,247,0.14);
+  border-color:rgba(53,194,247,0.35);
+  color:#35C2F7;
+}
+.admin-table-dates {
+  font-size:11.5px;
+  line-height:1.45;
+  color:var(--muted);
+  white-space:nowrap;
+}
+.admin-table-device {
+  font-size:12px;
+  color:var(--text-soft);
+  max-width:150px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.admin-table-actions {
+  display:flex;
+  flex-wrap:nowrap;
+  gap:6px;
+  align-items:center;
+  white-space:nowrap;
+}
+.admin-table-pagination {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:10px 12px;
+  border-top:1px solid var(--border);
+  background:var(--surface-alt);
+  font-size:12px;
+  color:var(--muted);
+}
+.admin-table-pagination-btns {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.admin-table-page-label {
+  font-weight:700;
+  color:var(--text);
+  font-variant-numeric:tabular-nums;
+}
 .hero-card,
 .hero-carousel,
 .hero-slide-inner {
@@ -6646,17 +6775,17 @@ header {
       <button type="button" class="outline-button" id="openMemberSignInBtn" data-auth-nav="memberSignIn" style="width:100%;justify-content:center;">
         Member Sign In
       </button>
-      <p class="qr-access-note">New registrations require administrator approval before library access is unlocked.</p>
+      <p class="qr-access-note">QR scan grants instant access. Request Access requires administrator approval.</p>
       <div class="auth-link-row">
         <button type="button" class="auth-link-btn" data-auth-nav="adminLogin">Admin Login</button>
       </div>
     </div>
 
-    <!-- OPTION A STEP 2: QR VERIFIED -> MEMBER NAME REGISTRATION -->
+    <!-- OPTION A STEP 2: QR VERIFIED -> MEMBER NAME & PIN ENTRY (INSTANT HOME ACCESS) -->
     <div id="authScreenQrRegister" hidden>
       <div class="auth-verified-badge">Church QR Verified</div>
-      <h2>Complete Registration</h2>
-      <p class="auth-desc">Enter your full name and choose a personal PIN. Your request will be saved as pending for Admin approval.</p>
+      <h2>Enter Library</h2>
+      <p class="auth-desc">Enter your full name and choose a 4+ character personal PIN to enter the Home library right away.</p>
       <div class="admin-error-box" id="authQrRegisterError" hidden></div>
       <form id="authQrRegisterForm">
         <div class="qr-member-fields">
@@ -6672,7 +6801,7 @@ header {
             </div>
           </div>
         </div>
-        <button type="submit" class="gold-button" id="authQrRegisterSubmitBtn" style="width:100%;justify-content:center;">Submit Registration</button>
+        <button type="submit" class="gold-button" id="authQrRegisterSubmitBtn" style="width:100%;justify-content:center;">Enter Library</button>
       </form>
       <div class="auth-link-row">
         <button type="button" class="auth-link-btn" data-auth-nav="login">← Back to Login Options</button>
@@ -7294,6 +7423,13 @@ header {
           <p class="watch-sub" id="watchPageSub" hidden></p>
         </div>
         <div class="watch-actions-bar">
+          <button type="button" class="outline-button watch-mini-btn" id="watchPageMiniBtn" title="Mini Player">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-right:4px;">
+              <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+              <rect x="12" y="9" width="8" height="6" rx="1" fill="currentColor"></rect>
+            </svg>
+            <span id="watchPageMiniBtnText">Mini Player</span>
+          </button>
           <button type="button" class="outline-button watch-audio-btn" id="watchAudioModeBtn" hidden data-i18n="watchAudioOnlyBtn">
             🎧 Audio Only (Screen-Off)
           </button>
@@ -8076,7 +8212,7 @@ function doPost(e) {
           <div class="admin-qr-meta">
             <div class="admin-qr-countdown is-expired" id="adminQrCountdown">Checking QR config...</div>
             <p class="admin-desc" id="adminQrHint" style="margin:0;color:var(--muted);font-size:13.5px;line-height:1.55;">
-              This single shared QR code stays the same for all church members. After scanning, members submit their name for your approval.
+              This single shared QR code stays the same for all church members. After scanning, members enter their name &amp; PIN and jump straight to Home.
             </p>
             <div class="admin-field" style="margin:0;">
               <label for="adminCustomQrInput" style="font-size:12px;">Custom Shared QR Value (optional, min 16 chars)</label>
@@ -8589,11 +8725,11 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- API CONFIG, QR LIBRARIES, AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./app-config.js?v=76"></script>
-<script src="./vendor/qrcode.js?v=76"></script>
-<script src="./vendor/jsQR.js?v=76"></script>
-<script src="./auth-ui.js?v=76"></script>
-<script src="./app.js?v=76"></script>
+<script src="./app-config.js?v=80"></script>
+<script src="./vendor/qrcode.js?v=80"></script>
+<script src="./vendor/jsQR.js?v=80"></script>
+<script src="./auth-ui.js?v=80"></script>
+<script src="./app.js?v=80"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 
