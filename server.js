@@ -87,7 +87,14 @@ let upstreamPromise = null;
 
 app.set("trust proxy", true);
 app.disable("x-powered-by");
-app.use(express.json({ limit: "256kb" }));
+const defaultJsonParser = express.json({ limit: "256kb" });
+const gasProxyJsonParser = express.json({ limit: "3mb" });
+app.use((req, res, next) => {
+  if (req.path === "/api/gas-proxy") {
+    return gasProxyJsonParser(req, res, next);
+  }
+  return defaultJsonParser(req, res, next);
+});
 
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -2089,7 +2096,10 @@ const ALLOWED_GAS_ACTIONS = new Set([
   "upsertPlaylist",
   "deletePlaylist",
   "upsertSection",
-  "deleteSection"
+  "deleteSection",
+  "uploadPhoto",
+  "upsertPhoto",
+  "deletePhoto"
 ]);
 
 function getConfiguredUnifiedGasUrl() {

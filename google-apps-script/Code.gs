@@ -38,8 +38,10 @@
  *      Config_ID | QR_Token_Hash | Label | Created_At | Updated_At |
  *      Updated_By | Status
  *
- * VIDEO LIBRARY TABS (read/write via LIBRARY_SPREADSHEET_ID — untouched):
- *   - Videos, Playlists, Sections
+ * VIDEO LIBRARY TABS (read/write via LIBRARY_SPREADSHEET_ID):
+ *   - Videos, Playlists, Sections, Photos
+ *   - Uploaded photos are saved inside Google Drive ("Shalom Tabernacle Photos")
+ *     and served via fast CDN thumbnails (=w640 / =w1600).
  * ============================================================================
  */
 
@@ -109,6 +111,9 @@ var QR_CONFIG_HEADERS = [
 var VIDEO_COLS = ["ID", "Title", "YouTube_URL", "YouTube_ID", "Audio_URL", "Category", "Preacher", "Description", "Date_Added", "Featured", "Visible"];
 var PLAYLIST_COLS = ["ID", "Title", "YouTube_URL", "Playlist_ID", "Category", "Preacher", "Description", "Thumbnail_URL", "First_Video_ID", "Date_Added", "Featured", "Visible"];
 var SECTION_COLS = ["ID", "Title", "Subtitle", "Description", "Video_IDs", "Category_Filter", "Layout", "Order", "Date_Added", "Visible"];
+var PHOTO_COLS = ["ID", "Title", "Category", "Description", "Thumbnail_URL", "Full_URL", "Drive_File_ID", "Date_Added", "Featured", "Order", "Visible"];
+var PHOTOS_DRIVE_FOLDER_NAME = "Shalom Tabernacle Photos";
+var MAX_PHOTO_UPLOAD_BYTES = 2600000; // 2.6 MB hard cap for pre-compressed uploads
 
 /* ==================== HTTP ENTRYPOINTS ==================== */
 
@@ -227,7 +232,10 @@ function doPost(e) {
       upsertPlaylist: true,
       deletePlaylist: true,
       upsertSection: true,
-      deleteSection: true
+      deleteSection: true,
+      uploadPhoto: true,
+      upsertPhoto: true,
+      deletePhoto: true
     };
     if (!ADMIN_ACTIONS[action]) {
       return jsonResponse_({ success: false, code: "UNKNOWN_ACTION", message: "Unknown action: " + action });
@@ -273,6 +281,15 @@ function doPost(e) {
     }
     if (action === "deleteSection") {
       return handleDeleteLibraryItem_("Sections", body.id);
+    }
+    if (action === "uploadPhoto") {
+      return handleUploadPhoto_(adminCtx.admin, body);
+    }
+    if (action === "upsertPhoto") {
+      return handleUpsertPhoto_(body);
+    }
+    if (action === "deletePhoto") {
+      return handleDeletePhoto_(body.id);
     }
 
     return jsonResponse_({ success: false, code: "UNKNOWN_ACTION", message: "Unknown action: " + action });
@@ -686,11 +703,15 @@ function authorizeAllSpreadsheets() {
   var v = lib.getSheetByName("Videos");
   var p = lib.getSheetByName("Playlists");
   var s = lib.getSheetByName("Sections");
+  var ph = getOrCreateTab_(lib, "Photos", PHOTO_COLS);
+  var folder = getOrCreatePhotosDriveFolder_();
   Logger.log(
     "LIBRARY OK: " + lib.getName() +
     " | Videos=" + (v ? Math.max(0, v.getLastRow() - 1) : "MISSING") +
     ", Playlists=" + (p ? Math.max(0, p.getLastRow() - 1) : "MISSING") +
-    ", Sections=" + (s ? Math.max(0, s.getLastRow() - 1) : "MISSING")
+    ", Sections=" + (s ? Math.max(0, s.getLastRow() - 1) : "MISSING") +
+    ", Photos=" + Math.max(0, ph.getLastRow() - 1) +
+    " | Drive Folder=" + folder.getName() + " (" + folder.getId() + ")"
   );
 }
 
@@ -1802,12 +1823,25 @@ function handleGetLibrary_(body) {
   var videos = sheetToRecords_(ss.getSheetByName("Videos")).map(stripInternal_);
   var playlists = sheetToRecords_(ss.getSheetByName("Playlists")).map(stripInternal_);
   var sections = sheetToRecords_(ss.getSheetByName("Sections")).map(stripInternal_);
+  var photos = sheetToRecords_(ss.getSheetByName("Photos")).map(stripInternal_);
 
   if (!includeHidden) {
     videos = videos.filter(isRowVisible_);
     playlists = playlists.filter(isRowVisible_);
     sections = sections.filter(isRowVisible_);
+    photos = photos.filter(isRowVisible_);
   }
+
+  photos.sort(function(a, b) {
+    var oa = Number(a.Order);
+    var ob = Number(b.Order);
+    var hasOa = isFinite(oa) && String(a.Order !== undefined ? a.Order : "").trim() !== "";
+    var hasOb = isFinite(ob) && String(b.Order !== undefined ? b.Order : "").trim() !== "";
+    if (hasOa && hasOb && oa !== ob) return oa - ob;
+    if (hasOa && !hasOb) return -1;
+    if (!hasOa && hasOb) return 1;
+    return String(b.Date_Added || "").localeCompare(String(a.Date_Added || ""));
+  });
 
   var payloadStr = JSON.stringify({
     success: true,
@@ -1815,7 +1849,8 @@ function handleGetLibrary_(body) {
     updatedAt: new Date().toISOString(),
     videos: videos,
     playlists: playlists,
-    sections: sections
+    sections: sections,
+    photos: photos
   });
 
   if (!includeHidden) {
@@ -1888,6 +1923,200 @@ function handleDeleteLibraryItem_(sheetName, idValue) {
       if (String(values[r][idCol] || "") === targetId) {
         sheet.deleteRow(r + 1);
         invalidateLibraryCache_();
+        return jsonResponse_({ success: true, deleted: true });
+      }
+    }
+    return jsonResponse_({ success: true, deleted: false });
+  });
+}
+
+/* ==================== CHURCH PHOTO DRIVE UPLOAD & CRUD ==================== */
+
+function getOrCreatePhotosDriveFolder_() {
+  var props = PropertiesService.getScriptProperties();
+  var storedId = String(props.getProperty("PHOTOS_DRIVE_FOLDER_ID") || "").trim();
+  if (storedId) {
+    try {
+      var existing = DriveApp.getFolderById(storedId);
+      if (existing && !existing.isTrashed()) {
+        return existing;
+      }
+    } catch (ignoreErr) {}
+  }
+
+  var folders = DriveApp.getFoldersByName(PHOTOS_DRIVE_FOLDER_NAME);
+  while (folders.hasNext()) {
+    var candidate = folders.next();
+    if (candidate && !candidate.isTrashed()) {
+      props.setProperty("PHOTOS_DRIVE_FOLDER_ID", candidate.getId());
+      return candidate;
+    }
+  }
+
+  var created = DriveApp.createFolder(PHOTOS_DRIVE_FOLDER_NAME);
+  try {
+    created.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (shareErr) {}
+  props.setProperty("PHOTOS_DRIVE_FOLDER_ID", created.getId());
+  return created;
+}
+
+function normalizePhotoMime_(rawMime) {
+  var m = String(rawMime || "").trim().toLowerCase();
+  if (m === "image/jpg") m = "image/jpeg";
+  if (m === "image/webp" || m === "image/jpeg" || m === "image/png") return m;
+  return "";
+}
+
+function handleUploadPhoto_(admin, body) {
+  var meta = (body && body.item && typeof body.item === "object") ? body.item : {};
+  var title = String(meta.Title || body.title || "").trim().slice(0, 200);
+  if (!title) {
+    return jsonResponse_({ success: false, code: "INVALID_INPUT", message: "Photo title is required." });
+  }
+
+  var rawBase64 = String(body.base64Data || body.imageBase64 || "").trim();
+  var dataUrlMatch = rawBase64.match(/^data:([^;]+);base64,(.+)$/i);
+  var mimeType = normalizePhotoMime_(body.mimeType || (dataUrlMatch ? dataUrlMatch[1] : ""));
+  var cleanBase64 = (dataUrlMatch ? dataUrlMatch[2] : rawBase64).replace(/\s+/g, "");
+
+  if (!mimeType) {
+    return jsonResponse_({ success: false, code: "INVALID_MIME", message: "Only WebP, JPEG, or PNG images are supported." });
+  }
+  if (!cleanBase64 || cleanBase64.length < 32) {
+    return jsonResponse_({ success: false, code: "INVALID_IMAGE", message: "Image payload is missing or empty." });
+  }
+
+  var bytes;
+  try {
+    bytes = Utilities.base64Decode(cleanBase64);
+  } catch (decErr) {
+    return jsonResponse_({ success: false, code: "INVALID_BASE64", message: "Could not decode image data." });
+  }
+
+  if (!bytes || bytes.length < 32 || bytes.length > MAX_PHOTO_UPLOAD_BYTES) {
+    return jsonResponse_({
+      success: false,
+      code: "IMAGE_TOO_LARGE",
+      message: "Compressed image must be under 2.5 MB. Please try a smaller photo."
+    });
+  }
+
+  var ext = mimeType === "image/webp" ? "webp" : mimeType === "image/png" ? "png" : "jpg";
+  var safeSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "church-photo";
+  var fileName = "shalom-" + safeSlug + "-" + Date.now() + "." + ext;
+
+  var folder = getOrCreatePhotosDriveFolder_();
+  var blob = Utilities.newBlob(bytes, mimeType, fileName);
+  var file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  var fileId = file.getId();
+
+  var thumbUrl = "https://lh3.googleusercontent.com/d/" + fileId + "=w640";
+  var fullUrl = "https://lh3.googleusercontent.com/d/" + fileId + "=w1600";
+
+  return withScriptLock_(function() {
+    var ss = getLibrarySpreadsheet_();
+    var sheet = getOrCreateTab_(ss, "Photos", PHOTO_COLS);
+    var editId = String(body.id || meta.ID || "").trim();
+    var oldDriveId = "";
+    if (editId) {
+      var existing = sheetToRecords_(sheet);
+      for (var i = 0; i < existing.length; i++) {
+        if (String(existing[i].ID || "") === editId) {
+          oldDriveId = String(existing[i].Drive_File_ID || "").trim();
+          break;
+        }
+      }
+    }
+
+    var idValue = editId || ("pho_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12));
+    var orderNum = Number(meta.Order);
+    var item = {
+      ID: idValue,
+      Title: title,
+      Category: String(meta.Category || body.category || "Church Life").trim().slice(0, 80) || "Church Life",
+      Description: String(meta.Description || body.description || "").trim().slice(0, 1000),
+      Thumbnail_URL: thumbUrl,
+      Full_URL: fullUrl,
+      Drive_File_ID: fileId,
+      Date_Added: String(meta.Date_Added || new Date().toISOString().slice(0, 10)).slice(0, 32),
+      Featured: meta.Featured === true || String(meta.Featured).toLowerCase() === "true",
+      Order: (isFinite(orderNum) && String(meta.Order !== undefined ? meta.Order : "").trim() !== "") ? orderNum : "",
+      Visible: meta.Visible !== false && String(meta.Visible).toLowerCase() !== "false"
+    };
+
+    upsertLibraryRowById_(sheet, PHOTO_COLS, idValue, item);
+    invalidateLibraryCache_();
+
+    if (oldDriveId && oldDriveId !== fileId) {
+      try {
+        DriveApp.getFileById(oldDriveId).setTrashed(true);
+      } catch (trashOldErr) {}
+    }
+
+    return jsonResponse_({
+      success: true,
+      id: idValue,
+      photo: item,
+      item: item,
+      driveFileId: fileId
+    });
+  });
+}
+
+function handleUpsertPhoto_(body) {
+  var item = (body && body.item && typeof body.item === "object") ? body.item : {};
+  var thumbUrl = String(item.Thumbnail_URL || "").trim();
+  var fullUrl = String(item.Full_URL || thumbUrl).trim();
+  if (!String(item.Title || "").trim()) {
+    return jsonResponse_({ success: false, code: "INVALID_INPUT", message: "Photo title is required." });
+  }
+  if (thumbUrl && !/^https:\/\//i.test(thumbUrl)) {
+    return jsonResponse_({ success: false, code: "INVALID_URL", message: "Photo URL must use https://." });
+  }
+  if (fullUrl && !/^https:\/\//i.test(fullUrl)) {
+    return jsonResponse_({ success: false, code: "INVALID_URL", message: "Photo URL must use https://." });
+  }
+  var cleanItem = {
+    ID: String(body.id || item.ID || ("pho_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12))).trim(),
+    Title: String(item.Title || "").trim().slice(0, 200),
+    Category: String(item.Category || "Church Life").trim().slice(0, 80) || "Church Life",
+    Description: String(item.Description || "").trim().slice(0, 1000),
+    Thumbnail_URL: thumbUrl || fullUrl,
+    Full_URL: fullUrl || thumbUrl,
+    Drive_File_ID: String(item.Drive_File_ID || "").trim(),
+    Date_Added: String(item.Date_Added || new Date().toISOString().slice(0, 10)).slice(0, 32),
+    Featured: item.Featured === true || String(item.Featured).toLowerCase() === "true",
+    Order: item.Order !== undefined && item.Order !== null && String(item.Order).trim() !== "" ? Number(item.Order) || 0 : "",
+    Visible: item.Visible !== false && String(item.Visible).toLowerCase() !== "false"
+  };
+  return handleUpsertLibraryItem_("Photos", PHOTO_COLS, { id: cleanItem.ID, item: cleanItem }, false);
+}
+
+function handleDeletePhoto_(idValue) {
+  var targetId = String(idValue || "").trim();
+  if (!targetId) return jsonResponse_({ success: false, code: "INVALID_INPUT", message: "Missing photo ID." });
+  return withScriptLock_(function() {
+    var ss = getLibrarySpreadsheet_();
+    var sheet = ss.getSheetByName("Photos");
+    if (!sheet) return jsonResponse_({ success: true, deleted: false });
+    var values = sheet.getDataRange().getValues();
+    if (values.length < 2) return jsonResponse_({ success: true, deleted: false });
+    var headers = values[0].map(function(h) { return String(h).trim(); });
+    var idCol = headers.indexOf("ID");
+    var driveCol = headers.indexOf("Drive_File_ID");
+    if (idCol === -1) return jsonResponse_({ success: false, code: "MISSING_ID_COL", message: "ID column not found." });
+    for (var r = values.length - 1; r >= 1; r--) {
+      if (String(values[r][idCol] || "") === targetId) {
+        var driveFileId = driveCol !== -1 ? String(values[r][driveCol] || "").trim() : "";
+        sheet.deleteRow(r + 1);
+        invalidateLibraryCache_();
+        if (driveFileId) {
+          try {
+            DriveApp.getFileById(driveFileId).setTrashed(true);
+          } catch (trashErr) {}
+        }
         return jsonResponse_({ success: true, deleted: true });
       }
     }

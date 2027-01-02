@@ -1,5 +1,5 @@
 {
-  "version": "1.0.75",
-  "build": 75,
-  "notes": "Complete QR Authentication, Request Access, Member Approval System & Remote Admin Dashboard."
+  "version": "1.0.76",
+  "build": 76,
+  "notes": "Church Photos showcase & lazy gallery, Pastor Admin direct photo upload with WebP compression to Google Drive, and QR authentication."
 }

@@ -6274,6 +6274,240 @@ header {
 .brand-name span {
   color:var(--gold) !important;
 }
+
+/* ================= CHURCH PHOTOS SHOWCASE, GALLERY & LIGHTBOX (ANTI-LAG) ================= */
+
+.photo-showcase-row {
+  align-items:stretch;
+}
+.photo-card {
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  background:var(--surface-alt);
+  border:1px solid var(--border);
+  border-radius:14px;
+  overflow:hidden;
+  cursor:pointer;
+  padding:0;
+  text-align:left;
+  color:var(--text);
+  transition:transform .16s ease, border-color .16s ease;
+  content-visibility:auto;
+  contain-intrinsic-size:240px 210px;
+}
+.photo-showcase-row .photo-card {
+  flex:0 0 236px;
+  width:236px;
+}
+@media(hover:hover) {
+  .photo-card:hover {
+    transform:translateY(-2px);
+    border-color:var(--gold);
+  }
+}
+.photo-card:focus-visible {
+  outline:2px solid var(--gold);
+  outline-offset:2px;
+}
+.photo-card-media {
+  position:relative;
+  width:100%;
+  aspect-ratio:4 / 3;
+  background:rgba(15,23,30,0.22);
+  overflow:hidden;
+}
+.photo-card-media img {
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+.photo-card-cat {
+  position:absolute;
+  top:8px;
+  left:8px;
+  background:rgba(11,16,22,0.82);
+  color:#fff;
+  border-radius:6px;
+  padding:3px 7px;
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  max-width:calc(100% - 16px);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.photo-card-body {
+  padding:10px 12px 12px;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+.photo-card-title {
+  font-size:13.5px;
+  font-weight:700;
+  line-height:1.3;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+.photo-card-date {
+  font-size:11.5px;
+  color:var(--muted);
+}
+
+.photos-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));
+  gap:16px;
+}
+@media(max-width:600px) {
+  .photo-showcase-row .photo-card {
+    flex:0 0 185px;
+    width:185px;
+  }
+  .photos-grid {
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:10px;
+  }
+  .photo-card-body {
+    padding:8px 10px 10px;
+  }
+  .photo-card-title {
+    font-size:12.5px;
+  }
+}
+
+.photo-lightbox {
+  position:fixed;
+  inset:0;
+  z-index:2600;
+  background:rgba(7,10,15,0.94);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:max(16px, var(--sat)) max(16px, var(--sar)) max(18px, var(--sab)) max(16px, var(--sal));
+}
+.photo-lightbox[hidden] {
+  display:none !important;
+}
+.photo-lightbox-dialog {
+  position:relative;
+  width:min(960px, 100%);
+  max-height:100%;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  align-items:center;
+}
+.photo-lightbox-stage {
+  position:relative;
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:220px;
+}
+.photo-lightbox-img {
+  max-width:100%;
+  max-height:72vh;
+  border-radius:12px;
+  object-fit:contain;
+  background:#0b1016;
+  border:1px solid rgba(255,255,255,0.12);
+}
+.photo-lightbox-close {
+  position:fixed;
+  top:max(14px, var(--sat));
+  right:max(14px, var(--sar));
+  width:40px;
+  height:40px;
+  border-radius:10px;
+  border:1px solid rgba(255,255,255,0.22);
+  background:rgba(15,23,30,0.9);
+  color:#fff;
+  font-size:20px;
+  font-weight:700;
+  cursor:pointer;
+  z-index:10;
+}
+.photo-lightbox-nav {
+  position:absolute;
+  top:50%;
+  transform:translateY(-50%);
+  width:42px;
+  height:42px;
+  border-radius:10px;
+  border:1px solid rgba(255,255,255,0.2);
+  background:rgba(15,23,30,0.82);
+  color:#fff;
+  font-size:24px;
+  line-height:1;
+  cursor:pointer;
+}
+.photo-lightbox-nav.prev { left:8px; }
+.photo-lightbox-nav.next { right:8px; }
+.photo-lightbox-nav[hidden] { display:none; }
+.photo-lightbox-caption {
+  width:100%;
+  max-width:740px;
+  text-align:center;
+  color:#f1f5f9;
+}
+.photo-lightbox-title {
+  font-size:17px;
+  font-weight:700;
+  margin-bottom:4px;
+}
+.photo-lightbox-meta {
+  font-size:12.5px;
+  color:#94a3b8;
+  margin-bottom:6px;
+}
+.photo-lightbox-desc {
+  font-size:13.5px;
+  color:#cbd5e1;
+  line-height:1.5;
+  margin:0;
+}
+
+.admin-photo-dropzone {
+  border:1.5px dashed var(--border);
+  border-radius:12px;
+  padding:14px;
+  background:var(--surface-alt);
+  display:grid;
+  gap:10px;
+}
+.admin-photo-preview-box {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+  padding:10px;
+  border-radius:10px;
+  border:1px solid var(--border);
+  background:var(--bg);
+}
+.admin-photo-preview-box[hidden] {
+  display:none;
+}
+.admin-photo-preview-box img {
+  width:120px;
+  height:84px;
+  object-fit:cover;
+  border-radius:8px;
+  background:#0b1016;
+}
+.admin-photo-compression-stats {
+  font-size:12.5px;
+  color:var(--text-soft);
+  line-height:1.45;
+}
 </style>
 </head>
 
@@ -6554,6 +6788,7 @@ header {
     <nav class="desktop-nav" aria-label="Main navigation">
       <button class="nav-link active" data-view="home" data-i18n="navHome">Home</button>
       <button class="nav-link" data-view="videos" data-i18n="navVideos">Videos</button>
+      <button class="nav-link" data-view="photos" data-i18n="navPhotos">Photos</button>
       <button class="nav-link" data-view="favorites" data-i18n="navFavorites">Favorites</button>
       <button class="nav-link" data-view="history" data-i18n="navHistory">History</button>
       <button class="nav-link" data-view="about" data-i18n="navAbout">About</button>
@@ -6741,6 +6976,24 @@ header {
   <!-- ADMIN CUSTOM SECTIONS (DYNAMICALLY RENDERED FROM LIBRARY DATA) -->
   <div id="homeCustomSections"></div>
 
+  <!-- IMPORTANT CHURCH PHOTOS SHOWCASE (COMPACT & LAZY-LOADED) -->
+  <div class="home-content" id="homePhotosSection" hidden>
+    <div class="home-section-heading">
+      <div>
+        <div class="eyebrow" data-i18n="photosEyebrow">CHURCH MOMENTS</div>
+        <h2 data-i18n="photosTitle">Important Photos</h2>
+      </div>
+
+      <button class="view-all" type="button" onclick="showView('photos')" data-i18n="viewAllBtn">
+        VIEW ALL →
+      </button>
+    </div>
+
+    <div class="horizontal-row photo-showcase-row" id="homePhotosRow"></div>
+
+    <p class="row-hint" data-i18n="swipePhotosHint">← Swipe to browse photos · Tap any photo to view full size →</p>
+  </div>
+
 </section>
 
 <!-- VIDEOS -->
@@ -6803,6 +7056,44 @@ header {
 
   </div>
 
+</section>
+
+<!-- CHURCH PHOTOS GALLERY -->
+
+<section class="view" id="photos">
+  <div class="page-content">
+    <div class="page-heading">
+      <div class="eyebrow" data-i18n="photosEyebrow">CHURCH MOMENTS</div>
+      <h1 data-i18n-html="photosHeadingHtml">Church <span>Photos.</span></h1>
+      <p data-i18n="photosSubtitle">Important church gatherings, baptisms, youth meetings, and announcements in fast WebP format.</p>
+    </div>
+
+    <div class="search-toolbar">
+      <input
+        class="search"
+        id="photoSearch"
+        type="search"
+        placeholder="Search photos by title, category, or description..."
+        aria-label="Search photos"
+      >
+    </div>
+
+    <div class="filters" id="photoFilters">
+      <button class="filter active" type="button" data-photo-category="All" data-i18n="filterAll">All</button>
+    </div>
+
+    <div class="photos-grid" id="photosGrid"></div>
+
+    <div class="load-more-wrap" id="loadMorePhotosWrap" hidden>
+      <button type="button" class="outline-button" id="loadMorePhotosBtn" data-i18n="loadMorePhotosDefault">
+        Load More Photos
+      </button>
+    </div>
+
+    <p class="empty" id="noPhotos" hidden data-i18n="noPhotosFound">
+      No church photos available yet.
+    </p>
+  </div>
 </section>
 
 
@@ -7636,6 +7927,10 @@ function doPost(e) {
           <div class="admin-stat-label">Videos</div>
         </div>
         <div class="admin-stat-card">
+          <div class="admin-stat-value" id="adminStatPhotos">0</div>
+          <div class="admin-stat-label">Photos</div>
+        </div>
+        <div class="admin-stat-card">
           <div class="admin-stat-value" id="adminStatSections">0</div>
           <div class="admin-stat-label">Custom Sections</div>
         </div>
@@ -7670,6 +7965,9 @@ function doPost(e) {
         <div class="admin-tab-group">
           <button type="button" class="admin-tab-btn active" id="adminTabVideosBtn" data-admin-tab="videos">
             Videos (<span id="adminTabVideosCount">0</span>)
+          </button>
+          <button type="button" class="admin-tab-btn" id="adminTabPhotosBtn" data-admin-tab="photos">
+            Photos (<span id="adminTabPhotosCount">0</span>)
           </button>
           <button type="button" class="admin-tab-btn" id="adminTabSectionsBtn" data-admin-tab="sections">
             Custom Sections (<span id="adminTabSectionsCount">0</span>)
@@ -7963,6 +8261,81 @@ function doPost(e) {
         </form>
       </div>
 
+      <!-- ADD / EDIT PHOTO FORM (AUTO-COMPRESSED WEBP -> GOOGLE DRIVE) -->
+      <div class="admin-editor-panel" id="adminPhotoEditorPanel" hidden>
+        <div class="admin-editor-header">
+          <h3 id="adminPhotoFormTitle">Upload Church Photo</h3>
+          <button type="button" class="admin-btn-sm" id="adminCancelPhotoBtn">Cancel</button>
+        </div>
+        <div class="admin-error-box" id="adminPhotoFormError" hidden></div>
+        <form id="adminPhotoForm" class="admin-form-grid">
+          <input type="hidden" id="adminPhotoEditId" value="">
+
+          <div class="admin-field admin-form-full">
+            <label for="adminPhotoFileInput">Choose Photo from Phone / Computer</label>
+            <div class="admin-photo-dropzone">
+              <input type="file" id="adminPhotoFileInput" accept="image/*" class="admin-input">
+              <p class="admin-help-note" style="margin:0;font-size:12px;color:var(--muted);">
+                Automatically resized &amp; compressed on your device (~150 KB WebP) and saved safely to Google Drive.
+              </p>
+              <div class="admin-photo-preview-box" id="adminPhotoPreview" hidden>
+                <img id="adminPhotoPreviewImg" src="./logo.png" alt="Compressed photo preview">
+                <div class="admin-photo-compression-stats" id="adminPhotoCompressionInfo">Ready</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label for="adminPhotoTitle">Photo Title *</label>
+            <input type="text" id="adminPhotoTitle" class="admin-input" maxlength="200" required placeholder="e.g., Sunday Baptism Fellowship 2026">
+          </div>
+
+          <div class="admin-field">
+            <label for="adminPhotoCategory">Category</label>
+            <input type="text" id="adminPhotoCategory" class="admin-input" list="adminPhotoCategorySuggestions" maxlength="80" placeholder="Church Life">
+            <datalist id="adminPhotoCategorySuggestions">
+              <option value="Church Life"></option>
+              <option value="Special Meetings"></option>
+              <option value="Baptism"></option>
+              <option value="Youth"></option>
+              <option value="Announcements"></option>
+              <option value="Worship"></option>
+            </datalist>
+          </div>
+
+          <div class="admin-field">
+            <label for="adminPhotoOrder">Display Order (optional)</label>
+            <input type="number" id="adminPhotoOrder" class="admin-input" min="0" max="9999" placeholder="1">
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label for="adminPhotoUrl">Or Existing HTTPS Image URL (auto-filled when uploaded)</label>
+            <input type="url" id="adminPhotoUrl" class="admin-input" maxlength="1000" placeholder="Leave blank when uploading a file above">
+          </div>
+
+          <div class="admin-field admin-form-full">
+            <label for="adminPhotoDescription">Caption / Description (optional)</label>
+            <textarea id="adminPhotoDescription" class="admin-textarea" maxlength="1000" placeholder="Short caption shown below the photo..."></textarea>
+          </div>
+
+          <div class="admin-form-full admin-checks-row">
+            <label class="admin-check-label">
+              <input type="checkbox" id="adminPhotoVisible" checked>
+              <span>Visible to Church Members</span>
+            </label>
+            <label class="admin-check-label">
+              <input type="checkbox" id="adminPhotoFeatured" checked>
+              <span>Show in Home Showcase</span>
+            </label>
+          </div>
+
+          <div class="admin-form-full" style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button type="submit" class="gold-button" id="adminPhotoSaveBtn">Upload &amp; Save Photo</button>
+            <button type="button" class="outline-button" id="adminPhotoCancelBtn2">Cancel</button>
+          </div>
+        </form>
+      </div>
+
       <!-- SEARCH & STATUS FILTER -->
       <div class="admin-toolbar" id="adminToolbar">
         <input type="search" id="adminSearchInput" class="admin-input admin-search-input" placeholder="Search library entries by title, category, or preacher...">
@@ -8007,7 +8380,10 @@ function doPost(e) {
     <span data-i18n="navVideos">Videos</span>
   </button>
 
-
+  <button data-view="photos">
+    <span class="nav-icon">🖼</span>
+    <span data-i18n="navPhotos">Photos</span>
+  </button>
 
   <button data-view="favorites">
     <span class="nav-icon">♥</span>
@@ -8025,6 +8401,23 @@ function doPost(e) {
   </button>
 
 </nav>
+
+<!-- FAST PHOTO LIGHTBOX MODAL -->
+<div class="photo-lightbox" id="photoLightbox" hidden role="dialog" aria-modal="true" aria-label="Church Photo Viewer">
+  <button type="button" class="photo-lightbox-close" id="photoLightboxClose" aria-label="Close photo">×</button>
+  <div class="photo-lightbox-dialog">
+    <div class="photo-lightbox-stage">
+      <button type="button" class="photo-lightbox-nav prev" id="photoLightboxPrev" aria-label="Previous photo">‹</button>
+      <img class="photo-lightbox-img" id="photoLightboxImg" src="" alt="Church photo">
+      <button type="button" class="photo-lightbox-nav next" id="photoLightboxNext" aria-label="Next photo">›</button>
+    </div>
+    <div class="photo-lightbox-caption">
+      <div class="photo-lightbox-title" id="photoLightboxTitle"></div>
+      <div class="photo-lightbox-meta" id="photoLightboxMeta"></div>
+      <p class="photo-lightbox-desc" id="photoLightboxDesc"></p>
+    </div>
+  </div>
+</div>
 
 <!-- APP UPDATE AVAILABLE BANNER -->
 
@@ -8109,11 +8502,11 @@ function doPost(e) {
 <div class="toast" id="appToast" role="status" aria-live="polite" hidden></div>
 
 <!-- API CONFIG, QR LIBRARIES, AUTHENTICATION & LIBRARY CONNECTION -->
-<script src="./app-config.js?v=75"></script>
-<script src="./vendor/qrcode.js?v=75"></script>
-<script src="./vendor/jsQR.js?v=75"></script>
-<script src="./auth-ui.js?v=75"></script>
-<script src="./app.js?v=75"></script>
+<script src="./app-config.js?v=76"></script>
+<script src="./vendor/qrcode.js?v=76"></script>
+<script src="./vendor/jsQR.js?v=76"></script>
+<script src="./auth-ui.js?v=76"></script>
+<script src="./app.js?v=76"></script>
 
 <!-- NAVIGATION AND HISTORY -->
 
@@ -8125,6 +8518,7 @@ function showView(viewName) {
   const validViews = [
     "home",
     "videos",
+    "photos",
     "playlists",
     "playlistDetail",
     "watch",

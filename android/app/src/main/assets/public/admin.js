@@ -2,9 +2,11 @@ let adminToken = null;
 let cachedAdminLibrary = {
   videos: [],
   sections: [],
+  photos: [],
   members: [],
   memberStats: { total: 0, pending: 0, approved: 0, rejected: 0 }
 };
+let pendingAdminPhotoUpload = null;
 let selectedSectionVideoIds = new Set();
 const STANDALONE_ADMIN_SESSION_KEY = "shalomDeviceAuth";
 const qrState = {
@@ -18,10 +20,12 @@ const loginPanel = document.getElementById("loginPanel");
 const dashboard = document.getElementById("dashboard");
 const statusText = document.getElementById("status");
 const videoSection = document.getElementById("videoSection");
+const photoSection = document.getElementById("photoSection");
 const customSectionPanel = document.getElementById("customSectionPanel");
 const qrPanel = document.getElementById("qrPanel");
 const liveSection = document.getElementById("liveSection");
 const tabVideosBtn = document.getElementById("tabVideosBtn");
+const tabPhotosBtn = document.getElementById("tabPhotosBtn");
 const tabSectionsBtn = document.getElementById("tabSectionsBtn");
 const tabQrBtn = document.getElementById("tabQrBtn");
 const tabLiveBtn = document.getElementById("tabLiveBtn");
@@ -203,18 +207,23 @@ function setPanel(mode) {
 function showAdminTab(tab) {
   const activeTab =
     tab === "qr" ? "qr" :
+    tab === "photos" ? "photos" :
     tab === "sections" ? "sections" :
     tab === "live" ? "live" : "videos";
   if (videoSection) videoSection.classList.toggle("hidden", activeTab !== "videos");
+  if (photoSection) photoSection.classList.toggle("hidden", activeTab !== "photos");
   if (customSectionPanel) customSectionPanel.classList.toggle("hidden", activeTab !== "sections");
   if (qrPanel) qrPanel.classList.toggle("hidden", activeTab !== "qr");
   if (liveSection) liveSection.classList.toggle("hidden", activeTab !== "live");
   if (tabVideosBtn) tabVideosBtn.classList.toggle("secondary", activeTab !== "videos");
+  if (tabPhotosBtn) tabPhotosBtn.classList.toggle("secondary", activeTab !== "photos");
   if (tabSectionsBtn) tabSectionsBtn.classList.toggle("secondary", activeTab !== "sections");
   if (tabQrBtn) tabQrBtn.classList.toggle("secondary", activeTab !== "qr");
   if (tabLiveBtn) tabLiveBtn.classList.toggle("secondary", activeTab !== "live");
   if (activeTab === "live") {
     loadLiveSettings();
+  } else if (activeTab === "photos") {
+    renderPhotosList();
   } else if (activeTab === "sections") {
     populateSectionCategorySelect();
     renderSecVideoPicker();
@@ -354,6 +363,207 @@ function renderLists() {
 
   cachedAdminLibrary.videos.forEach(video => {
     videoList.appendChild(createActionRow(video, "video"));
+  });
+}
+
+function formatBytesAdmin(bytes) {
+  const n = Number(bytes) || 0;
+  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+async function compressImageForAdmin(file, maxDim = 1600) {
+  if (!file || !String(file.type || "").startsWith("image/")) {
+    throw new Error("Please select an image file (JPG, PNG, or WebP).");
+  }
+  let bitmap = null;
+  let fallbackImg = null;
+  let objUrl = "";
+  try {
+    if (typeof window.createImageBitmap === "function") bitmap = await window.createImageBitmap(file);
+  } catch {
+    bitmap = null;
+  }
+  let w = bitmap ? bitmap.width : 0;
+  let h = bitmap ? bitmap.height : 0;
+  if (!bitmap) {
+    objUrl = URL.createObjectURL(file);
+    fallbackImg = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Could not load selected image."));
+      img.src = objUrl;
+    });
+    w = fallbackImg.naturalWidth || fallbackImg.width || 1;
+    h = fallbackImg.naturalHeight || fallbackImg.height || 1;
+  }
+  const scale = Math.min(1, maxDim / Math.max(w, h, 1));
+  const outW = Math.max(1, Math.round(w * scale));
+  const outH = Math.max(1, Math.round(h * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas is unavailable.");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bitmap || fallbackImg, 0, 0, outW, outH);
+  if (bitmap && typeof bitmap.close === "function") bitmap.close();
+  if (objUrl) URL.revokeObjectURL(objUrl);
+
+  let dataUrl = "";
+  let mimeType = "image/webp";
+  try {
+    dataUrl = canvas.toDataURL("image/webp", 0.82);
+  } catch {}
+  if (!dataUrl || !dataUrl.startsWith("data:image/webp")) {
+    mimeType = "image/jpeg";
+    dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+  }
+  if (dataUrl.length > 1600000) dataUrl = canvas.toDataURL(mimeType, 0.68);
+  const base64Data = dataUrl.split(",")[1] || "";
+  return {
+    mimeType,
+    base64Data,
+    dataUrl,
+    width: outW,
+    height: outH,
+    originalBytes: file.size || base64Data.length,
+    compressedBytes: Math.round((base64Data.length * 3) / 4),
+    formatLabel: mimeType === "image/webp" ? "WebP" : "JPEG"
+  };
+}
+
+function startPhotoEdit(photo) {
+  pendingAdminPhotoUpload = null;
+  document.getElementById("photoEditId").value = photo.ID || "";
+  document.getElementById("photoTitle").value = photo.Title || "";
+  document.getElementById("photoCategory").value = photo.Category || "Church Life";
+  document.getElementById("photoOrder").value = photo.Order !== undefined && photo.Order !== "" ? String(photo.Order) : "";
+  document.getElementById("photoUrl").value = photo.Full_URL || photo.Thumbnail_URL || "";
+  document.getElementById("photoDescription").value = photo.Description || "";
+  document.getElementById("photoVisible").checked = photo.Visible !== false;
+  document.getElementById("photoFeatured").checked = Boolean(photo.Featured);
+  document.getElementById("photoFileInput").value = "";
+  document.getElementById("photoFormHeading").textContent = "Edit Church Photo";
+  document.getElementById("photoCancelBtn").classList.remove("hidden");
+  const wrap = document.getElementById("photoThumbPreview");
+  const img = document.getElementById("photoThumbPreviewImg");
+  const txt = document.getElementById("photoThumbPreviewText");
+  const previewSrc = photo.Thumbnail_URL || photo.Full_URL || "";
+  if (wrap && img && txt && /^https:\/\//i.test(previewSrc)) {
+    img.src = previewSrc;
+    txt.textContent = "Current photo loaded. Pick a new file to replace.";
+    wrap.style.display = "flex";
+  } else if (wrap) {
+    wrap.style.display = "none";
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function resetPhotoForm() {
+  pendingAdminPhotoUpload = null;
+  document.getElementById("photoForm")?.reset();
+  document.getElementById("photoEditId").value = "";
+  document.getElementById("photoCategory").value = "Church Life";
+  document.getElementById("photoVisible").checked = true;
+  document.getElementById("photoFeatured").checked = true;
+  document.getElementById("photoFormHeading").textContent = "Upload Church Photo";
+  document.getElementById("photoCancelBtn")?.classList.add("hidden");
+  const wrap = document.getElementById("photoThumbPreview");
+  if (wrap) wrap.style.display = "none";
+}
+
+function renderPhotosList() {
+  const listEl = document.getElementById("photosList");
+  if (!listEl) return;
+  listEl.innerHTML = "";
+  const photos = Array.isArray(cachedAdminLibrary.photos) ? cachedAdminLibrary.photos : [];
+  if (!photos.length) {
+    const empty = document.createElement("p");
+    empty.className = "item-sub";
+    empty.textContent = "No church photos uploaded yet. Choose a photo above to upload to Google Drive.";
+    listEl.appendChild(empty);
+    return;
+  }
+
+  photos.forEach((ph) => {
+    const row = document.createElement("div");
+    row.className = "item-row";
+
+    const thumb = document.createElement("img");
+    thumb.style.cssText = "width:64px;height:48px;object-fit:cover;border-radius:6px;flex:0 0 auto;background:#0B1218;";
+    thumb.loading = "lazy";
+    thumb.alt = "";
+    const src = ph.Thumbnail_URL || ph.Full_URL || "";
+    thumb.src = /^https:\/\//i.test(src) ? src : "./logo.png";
+
+    const meta = document.createElement("div");
+    meta.className = "item-meta";
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "item-title";
+    titleEl.textContent = ph.Title || "Church Photo";
+
+    const subEl = document.createElement("div");
+    subEl.className = "item-sub";
+    subEl.textContent = [
+      ph.Visible === false ? "Hidden" : "Visible",
+      ph.Featured ? "Home Showcase" : "",
+      ph.Category || "",
+      ph.Order !== undefined && ph.Order !== "" ? `Order #${ph.Order}` : "",
+      ph.Date_Added || ""
+    ].filter(Boolean).join(" · ");
+
+    meta.appendChild(titleEl);
+    meta.appendChild(subEl);
+
+    const actions = document.createElement("div");
+    actions.className = "item-actions";
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "secondary";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => startPhotoEdit(ph));
+
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "secondary";
+    toggleBtn.textContent = ph.Visible === false ? "Show" : "Hide";
+    toggleBtn.addEventListener("click", async () => {
+      if (!hasUnifiedApi()) return;
+      const { ok, data } = await gasPost("upsertPhoto", {
+        id: ph.ID,
+        item: { ...ph, Visible: ph.Visible === false }
+      });
+      statusText.textContent = ok ? "Updated photo visibility & synced." : (data.message || "Update failed.");
+      if (ok) await loadAdminItems();
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "danger";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      if (delBtn.dataset.armed !== "1") {
+        delBtn.dataset.armed = "1";
+        delBtn.textContent = "Confirm Delete";
+        return;
+      }
+      if (!hasUnifiedApi()) return;
+      const { ok, data } = await gasPost("deletePhoto", { id: ph.ID });
+      statusText.textContent = ok ? "Photo deleted & synced." : (data.message || "Delete failed.");
+      if (ok) await loadAdminItems();
+    });
+
+    actions.appendChild(editBtn);
+    actions.appendChild(toggleBtn);
+    actions.appendChild(delBtn);
+    row.appendChild(thumb);
+    row.appendChild(meta);
+    row.appendChild(actions);
+    listEl.appendChild(row);
   });
 }
 
@@ -969,6 +1179,7 @@ async function loadAdminItems(forceRefresh = false) {
       cachedAdminLibrary = {
         videos: Array.isArray(libRes.data.videos) ? libRes.data.videos : [],
         sections: Array.isArray(libRes.data.sections) ? libRes.data.sections : [],
+        photos: Array.isArray(libRes.data.photos) ? libRes.data.photos : [],
         members,
         memberStats
       };
@@ -977,6 +1188,7 @@ async function loadAdminItems(forceRefresh = false) {
       cachedAdminLibrary.memberStats = memberStats;
     }
     renderLists();
+    renderPhotosList();
     populateSectionCategorySelect();
     renderSecVideoPicker();
     renderSectionsList();
@@ -989,10 +1201,12 @@ async function loadAdminItems(forceRefresh = false) {
   cachedAdminLibrary = {
     videos: Array.isArray(data.videos) ? data.videos : [],
     sections: Array.isArray(data.sections) ? data.sections : [],
+    photos: Array.isArray(data.photos) ? data.photos : [],
     members: [],
     memberStats: { total: 0, pending: 0, approved: 0, rejected: 0 }
   };
   renderLists();
+  renderPhotosList();
   populateSectionCategorySelect();
   renderSecVideoPicker();
   renderSectionsList();
@@ -1713,7 +1927,116 @@ document.getElementById("downloadQrBtn")?.addEventListener("click", () => {
   link.click();
 });
 
+document.getElementById("photoFileInput")?.addEventListener("change", async (e) => {
+  const file = e.target?.files?.[0];
+  const wrap = document.getElementById("photoThumbPreview");
+  const img = document.getElementById("photoThumbPreviewImg");
+  const txt = document.getElementById("photoThumbPreviewText");
+  if (!file) {
+    pendingAdminPhotoUpload = null;
+    if (wrap) wrap.style.display = "none";
+    return;
+  }
+  if (wrap && txt) {
+    txt.textContent = "Compressing photo...";
+    wrap.style.display = "flex";
+  }
+  try {
+    const res = await compressImageForAdmin(file, 1600);
+    pendingAdminPhotoUpload = res;
+    if (img) img.src = res.dataUrl;
+    if (txt) {
+      txt.textContent = `Original: ${formatBytesAdmin(res.originalBytes)} → Compressed: ${formatBytesAdmin(res.compressedBytes)} ${res.formatLabel} (${res.width}×${res.height})`;
+    }
+    const titleEl = document.getElementById("photoTitle");
+    if (titleEl && !titleEl.value.trim()) {
+      const clean = String(file.name || "").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim().slice(0, 120);
+      if (clean) titleEl.value = clean;
+    }
+  } catch (err) {
+    pendingAdminPhotoUpload = null;
+    if (wrap) wrap.style.display = "none";
+    statusText.textContent = err?.message || "Could not compress image.";
+  }
+});
+
+document.getElementById("photoCancelBtn")?.addEventListener("click", resetPhotoForm);
+
+document.getElementById("photoForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!hasUnifiedApi()) {
+    statusText.textContent = "Direct Drive photo upload requires Google Apps Script backend.";
+    return;
+  }
+  const editId = document.getElementById("photoEditId").value.trim();
+  const title = document.getElementById("photoTitle").value.trim();
+  const category = document.getElementById("photoCategory").value.trim() || "Church Life";
+  const orderRaw = document.getElementById("photoOrder").value.trim();
+  const manualUrl = document.getElementById("photoUrl").value.trim();
+  const description = document.getElementById("photoDescription").value.trim();
+  const visible = document.getElementById("photoVisible").checked;
+  const featured = document.getElementById("photoFeatured").checked;
+  const btn = document.getElementById("photoSubmitBtn");
+
+  if (!title) {
+    statusText.textContent = "Photo title is required.";
+    return;
+  }
+  if (!pendingAdminPhotoUpload && !manualUrl) {
+    statusText.textContent = "Pick a photo file or enter an HTTPS image URL.";
+    return;
+  }
+
+  const existing = editId ? (cachedAdminLibrary.photos || []).find(p => p.ID === editId) : null;
+  const item = {
+    ...(existing || {}),
+    ID: editId || undefined,
+    Title: title,
+    Category: category,
+    Description: description,
+    Order: orderRaw !== "" ? Number(orderRaw) || 0 : "",
+    Date_Added: existing?.Date_Added || new Date().toISOString().slice(0, 10),
+    Featured: featured,
+    Visible: visible
+  };
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = pendingAdminPhotoUpload ? "Uploading to Drive..." : "Saving...";
+  }
+  statusText.textContent = pendingAdminPhotoUpload ? "Uploading compressed photo to Google Drive..." : "Saving photo...";
+  try {
+    let ok = false;
+    let data = {};
+    if (pendingAdminPhotoUpload) {
+      ({ ok, data } = await gasPost("uploadPhoto", {
+        id: editId || undefined,
+        mimeType: pendingAdminPhotoUpload.mimeType,
+        base64Data: pendingAdminPhotoUpload.base64Data,
+        item
+      }, { timeoutMs: 45000 }));
+    } else {
+      item.Thumbnail_URL = existing?.Thumbnail_URL && existing?.Full_URL === manualUrl ? existing.Thumbnail_URL : manualUrl;
+      item.Full_URL = manualUrl;
+      ({ ok, data } = await gasPost("upsertPhoto", { id: editId || undefined, item }));
+    }
+    if (ok && data?.success) {
+      statusText.textContent = editId ? "Photo updated & synced!" : "Photo uploaded to Drive & saved!";
+      resetPhotoForm();
+      await loadAdminItems(true);
+    } else {
+      statusText.textContent = data?.message || "Could not upload/save photo.";
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Upload & Save Photo";
+    }
+  }
+});
+
 document.getElementById("tabVideosBtn")?.addEventListener("click", () => showAdminTab("videos"));
+document.getElementById("tabPhotosBtn")?.addEventListener("click", () => showAdminTab("photos"));
 document.getElementById("tabSectionsBtn")?.addEventListener("click", () => showAdminTab("sections"));
 document.getElementById("tabQrBtn")?.addEventListener("click", () => showAdminTab("qr"));
 document.getElementById("tabLiveBtn")?.addEventListener("click", () => showAdminTab("live"));

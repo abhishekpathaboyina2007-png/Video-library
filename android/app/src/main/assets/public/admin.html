@@ -433,6 +433,7 @@
     <div class="topbar">
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" id="tabVideosBtn">Videos</button>
+        <button type="button" class="secondary" id="tabPhotosBtn">Photos</button>
         <button type="button" class="secondary" id="tabSectionsBtn">Custom Sections</button>
         <button type="button" class="secondary" id="tabQrBtn">Members &amp; Shared QR</button>
         <button type="button" class="secondary" id="tabLiveBtn">🔴 Live Stream</button>
@@ -598,6 +599,55 @@
       <div id="videoList" style="margin-top:24px;"></div>
     </section>
 
+    <!-- PHOTOS SECTION -->
+    <section class="panel hidden" id="photoSection">
+      <h2 id="photoFormHeading">Upload Church Photo</h2>
+      <p class="subtitle" style="margin-bottom:14px;">
+        Pick any photo from your phone or computer. It is automatically compressed to fast WebP (~150 KB) and uploaded to Google Drive.
+      </p>
+      <form id="photoForm" class="form-grid">
+        <input type="hidden" id="photoEditId" value="">
+        <div class="form-full">
+          <label for="photoFileInput">Choose Photo File (JPG, PNG, WebP)</label>
+          <input id="photoFileInput" type="file" accept="image/*">
+          <div id="photoThumbPreview" style="display:none;align-items:center;gap:12px;margin:0 0 14px;padding:10px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.03);">
+            <img id="photoThumbPreviewImg" src="./logo.png" alt="Compressed photo preview" style="width:112px;aspect-ratio:4/3;object-fit:cover;border-radius:6px;">
+            <span id="photoThumbPreviewText" style="font-size:12px;color:#d9d9d9;">Ready</span>
+          </div>
+        </div>
+        <div class="form-full">
+          <label for="photoTitle">Photo Title *</label>
+          <input id="photoTitle" maxlength="200" required placeholder="e.g., Sunday Baptism Fellowship 2026">
+        </div>
+        <div>
+          <label for="photoCategory">Category</label>
+          <input id="photoCategory" maxlength="80" placeholder="Church Life" value="Church Life">
+        </div>
+        <div>
+          <label for="photoOrder">Display Order (optional)</label>
+          <input id="photoOrder" type="number" min="0" max="9999" placeholder="1">
+        </div>
+        <div class="form-full">
+          <label for="photoUrl">Or Existing HTTPS Image URL (auto-filled on upload)</label>
+          <input id="photoUrl" type="url" maxlength="1000" placeholder="Leave blank when uploading a file above">
+        </div>
+        <div class="form-full">
+          <label for="photoDescription">Caption / Description (optional)</label>
+          <textarea id="photoDescription" maxlength="1000"></textarea>
+        </div>
+        <div class="form-full checks">
+          <label><input type="checkbox" id="photoVisible" checked> Visible to Church Members</label>
+          <label><input type="checkbox" id="photoFeatured" checked> Show in Home Showcase</label>
+        </div>
+        <div class="form-full" style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="submit" id="photoSubmitBtn">Upload &amp; Save Photo</button>
+          <button type="button" class="secondary hidden" id="photoCancelBtn">Cancel Edit</button>
+        </div>
+      </form>
+
+      <div id="photosList" style="margin-top:24px;"></div>
+    </section>
+
     <!-- CUSTOM SECTIONS PANEL -->
     <section class="panel hidden" id="customSectionPanel">
       <h2 id="sectionFormHeading">Add New Custom Section</h2>
@@ -726,9 +776,9 @@
   </section>
 </div>
 
-<script src="./app-config.js?v=75"></script>
-<script src="./vendor/qrcode.js?v=75"></script>
-<script src="./admin.js?v=75"></script>
+<script src="./app-config.js?v=76"></script>
+<script src="./vendor/qrcode.js?v=76"></script>
+<script src="./admin.js?v=76"></script>
 
 </body>
 </html>

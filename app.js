@@ -120,6 +120,7 @@ const I18N = {
     langSwitchedToast: "Language switched to English",
     navHome: "Home",
     navVideos: "Videos",
+    navPhotos: "Photos",
     navPlaylists: "Playlists",
     navFavorites: "Favorites",
     navHistory: "History",
@@ -182,6 +183,13 @@ const I18N = {
     loadMorePlaylistsRemaining: "Load More Playlists ({n} remaining)",
     noVideosFound: "No videos found. Try another search or category.",
     noPlaylistsYet: "Playlists will appear here once added.",
+    photosEyebrow: "CHURCH MOMENTS",
+    photosTitle: "Important Photos",
+    photosHeadingHtml: "Church <span>Photos.</span>",
+    photosSubtitle: "Important church gatherings, baptisms, youth meetings, and announcements in fast WebP format.",
+    swipePhotosHint: "← Swipe to browse photos · Tap any photo to view full size →",
+    loadMorePhotosDefault: "Load More Photos",
+    noPhotosFound: "No church photos available yet.",
     favoritesEyebrow: "SAVED MESSAGES & PLAYLISTS",
     favoritesHeadingHtml: "Your <span>Favorites.</span>",
     favoritesSubtitle: "Messages and playlists saved on this device.",
@@ -418,6 +426,7 @@ const I18N = {
     langSwitchedToast: "భాష తెలుగులోకి మార్చబడింది",
     navHome: "హోమ్",
     navVideos: "వీడియోలు",
+    navPhotos: "ఫోటోలు",
     navPlaylists: "ప్లేలిస్ట్‌లు",
     navFavorites: "ఇష్టమైనవి",
     navHistory: "చరిత్ర",
@@ -480,6 +489,13 @@ const I18N = {
     loadMorePlaylistsRemaining: "మరిన్ని ప్లేలిస్ట్‌లు లోడ్ చేయండి ({n} మిగిలాయి)",
     noVideosFound: "వీడియోలు కనుగొనబడలేదు. మరొక శోధన లేదా వర్గాన్ని ప్రయత్నించండి.",
     noPlaylistsYet: "ప్లేలిస్ట్‌లు జోడించబడిన తర్వాత ఇక్కడ కనిపిస్తాయి.",
+    photosEyebrow: "చర్చి జ్ఞాపకాలు",
+    photosTitle: "ముఖ్యమైన ఫోటోలు",
+    photosHeadingHtml: "చర్చి <span>ఫోటోలు.</span>",
+    photosSubtitle: "చర్చి కూటాలు, బాప్తిస్మములు, యవ్వనస్తుల సమావేశాలు మరియు ప్రకటనల ఫోటోలు.",
+    swipePhotosHint: "← ఫోటోలు చూడటానికి స్వైప్ చేయండి · పూర్తిగా చూడటానికి నొక్కండి →",
+    loadMorePhotosDefault: "మరిన్ని ఫోటోలు లోడ్ చేయండి",
+    noPhotosFound: "ఇంకా ఫోటోలు అందుబాటులో లేవు.",
     favoritesEyebrow: "సేవ్ చేసిన సందేశాలు & ప్లేలిస్ట్‌లు",
     favoritesHeadingHtml: "మీ <span>ఇష్టమైనవి.</span>",
     favoritesSubtitle: "ఈ పరికరంలో సేవ్ చేయబడిన సందేశాలు మరియు ప్లేలిస్ట్‌లు.",
@@ -1485,13 +1501,42 @@ function compactLibraryForCache(data) {
     ? data.customSections
     : [];
 
+  const trimPhoto = (ph, idx = 0) => {
+    const rawVis = ph.Visible;
+    const visStr = String(rawVis ?? "").trim().toLowerCase();
+    const isVisiblePhoto =
+      rawVis === undefined ||
+      rawVis === null ||
+      visStr === "" ||
+      (rawVis !== false && !["false", "no", "0", "hidden"].includes(visStr));
+    const thumb = String(ph.Thumbnail_URL || ph.Full_URL || "").trim();
+    const full = String(ph.Full_URL || thumb).trim();
+    const featVal = ph.Featured;
+    const featStr = String(featVal ?? "").trim().toLowerCase();
+    const isFeatured = featVal === true || ["true", "yes", "1", "featured"].includes(featStr);
+    return {
+      ID: String(ph.ID || ph.id || `pho_${idx}`).trim(),
+      Title: String(ph.Title || ph.title || "").trim(),
+      Category: String(ph.Category || "Church Life").trim(),
+      Description: String(ph.Description || "").slice(0, 400),
+      Thumbnail_URL: thumb,
+      Full_URL: full,
+      Drive_File_ID: String(ph.Drive_File_ID || "").trim(),
+      Date_Added: String(ph.Date_Added || ph.Date || "").trim(),
+      Featured: isFeatured,
+      Order: Number.isFinite(Number(ph.Order)) && String(ph.Order ?? "").trim() !== "" ? Number(ph.Order) : null,
+      Visible: isVisiblePhoto
+    };
+  };
+
   return {
     success: true,
     libraryVersion: Number.isInteger(Number(data.libraryVersion)) ? Number(data.libraryVersion) : null,
     updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : "",
     videos: Array.isArray(data.videos) ? data.videos.map(trimVideo) : [],
     playlists: Array.isArray(data.playlists) ? data.playlists.map(trimPlaylist) : [],
-    sections: rawSections.map((s, idx) => normalizeSection(s, idx)).filter(s => s.Title)
+    sections: rawSections.map((s, idx) => normalizeSection(s, idx)).filter(s => s.Title),
+    photos: Array.isArray(data.photos) ? data.photos.map(trimPhoto).filter(ph => ph.Title && (ph.Thumbnail_URL || ph.Full_URL)) : []
   };
 }
 
@@ -1512,12 +1557,16 @@ function getLibraryFingerprint(data) {
   const vids = Array.isArray(data.videos) ? data.videos : [];
   const pls = Array.isArray(data.playlists) ? data.playlists : [];
   const secs = Array.isArray(data.sections) ? data.sections : [];
+  const phs = Array.isArray(data.photos) ? data.photos : [];
   const vHead = vids[0]?.YouTube_ID || vids[0]?.ID || "";
   const pHead = pls[0]?.Playlist_ID || pls[0]?.ID || "";
   const secHash = secs
     .map(s => `${s.ID}:${s.Title}:${s.Subtitle || ""}:${s.Description || ""}:${s.Layout}:${s.Order}:${s.Category_Filter}:${(s.Video_IDs || []).join(",")}:${s.Visible}`)
     .join("|");
-  return `${data.libraryVersion || ""}:${vids.length}:${pls.length}:${secs.length}:${vHead}:${pHead}:${secHash}`;
+  const photoHash = phs
+    .map(ph => `${ph.ID}:${ph.Title}:${ph.Category}:${ph.Order ?? ""}:${ph.Featured}:${ph.Visible}:${ph.Thumbnail_URL}`)
+    .join("|");
+  return `${data.libraryVersion || ""}:${vids.length}:${pls.length}:${secs.length}:${phs.length}:${vHead}:${pHead}:${secHash}:${photoHash}`;
 }
 
 function loadCachedLibrary() {
@@ -1529,7 +1578,8 @@ function loadCachedLibrary() {
     const videos = Array.isArray(parsed?.data?.videos) ? parsed.data.videos : [];
     const playlists = Array.isArray(parsed?.data?.playlists) ? parsed.data.playlists : [];
     const sections = Array.isArray(parsed?.data?.sections) ? parsed.data.sections : [];
-    if (!parsed.data || !parsed.time || (!videos.length && !playlists.length && !sections.length)) {
+    const photos = Array.isArray(parsed?.data?.photos) ? parsed.data.photos : [];
+    if (!parsed.data || !parsed.time || (!videos.length && !playlists.length && !sections.length && !photos.length)) {
       return { loaded: false, ageMs: Infinity };
     }
 
@@ -1770,7 +1820,7 @@ window.videoLibraryCallback = function(data) {
   }
 
   const nextData = compactLibraryForCache(data);
-  if (!nextData.videos.length && !nextData.playlists.length && !nextData.sections.length) {
+  if (!nextData.videos.length && !nextData.playlists.length && !nextData.sections.length && !nextData.photos.length) {
     if (!libraryData) {
       showError("No videos were found in the library sheet. Check LIBRARY_SPREADSHEET_ID and sheet tab names in Apps Script.");
     }
@@ -1812,14 +1862,17 @@ function renderLibrary(data) {
   const videos = data.videos || [];
   const playlists = data.playlists || [];
   const sections = data.sections || [];
+  const photos = data.photos || [];
 
   videosLimit = VIDEOS_PAGE_SIZE;
   playlistsLimit = PLAYLISTS_PAGE_SIZE;
+  photosLimit = PHOTOS_PAGE_SIZE;
 
   indexLibraryItems(videos, playlists);
 
   renderCategories();
   renderPlaylistCategories();
+  renderPhotoCategories();
 
   renderVideos(videos);
   renderPlaylists(playlists);
@@ -1829,6 +1882,8 @@ function renderLibrary(data) {
   renderHomeVideos(videos);
   renderHomePlaylists(playlists);
   renderHomeCustomSections(sections, videos);
+  renderHomePhotos(photos);
+  renderPhotosGallery(photos);
   clearLibrarySkeletonAriaBusy();
 
   renderFavorites();
@@ -3307,6 +3362,347 @@ function renderHomeCustomSections(sections, videos) {
   }
 
   markAlreadyLoadedThumbs();
+}
+
+
+/* ==========================================
+   CHURCH PHOTOS SHOWCASE, GALLERY & LIGHTBOX
+========================================== */
+
+const PHOTOS_PAGE_SIZE = 24;
+let photosLimit = PHOTOS_PAGE_SIZE;
+let currentPhotoCategory = "All";
+let activeLightboxPhotos = [];
+let activeLightboxIndex = 0;
+
+function getVisiblePhotosSorted(photosList = null) {
+  const list = Array.isArray(photosList) ? photosList : (libraryData?.photos || []);
+  return list
+    .filter((ph) => ph && isVisible(ph) && (safeImageURL(ph.Thumbnail_URL) || safeImageURL(ph.Full_URL)))
+    .slice()
+    .sort((a, b) => {
+      const hasOa = Number.isFinite(Number(a.Order)) && a.Order !== null && String(a.Order).trim() !== "";
+      const hasOb = Number.isFinite(Number(b.Order)) && b.Order !== null && String(b.Order).trim() !== "";
+      if (hasOa && hasOb && Number(a.Order) !== Number(b.Order)) {
+        return Number(a.Order) - Number(b.Order);
+      }
+      if (hasOa && !hasOb) return -1;
+      if (!hasOa && hasOb) return 1;
+      return String(b.Date_Added || "").localeCompare(String(a.Date_Added || ""));
+    });
+}
+
+function buildPhotoCardHtml(photo, idx) {
+  const thumbUrl = safeImageURL(photo.Thumbnail_URL) || safeImageURL(photo.Full_URL) || "./logo.png";
+  const title = escapeHTML(photo.Title || "Church Photo");
+  const cat = escapeHTML(photo.Category || "");
+  const dateStr = escapeHTML(photo.Date_Added || "");
+  return `
+    <button type="button" class="photo-card" data-photo-idx="${idx}" data-photo-id="${escapeHTML(photo.ID || "")}">
+      <div class="photo-card-media">
+        <img src="${escapeHTML(thumbUrl)}" alt="${title}" loading="lazy" decoding="async">
+        ${cat ? `<span class="photo-card-cat">${cat}</span>` : ""}
+      </div>
+      <div class="photo-card-body">
+        <div class="photo-card-title">${title}</div>
+        ${dateStr ? `<div class="photo-card-date">${dateStr}</div>` : ""}
+      </div>
+    </button>
+  `;
+}
+
+function renderHomePhotos(photos) {
+  const section = document.getElementById("homePhotosSection");
+  const row = document.getElementById("homePhotosRow");
+  if (!section || !row) return;
+
+  const visible = getVisiblePhotosSorted(photos);
+  if (!visible.length) {
+    section.hidden = true;
+    row.innerHTML = "";
+    return;
+  }
+
+  const featured = visible.filter((ph) => ph.Featured);
+  const showcaseList = (featured.length ? featured : visible).slice(0, 10);
+  row.innerHTML = showcaseList.map((ph, idx) => buildPhotoCardHtml(ph, idx)).join("");
+  section.hidden = false;
+
+  if (!row.dataset.boundPhotoClick) {
+    row.dataset.boundPhotoClick = "1";
+    row.addEventListener("click", (e) => {
+      const card = e.target.closest(".photo-card[data-photo-idx]");
+      if (!card) return;
+      const list = getVisiblePhotosSorted();
+      const homeFeatured = list.filter((ph) => ph.Featured);
+      const current = (homeFeatured.length ? homeFeatured : list).slice(0, 10);
+      const idx = Number(card.dataset.photoIdx);
+      openPhotoLightbox(current, Number.isInteger(idx) ? idx : 0);
+    });
+  }
+}
+
+function renderPhotoCategories() {
+  const filters = document.getElementById("photoFilters");
+  if (!filters) return;
+  const visible = getVisiblePhotosSorted();
+  const cats = Array.from(new Set(visible.map((p) => String(p.Category || "").trim()).filter(Boolean)));
+  currentPhotoCategory = "All";
+  filters.innerHTML = "";
+
+  const allBtn = document.createElement("button");
+  allBtn.type = "button";
+  allBtn.className = "filter active";
+  allBtn.textContent = t("filterAll");
+  allBtn.dataset.photoCategory = "All";
+  filters.appendChild(allBtn);
+
+  cats.forEach((cat) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "filter";
+    btn.textContent = cat;
+    btn.dataset.photoCategory = cat;
+    filters.appendChild(btn);
+  });
+}
+
+function getFilteredPhotosList(photosList = null) {
+  const q = String(document.getElementById("photoSearch")?.value || "").trim().toLowerCase();
+  return getVisiblePhotosSorted(photosList).filter((ph) => {
+    if (currentPhotoCategory !== "All" && String(ph.Category || "").trim() !== currentPhotoCategory) {
+      return false;
+    }
+    if (!q) return true;
+    return [ph.Title, ph.Category, ph.Description, ph.Date_Added]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(q);
+  });
+}
+
+function renderPhotosGallery(photosList = null) {
+  const grid = document.getElementById("photosGrid");
+  const emptyEl = document.getElementById("noPhotos");
+  const moreWrap = document.getElementById("loadMorePhotosWrap");
+  const moreBtn = document.getElementById("loadMorePhotosBtn");
+  if (!grid) return;
+
+  const filtered = getFilteredPhotosList(photosList);
+  const visibleSlice = filtered.slice(0, photosLimit);
+
+  if (!filtered.length) {
+    grid.innerHTML = "";
+    if (emptyEl) emptyEl.hidden = false;
+    if (moreWrap) moreWrap.hidden = true;
+    return;
+  }
+
+  if (emptyEl) emptyEl.hidden = true;
+  grid.innerHTML = visibleSlice.map((ph, idx) => buildPhotoCardHtml(ph, idx)).join("");
+
+  if (moreWrap && moreBtn) {
+    const remaining = Math.max(0, filtered.length - visibleSlice.length);
+    moreWrap.hidden = remaining === 0;
+    if (remaining > 0) {
+      moreBtn.textContent = `Load More Photos (${remaining} remaining)`;
+    }
+  }
+}
+
+function showLightboxPhotoAt(index) {
+  if (!activeLightboxPhotos.length) return;
+  const total = activeLightboxPhotos.length;
+  activeLightboxIndex = ((index % total) + total) % total;
+  const photo = activeLightboxPhotos[activeLightboxIndex];
+  if (!photo) return;
+
+  const img = document.getElementById("photoLightboxImg");
+  const titleEl = document.getElementById("photoLightboxTitle");
+  const metaEl = document.getElementById("photoLightboxMeta");
+  const descEl = document.getElementById("photoLightboxDesc");
+  const prevBtn = document.getElementById("photoLightboxPrev");
+  const nextBtn = document.getElementById("photoLightboxNext");
+
+  const fullUrl = safeImageURL(photo.Full_URL) || safeImageURL(photo.Thumbnail_URL) || "";
+  if (img && fullUrl) {
+    img.src = fullUrl;
+    img.alt = photo.Title || "Church photo";
+  }
+  if (titleEl) titleEl.textContent = photo.Title || "Church Photo";
+  if (metaEl) {
+    metaEl.textContent = [photo.Category || "", photo.Date_Added || "", `${activeLightboxIndex + 1} / ${total}`]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  if (descEl) descEl.textContent = photo.Description || "";
+  if (prevBtn) prevBtn.hidden = total <= 1;
+  if (nextBtn) nextBtn.hidden = total <= 1;
+
+  // Preload only adjacent photo for smooth swiping without wasting memory
+  if (total > 1) {
+    const nextPhoto = activeLightboxPhotos[(activeLightboxIndex + 1) % total];
+    const nextSrc = safeImageURL(nextPhoto?.Full_URL) || safeImageURL(nextPhoto?.Thumbnail_URL);
+    if (nextSrc) {
+      const preload = new Image();
+      preload.src = nextSrc;
+    }
+  }
+}
+
+function openPhotoLightbox(list, startIndex = 0) {
+  const modal = document.getElementById("photoLightbox");
+  if (!modal || !Array.isArray(list) || !list.length) return;
+  activeLightboxPhotos = list;
+  showLightboxPhotoAt(startIndex);
+  modal.hidden = false;
+}
+
+function closePhotoLightbox() {
+  const modal = document.getElementById("photoLightbox");
+  const img = document.getElementById("photoLightboxImg");
+  if (modal) modal.hidden = true;
+  if (img) img.removeAttribute("src");
+}
+
+function initPhotosShowcase() {
+  document.getElementById("photoSearch")?.addEventListener("input", () => {
+    photosLimit = PHOTOS_PAGE_SIZE;
+    renderPhotosGallery();
+  });
+
+  document.getElementById("photoFilters")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-photo-category]");
+    if (!btn) return;
+    currentPhotoCategory = btn.dataset.photoCategory || "All";
+    document.querySelectorAll("#photoFilters .filter").forEach((b) => {
+      b.classList.toggle("active", b === btn);
+    });
+    photosLimit = PHOTOS_PAGE_SIZE;
+    renderPhotosGallery();
+  });
+
+  document.getElementById("loadMorePhotosBtn")?.addEventListener("click", () => {
+    photosLimit += PHOTOS_PAGE_SIZE;
+    renderPhotosGallery();
+  });
+
+  document.getElementById("photosGrid")?.addEventListener("click", (e) => {
+    const card = e.target.closest(".photo-card[data-photo-idx]");
+    if (!card) return;
+    const filtered = getFilteredPhotosList();
+    const idx = Number(card.dataset.photoIdx);
+    openPhotoLightbox(filtered, Number.isInteger(idx) ? idx : 0);
+  });
+
+  document.getElementById("photoLightboxClose")?.addEventListener("click", closePhotoLightbox);
+  document.getElementById("photoLightboxPrev")?.addEventListener("click", () => {
+    showLightboxPhotoAt(activeLightboxIndex - 1);
+  });
+  document.getElementById("photoLightboxNext")?.addEventListener("click", () => {
+    showLightboxPhotoAt(activeLightboxIndex + 1);
+  });
+  document.getElementById("photoLightbox")?.addEventListener("click", (e) => {
+    if (e.target.id === "photoLightbox") {
+      closePhotoLightbox();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    const modal = document.getElementById("photoLightbox");
+    if (!modal || modal.hidden) return;
+    if (e.key === "Escape") closePhotoLightbox();
+    else if (e.key === "ArrowLeft") showLightboxPhotoAt(activeLightboxIndex - 1);
+    else if (e.key === "ArrowRight") showLightboxPhotoAt(activeLightboxIndex + 1);
+  });
+}
+
+function formatByteSizeShort(bytes) {
+  const n = Number(bytes) || 0;
+  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+async function compressImageFileForUpload(file, options = {}) {
+  if (!file || !String(file.type || "").startsWith("image/")) {
+    throw new Error("Please select an image file (JPG, PNG, or WebP).");
+  }
+  const maxDimension = Number(options.maxDimension) || 1600;
+  let bitmap = null;
+  let fallbackImg = null;
+  let objectUrl = "";
+
+  try {
+    if (typeof window.createImageBitmap === "function") {
+      bitmap = await window.createImageBitmap(file);
+    }
+  } catch {
+    bitmap = null;
+  }
+
+  let srcW = bitmap ? bitmap.width : 0;
+  let srcH = bitmap ? bitmap.height : 0;
+
+  if (!bitmap) {
+    objectUrl = URL.createObjectURL(file);
+    fallbackImg = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Could not read this image file."));
+      img.src = objectUrl;
+    });
+    srcW = fallbackImg.naturalWidth || fallbackImg.width || 1;
+    srcH = fallbackImg.naturalHeight || fallbackImg.height || 1;
+  }
+
+  const scale = Math.min(1, maxDimension / Math.max(srcW, srcH, 1));
+  const outW = Math.max(1, Math.round(srcW * scale));
+  const outH = Math.max(1, Math.round(srcH * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    if (bitmap && typeof bitmap.close === "function") bitmap.close();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    throw new Error("Device canvas is unavailable.");
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bitmap || fallbackImg, 0, 0, outW, outH);
+
+  if (bitmap && typeof bitmap.close === "function") bitmap.close();
+  if (objectUrl) URL.revokeObjectURL(objectUrl);
+
+  let dataUrl = "";
+  let mimeType = "image/webp";
+  try {
+    dataUrl = canvas.toDataURL("image/webp", 0.82);
+  } catch {}
+  if (!dataUrl || !dataUrl.startsWith("data:image/webp")) {
+    mimeType = "image/jpeg";
+    dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+  }
+
+  // Keep payload compact for fast mobile viewing & Drive upload
+  if (dataUrl.length > 1600000) {
+    dataUrl = canvas.toDataURL(mimeType, 0.68);
+  }
+
+  const base64Data = dataUrl.split(",")[1] || "";
+  const compressedBytes = Math.round((base64Data.length * 3) / 4);
+  return {
+    mimeType,
+    base64Data,
+    dataUrl,
+    width: outW,
+    height: outH,
+    originalBytes: file.size || compressedBytes,
+    compressedBytes,
+    formatLabel: mimeType === "image/webp" ? "WebP" : "JPEG"
+  };
 }
 
 
@@ -5273,12 +5669,14 @@ let adminLibraryState = {
   videos: [],
   playlists: [],
   sections: [],
+  photos: [],
   devices: [],
   members: [],
   memberStats: { total: 0, pending: 0, approved: 0, rejected: 0 }
 };
 let adminConfirmDeleteKey = "";
 let adminSectionSelectedIds = [];
+let adminPendingPhotoUpload = null;
 let adminSheetSyncConfigured = false;
 const adminQrState = {
   qrToken: "",
@@ -5747,6 +6145,7 @@ async function loadAdminLibrary(forceRefresh = false) {
         videos: Array.isArray(libRes.data.videos) ? libRes.data.videos : [],
         playlists: Array.isArray(libRes.data.playlists) ? libRes.data.playlists : [],
         sections: Array.isArray(libRes.data.sections) ? libRes.data.sections : [],
+        photos: Array.isArray(libRes.data.photos) ? libRes.data.photos : [],
         devices: [],
         members,
         memberStats
@@ -5785,6 +6184,7 @@ async function loadAdminLibrary(forceRefresh = false) {
     videos: Array.isArray(data.videos) ? data.videos : [],
     playlists: Array.isArray(data.playlists) ? data.playlists : [],
     sections: Array.isArray(data.sections) ? data.sections : [],
+    photos: Array.isArray(data.photos) ? data.photos : [],
     devices: [],
     members: Array.isArray(adminLibraryState.members) ? adminLibraryState.members : [],
     memberStats: adminLibraryState.memberStats || computeMemberStats(adminLibraryState.members)
@@ -5799,14 +6199,17 @@ function renderAdminStats() {
   const videos = adminLibraryState.videos;
   const playlists = adminLibraryState.playlists;
   const sections = adminLibraryState.sections || [];
+  const photos = adminLibraryState.photos || [];
   const stats = computeMemberStats(adminLibraryState.members || []);
   const hiddenCount =
     videos.filter(v => v.Visible === false).length +
     playlists.filter(p => p.Visible === false).length +
-    sections.filter(s => s.Visible === false).length;
+    sections.filter(s => s.Visible === false).length +
+    photos.filter(ph => ph.Visible === false).length;
   const featuredCount =
     videos.filter(v => Boolean(v.Featured)).length +
-    playlists.filter(p => Boolean(p.Featured)).length;
+    playlists.filter(p => Boolean(p.Featured)).length +
+    photos.filter(ph => Boolean(ph.Featured)).length;
 
   const setStat = (id, val) => {
     const el = document.getElementById(id);
@@ -5814,6 +6217,7 @@ function renderAdminStats() {
   };
 
   setStat("adminStatVideos", videos.length);
+  setStat("adminStatPhotos", photos.length);
   setStat("adminStatPlaylists", playlists.length);
   setStat("adminStatSections", sections.length);
   setStat("adminStatTotalMembers", stats.total);
@@ -5823,6 +6227,7 @@ function renderAdminStats() {
   setStat("adminStatHidden", hiddenCount);
   setStat("adminStatFeatured", featuredCount);
   setStat("adminTabVideosCount", videos.length);
+  setStat("adminTabPhotosCount", photos.length);
   setStat("adminTabPlaylistsCount", playlists.length);
   setStat("adminTabSectionsCount", sections.length);
   setStat("adminTabDevicesCount", stats.pending > 0 ? `${stats.pending} Pending` : String(stats.total));
@@ -5832,7 +6237,9 @@ function renderAdminStats() {
     newBtn.hidden = adminActiveTab === "qr";
     if (adminActiveTab !== "qr") {
       newBtn.textContent =
-        adminActiveTab === "sections"
+        adminActiveTab === "photos"
+          ? "+ Add Photo"
+          : adminActiveTab === "sections"
           ? "+ Add Custom Section"
           : adminActiveTab === "playlists"
           ? "+ Add New Playlist"
@@ -5920,6 +6327,64 @@ function renderAdminItems() {
               <button type="button" class="admin-btn-sm" data-admin-action="copy-sheet-row" data-id="${escapeHTML(id)}" title="Copy tab-separated row for Google Sheets Sections tab">Copy for Sheet</button>
               <button type="button" class="admin-btn-sm" data-admin-action="move-up" data-id="${escapeHTML(id)}" title="Move Up" ${idx === 0 ? "disabled" : ""}>↑</button>
               <button type="button" class="admin-btn-sm" data-admin-action="move-down" data-id="${escapeHTML(id)}" title="Move Down" ${idx === filteredSections.length - 1 ? "disabled" : ""}>↓</button>
+              <button type="button" class="admin-btn-sm" data-admin-action="edit" data-id="${escapeHTML(id)}">Edit</button>
+              <button type="button" class="admin-btn-sm" data-admin-action="toggle-visible" data-id="${escapeHTML(id)}">${visible ? "Hide" : "Show"}</button>
+              ${
+                isConfirming
+                  ? `<button type="button" class="admin-btn-sm danger-solid" data-admin-action="confirm-delete" data-id="${escapeHTML(id)}">Confirm Delete</button>
+                     <button type="button" class="admin-btn-sm" data-admin-action="cancel-delete">Cancel</button>`
+                  : `<button type="button" class="admin-btn-sm danger" data-admin-action="ask-delete" data-id="${escapeHTML(id)}">Delete</button>`
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+    return;
+  }
+
+  if (adminActiveTab === "photos") {
+    const photosList = adminLibraryState.photos || [];
+    const filteredPhotos = photosList.filter((ph) => {
+      const visible = ph.Visible !== false;
+      const featured = Boolean(ph.Featured);
+      if (statusFilter === "visible" && !visible) return false;
+      if (statusFilter === "hidden" && visible) return false;
+      if (statusFilter === "featured" && !featured) return false;
+      if (!query) return true;
+      return [ph.Title, ph.Category, ph.Description, ph.Date_Added]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(query);
+    });
+
+    if (!filteredPhotos.length) {
+      listEl.innerHTML = `<p class="empty">No church photos yet. Click "+ Add Photo" above to upload directly from your phone or computer.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = filteredPhotos
+      .map((ph) => {
+        const id = String(ph.ID || "");
+        const visible = ph.Visible !== false;
+        const featured = Boolean(ph.Featured);
+        const isConfirming = adminConfirmDeleteKey === `photos:${id}`;
+        const thumbUrl = safeImageURL(ph.Thumbnail_URL) || safeImageURL(ph.Full_URL) || "./logo.png";
+        return `
+          <div class="admin-item-row${visible ? "" : " is-hidden-item"}" data-admin-id="${escapeHTML(id)}">
+            <img class="admin-item-thumb" src="${escapeHTML(thumbUrl)}" alt="" loading="lazy">
+            <div class="admin-item-meta">
+              <div class="admin-item-title">${escapeHTML(ph.Title || "Church Photo")}</div>
+              <div class="admin-item-sub">
+                <span class="admin-badge ${visible ? "visible" : "hidden-badge"}">${visible ? "Visible" : "Hidden"}</span>
+                ${featured ? '<span class="admin-badge featured">★ Showcase</span>' : ""}
+                ${ph.Category ? `<span>${escapeHTML(ph.Category)}</span>` : ""}
+                ${ph.Order !== undefined && ph.Order !== "" ? `<span>Order #${escapeHTML(String(ph.Order))}</span>` : ""}
+                ${ph.Date_Added ? `<span>${escapeHTML(ph.Date_Added)}</span>` : ""}
+              </div>
+            </div>
+            <div class="admin-item-actions">
               <button type="button" class="admin-btn-sm" data-admin-action="edit" data-id="${escapeHTML(id)}">Edit</button>
               <button type="button" class="admin-btn-sm" data-admin-action="toggle-visible" data-id="${escapeHTML(id)}">${visible ? "Hide" : "Show"}</button>
               ${
@@ -7392,6 +7857,51 @@ async function loadAdminLiveSettingsInApp() {
   renderAdminServicesList();
 }
 
+function openPhotoEditor(photo = null) {
+  const panel = document.getElementById("adminPhotoEditorPanel");
+  if (!panel) return;
+  document.getElementById("adminVideoEditorPanel").hidden = true;
+  document.getElementById("adminPlaylistEditorPanel").hidden = true;
+  const secPanel = document.getElementById("adminSectionEditorPanel");
+  if (secPanel) secPanel.hidden = true;
+
+  adminPendingPhotoUpload = null;
+  showAdminBoxError("adminPhotoFormError", "");
+
+  const isEdit = Boolean(photo && photo.ID);
+  document.getElementById("adminPhotoFormTitle").textContent = isEdit ? "Edit Church Photo" : "Upload Church Photo";
+  document.getElementById("adminPhotoEditId").value = isEdit ? (photo.ID || "") : "";
+  document.getElementById("adminPhotoTitle").value = isEdit ? (photo.Title || "") : "";
+  document.getElementById("adminPhotoCategory").value = isEdit ? (photo.Category || "Church Life") : "Church Life";
+  document.getElementById("adminPhotoOrder").value =
+    isEdit && photo.Order !== undefined && photo.Order !== null && photo.Order !== ""
+      ? String(photo.Order)
+      : String((adminLibraryState.photos?.length || 0) + 1);
+  document.getElementById("adminPhotoUrl").value = isEdit ? (photo.Full_URL || photo.Thumbnail_URL || "") : "";
+  document.getElementById("adminPhotoDescription").value = isEdit ? (photo.Description || "") : "";
+  document.getElementById("adminPhotoVisible").checked = isEdit ? photo.Visible !== false : true;
+  document.getElementById("adminPhotoFeatured").checked = isEdit ? Boolean(photo.Featured) : true;
+
+  const fileInput = document.getElementById("adminPhotoFileInput");
+  if (fileInput) fileInput.value = "";
+  const preview = document.getElementById("adminPhotoPreview");
+  const previewImg = document.getElementById("adminPhotoPreviewImg");
+  const infoEl = document.getElementById("adminPhotoCompressionInfo");
+  if (preview && previewImg && infoEl) {
+    const existingThumb = isEdit ? (safeImageURL(photo.Thumbnail_URL) || safeImageURL(photo.Full_URL)) : "";
+    if (existingThumb) {
+      previewImg.src = existingThumb;
+      infoEl.textContent = "Existing photo loaded. Pick a new file above to replace it.";
+      preview.hidden = false;
+    } else {
+      preview.hidden = true;
+    }
+  }
+
+  panel.hidden = false;
+  panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
 function initPastorAdmin() {
   const adminView = document.getElementById("admin");
   if (!adminView) return;
@@ -7411,8 +7921,13 @@ function initPastorAdmin() {
     const tabBtn = event.target.closest("[data-admin-tab]");
     if (tabBtn) {
       const targetTab = tabBtn.dataset.adminTab;
-      adminActiveTab = targetTab === "qr" ? "qr" : targetTab === "sections" ? "sections" : targetTab === "playlists" ? "playlists" : "videos";
+      adminActiveTab =
+        targetTab === "qr" ? "qr" :
+        targetTab === "photos" ? "photos" :
+        targetTab === "sections" ? "sections" :
+        targetTab === "playlists" ? "playlists" : "videos";
       document.getElementById("adminTabVideosBtn")?.classList.toggle("active", adminActiveTab === "videos");
+      document.getElementById("adminTabPhotosBtn")?.classList.toggle("active", adminActiveTab === "photos");
       document.getElementById("adminTabPlaylistsBtn")?.classList.toggle("active", adminActiveTab === "playlists");
       document.getElementById("adminTabSectionsBtn")?.classList.toggle("active", adminActiveTab === "sections");
       document.getElementById("adminTabQrBtn")?.classList.toggle("active", adminActiveTab === "qr");
@@ -7420,6 +7935,8 @@ function initPastorAdmin() {
       document.getElementById("adminPlaylistEditorPanel").hidden = true;
       const secPanel = document.getElementById("adminSectionEditorPanel");
       if (secPanel) secPanel.hidden = true;
+      const photoPanel = document.getElementById("adminPhotoEditorPanel");
+      if (photoPanel) photoPanel.hidden = true;
       adminConfirmDeleteKey = "";
       renderAdminStats();
       renderAdminItems();
@@ -7464,7 +7981,10 @@ function initPastorAdmin() {
         }
       });
     } else if (action === "edit") {
-      if (adminActiveTab === "sections") {
+      if (adminActiveTab === "photos") {
+        const photo = (adminLibraryState.photos || []).find(ph => ph.ID === id);
+        if (photo) openPhotoEditor(photo);
+      } else if (adminActiveTab === "sections") {
         const sec = (adminLibraryState.sections || []).find(s => s.ID === id);
         if (sec) openSectionEditor(sec);
       } else if (adminActiveTab === "videos") {
@@ -7638,7 +8158,9 @@ function initPastorAdmin() {
       }, 300);
     } else if (action === "toggle-visible") {
       const list =
-        adminActiveTab === "sections"
+        adminActiveTab === "photos"
+          ? adminLibraryState.photos || []
+          : adminActiveTab === "sections"
           ? adminLibraryState.sections || []
           : adminActiveTab === "videos"
           ? adminLibraryState.videos
@@ -7649,7 +8171,9 @@ function initPastorAdmin() {
 
       if (isUnifiedAuthActive()) {
         const gasAction =
-          adminActiveTab === "sections"
+          adminActiveTab === "photos"
+            ? "upsertPhoto"
+            : adminActiveTab === "sections"
             ? "upsertSection"
             : adminActiveTab === "videos"
             ? "upsertVideo"
@@ -7697,7 +8221,9 @@ function initPastorAdmin() {
     } else if (action === "confirm-delete") {
       if (isUnifiedAuthActive()) {
         const gasAction =
-          adminActiveTab === "sections"
+          adminActiveTab === "photos"
+            ? "deletePhoto"
+            : adminActiveTab === "sections"
             ? "deleteSection"
             : adminActiveTab === "videos"
             ? "deleteVideo"
@@ -7706,7 +8232,9 @@ function initPastorAdmin() {
           adminConfirmDeleteKey = "";
           if (ok && data?.success) {
             const deletedLabel =
-              adminActiveTab === "sections"
+              adminActiveTab === "photos"
+                ? "Photo deleted"
+                : adminActiveTab === "sections"
                 ? "Custom section deleted"
                 : adminActiveTab === "videos"
                 ? "Video deleted"
@@ -7860,6 +8388,8 @@ function initPastorAdmin() {
   document.getElementById("adminNewItemBtn")?.addEventListener("click", () => {
     if (adminActiveTab === "qr") {
       generateNewUniversalQr();
+    } else if (adminActiveTab === "photos") {
+      openPhotoEditor(null);
     } else if (adminActiveTab === "sections") {
       openSectionEditor(null);
     } else if (adminActiveTab === "videos") {
@@ -8192,6 +8722,55 @@ function initPastorAdmin() {
     if (panel) panel.hidden = true;
   });
 
+  document.getElementById("adminCancelPhotoBtn")?.addEventListener("click", () => {
+    adminPendingPhotoUpload = null;
+    const panel = document.getElementById("adminPhotoEditorPanel");
+    if (panel) panel.hidden = true;
+  });
+  document.getElementById("adminPhotoCancelBtn2")?.addEventListener("click", () => {
+    adminPendingPhotoUpload = null;
+    const panel = document.getElementById("adminPhotoEditorPanel");
+    if (panel) panel.hidden = true;
+  });
+
+  document.getElementById("adminPhotoFileInput")?.addEventListener("change", async (e) => {
+    showAdminBoxError("adminPhotoFormError", "");
+    const file = e.target?.files?.[0];
+    if (!file) {
+      adminPendingPhotoUpload = null;
+      return;
+    }
+    const preview = document.getElementById("adminPhotoPreview");
+    const previewImg = document.getElementById("adminPhotoPreviewImg");
+    const infoEl = document.getElementById("adminPhotoCompressionInfo");
+    if (preview && infoEl) {
+      infoEl.textContent = "Compressing photo to fast WebP...";
+      preview.hidden = false;
+    }
+    try {
+      const result = await compressImageFileForUpload(file, { maxDimension: 1600 });
+      adminPendingPhotoUpload = result;
+      if (previewImg) previewImg.src = result.dataUrl;
+      if (infoEl) {
+        infoEl.textContent = `Original: ${formatByteSizeShort(result.originalBytes)} → Compressed: ${formatByteSizeShort(result.compressedBytes)} ${result.formatLabel} (${result.width}×${result.height})`;
+      }
+      const titleEl = document.getElementById("adminPhotoTitle");
+      if (titleEl && !titleEl.value.trim()) {
+        const cleanName = String(file.name || "")
+          .replace(/\.[^.]+$/, "")
+          .replace(/[-_]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 120);
+        if (cleanName) titleEl.value = cleanName;
+      }
+    } catch (err) {
+      adminPendingPhotoUpload = null;
+      if (preview) preview.hidden = true;
+      showAdminBoxError("adminPhotoFormError", err?.message || "Could not compress this image.");
+    }
+  });
+
   document.getElementById("adminSectionVideoSearch")?.addEventListener("input", renderAdminSectionVideoPicker);
 
   document.getElementById("adminSectionClearSelectionBtn")?.addEventListener("click", () => {
@@ -8515,6 +9094,95 @@ function initPastorAdmin() {
     }
   });
 
+  document.getElementById("adminPhotoForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAdminBoxError("adminPhotoFormError", "");
+    const saveBtn = document.getElementById("adminPhotoSaveBtn");
+    const editId = document.getElementById("adminPhotoEditId").value.trim();
+    const title = document.getElementById("adminPhotoTitle").value.trim();
+    const category = document.getElementById("adminPhotoCategory").value.trim() || "Church Life";
+    const orderRaw = document.getElementById("adminPhotoOrder").value.trim();
+    const manualUrl = document.getElementById("adminPhotoUrl").value.trim();
+    const description = document.getElementById("adminPhotoDescription").value.trim();
+    const visible = document.getElementById("adminPhotoVisible").checked;
+    const featured = document.getElementById("adminPhotoFeatured").checked;
+
+    if (!title) {
+      showAdminBoxError("adminPhotoFormError", "Photo title is required.");
+      return;
+    }
+    if (!adminPendingPhotoUpload && !manualUrl) {
+      showAdminBoxError("adminPhotoFormError", "Choose a photo from your device or paste an HTTPS image URL.");
+      return;
+    }
+    if (manualUrl && !adminPendingPhotoUpload && !/^https:\/\//i.test(manualUrl)) {
+      showAdminBoxError("adminPhotoFormError", "Image URL must start with https://");
+      return;
+    }
+    if (!isUnifiedAuthActive()) {
+      showAdminBoxError("adminPhotoFormError", "Direct Drive upload requires Google Apps Script backend connection.");
+      return;
+    }
+
+    const existing = editId ? (adminLibraryState.photos || []).find(ph => ph.ID === editId) : null;
+    const metaItem = {
+      ...(existing || {}),
+      ID: editId || undefined,
+      Title: title,
+      Category: category,
+      Description: description,
+      Order: orderRaw !== "" ? Number(orderRaw) || 0 : "",
+      Date_Added: existing?.Date_Added || new Date().toISOString().slice(0, 10),
+      Featured: featured,
+      Visible: visible
+    };
+
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = adminPendingPhotoUpload ? "Uploading to Drive..." : "Saving...";
+    }
+    try {
+      let ok = false;
+      let data = {};
+      if (adminPendingPhotoUpload) {
+        ({ ok, data } = await window.shalomAuth.gasPost(
+          "uploadPhoto",
+          {
+            id: editId || undefined,
+            mimeType: adminPendingPhotoUpload.mimeType,
+            base64Data: adminPendingPhotoUpload.base64Data,
+            item: metaItem
+          },
+          { timeoutMs: 45000 }
+        ));
+      } else {
+        metaItem.Thumbnail_URL = existing?.Thumbnail_URL && existing?.Full_URL === manualUrl
+          ? existing.Thumbnail_URL
+          : manualUrl;
+        metaItem.Full_URL = manualUrl;
+        ({ ok, data } = await window.shalomAuth.gasPost("upsertPhoto", {
+          id: editId || undefined,
+          item: metaItem
+        }));
+      }
+
+      if (ok && data?.success) {
+        adminPendingPhotoUpload = null;
+        document.getElementById("adminPhotoEditorPanel").hidden = true;
+        showToast(editId ? "Photo updated & synced!" : "Photo uploaded to Drive & saved!");
+        await loadAdminLibrary();
+        loadLibrary(true);
+      } else {
+        showAdminBoxError("adminPhotoFormError", data?.message || "Could not upload/save photo.");
+      }
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Upload & Save Photo";
+      }
+    }
+  });
+
   document.getElementById("adminSearchInput")?.addEventListener("input", renderAdminItems);
   document.getElementById("adminStatusFilter")?.addEventListener("change", renderAdminItems);
 }
@@ -8541,6 +9209,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initCardAndHistoryInteractions();
   initWatchPageNavigation();
   initHeroShowcase();
+  initPhotosShowcase();
   initSecretAdminShortcut();
   initPastorAdmin();
   initPWAInstallPrompt();
